@@ -1,0 +1,56 @@
+/* The Bare badge: the neutral badge plate (as Example, Default), with one icon before the word. */
+.bare-badge {
+	display: inline-block;
+	flex: none;
+	margin-left: var(--s2);
+	padding: 0 7px 0 6px;
+	border-radius: 5px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+	color: var(--ink-2);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+	line-height: 18px;
+	vertical-align: 1px;
+	white-space: nowrap;
+	text-decoration: none;
+}
+
+.bare-badge svg {
+	margin-right: 5px;
+	vertical-align: -2px;
+	color: var(--ink-3);
+}
+
+/* In a row that spaces its items with a gap, the gap is the margin. */
+.pal-label-line .bare-badge,
+.ag-row-head .bare-badge,
+.page-bar-sub .bare-badge {
+	margin-left: 0;
+}
+
+.pal-label-line,
+.ag-row-head {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+.pal-label-line .pal-label,
+.ag-row-head .ag-row-title {
+	min-width: 0;
+}
+
+/* What a bare agent wrote: one quiet line, never a warning colour. */
+.untrusted-label {
+	display: block;
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+	line-height: 16px;
+}
+
+.run-head .untrusted-label {
+	margin: 0 0 var(--s3);
+}

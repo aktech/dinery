@@ -1,0 +1,11 @@
+name: free-disk
+description: Room on a GitHub-hosted Ubuntu runner's disk for Rust builds and their caches, by removing preinstalled SDKs no job uses
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        # The deletion takes about two minutes and the disk starts with 13
+        # GB free, so it runs in the background while the job goes on.
+        df -h /
+        sudo nohup rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL >/dev/null 2>&1 &

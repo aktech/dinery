@@ -1,0 +1,193 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  dine's access to this account through IAM Roles Anywhere. dine holds the
+  only certificate the role trusts; no access key is made. When the stack is
+  made, it tells dine the trust anchor, profile and role, so nothing needs
+  copying. See https://github.com/aktech/dinery/blob/main/docs/cloud.md
+Parameters:
+  CaCertificate:
+    Type: String
+    Description: dine's CA certificate, its PEM lines joined by "|". Public; dine dropped its key once it issued its own certificate.
+  CertificateCommonName:
+    Type: String
+    Description: The common name of dine's certificate, the only one the role trusts.
+  ConnectCode:
+    Type: String
+    NoEcho: true
+    Description: A one-time code dine issued for this stack, good for an hour.
+  CallbackUrl:
+    Type: String
+    Description: Where the stack tells dine it is done (the fleet relay's host).
+  CallbackPin:
+    Type: String
+    Description: SHA-256 of the callback's certificate; nothing is sent to any other.
+  ManagedPolicyArns:
+    Type: CommaDelimitedList
+    Description: What agents may do in this account.
+Resources:
+  TrustAnchor:
+    Type: AWS::RolesAnywhere::TrustAnchor
+    Properties:
+      Name: !Ref AWS::StackName
+      Enabled: true
+      Source:
+        SourceType: CERTIFICATE_BUNDLE
+        SourceData:
+          X509CertificateData: !Join
+            - "\n"
+            - - "-----BEGIN CERTIFICATE-----"
+              - !Join ["\n", !Split ["|", !Ref CaCertificate]]
+              - "-----END CERTIFICATE-----"
+              - ""
+  Role:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Assumed by dine with its certificate, through the trust anchor above only.
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: rolesanywhere.amazonaws.com
+            Action:
+              - sts:AssumeRole
+              - sts:TagSession
+              - sts:SetSourceIdentity
+            Condition:
+              StringEquals:
+                aws:PrincipalTag/x509Subject/CN: !Ref CertificateCommonName
+              ArnEquals:
+                aws:SourceArn: !GetAtt TrustAnchor.TrustAnchorArn
+      ManagedPolicyArns: !Ref ManagedPolicyArns
+  Profile:
+    Type: AWS::RolesAnywhere::Profile
+    Properties:
+      Name: !Ref AWS::StackName
+      Enabled: true
+      DurationSeconds: 3600
+      RoleArns:
+        - !GetAtt Role.Arn
+  ReporterRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: Runs the one-time report to dine; may only write its own logs.
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+  Reporter:
+    Type: AWS::Lambda::Function
+    Properties:
+      Description: Tells dine, once, which trust anchor, profile and role this stack made.
+      Runtime: python3.12
+      Handler: index.handler
+      Timeout: 60
+      Role: !GetAtt ReporterRole.Arn
+      Code:
+        ZipFile: |
+          # Tells dine, once, which trust anchor, profile and role the stack
+          # made, with the one-time code dine put in its parameters. Sends
+          # only to the callback whose certificate has the pinned SHA-256,
+          # and always answers CloudFormation, so the stack never hangs.
+          import hashlib, http.client, json, ssl, time, urllib.parse, urllib.request
+
+
+          class Busy(Exception):
+              """The callback could not take the report now; worth another try."""
+
+
+          def answer(event, status, reason):
+              body = json.dumps({
+                  "Status": status,
+                  "Reason": reason,
+                  "PhysicalResourceId": "dine-connect",
+                  "StackId": event["StackId"],
+                  "RequestId": event["RequestId"],
+                  "LogicalResourceId": event["LogicalResourceId"],
+              }).encode()
+              req = urllib.request.Request(event["ResponseURL"], data=body, method="PUT", headers={"Content-Type": ""})
+              urllib.request.urlopen(req, timeout=20).read()
+
+
+          def report(p):
+              u = urllib.parse.urlsplit(p["CallbackUrl"])
+              if u.scheme != "https":
+                  raise ValueError("dine's callback must be https")
+              ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+              ctx.check_hostname = False
+              ctx.verify_mode = ssl.CERT_NONE
+              # What dine's callback speaks.
+              ctx.set_alpn_protocols(["dine-connect/1"])
+              conn = http.client.HTTPSConnection(u.hostname, u.port or 443, timeout=8, context=ctx)
+              try:
+                  conn.connect()
+              except OSError as e:
+                  raise Busy("dine's callback could not be reached: %s" % e)
+              seen = hashlib.sha256(conn.sock.getpeercert(True)).hexdigest()
+              if seen != p["CallbackPin"].strip().lower():
+                  conn.close()
+                  raise ValueError("dine's callback did not present the pinned certificate")
+              body = json.dumps({
+                  "code": p["ConnectCode"],
+                  "trust_anchor_arn": p["TrustAnchorArn"],
+                  "profile_arn": p["ProfileArn"],
+                  "role_arn": p["RoleArn"],
+              })
+              conn.request("POST", u.path or "/", body=body, headers={"Content-Type": "application/json"})
+              try:
+                  status = conn.getresponse().status
+              except OSError as e:
+                  raise Busy("dine's callback dropped the connection: %s" % e)
+              finally:
+                  conn.close()
+              if status == 429 or status >= 500:
+                  raise Busy("dine's callback answered HTTP %d" % status)
+              if status != 202:
+                  raise ValueError("dine's callback answered HTTP %d" % status)
+
+
+          def report_soon(p):
+              # A busy callback gets the report again, for half a minute at
+              # most, so CloudFormation is always answered within the
+              # function's minute.
+              start, wait = time.monotonic(), 1
+              while True:
+                  try:
+                      return report(p)
+                  except Busy:
+                      if time.monotonic() - start + wait > 30:
+                          raise
+                      time.sleep(wait)
+                      wait = min(wait * 2, 8)
+
+
+          def handler(event, context):
+              status, reason = "SUCCESS", "dine was told"
+              try:
+                  if event.get("RequestType") == "Create":
+                      report_soon(event["ResourceProperties"])
+                  else:
+                      reason = "nothing to do"
+              except Exception as e:
+                  status, reason = "FAILED", str(e)[:300]
+              answer(event, status, reason)
+  Report:
+    Type: Custom::DineConnect
+    Properties:
+      ServiceToken: !GetAtt Reporter.Arn
+      ConnectCode: !Ref ConnectCode
+      CallbackUrl: !Ref CallbackUrl
+      CallbackPin: !Ref CallbackPin
+      TrustAnchorArn: !GetAtt TrustAnchor.TrustAnchorArn
+      ProfileArn: !GetAtt Profile.ProfileArn
+      RoleArn: !GetAtt Role.Arn
+Outputs:
+  RoleArn:
+    Description: The role dine assumes.
+    Value: !GetAtt Role.Arn

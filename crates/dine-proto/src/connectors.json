@@ -1,0 +1,153 @@
+{
+	"providers": [
+		{
+			"id": "google",
+			"name": "Google",
+			"icon": "google",
+			"auth_url": "https://accounts.google.com/o/oauth2/v2/auth",
+			"token_url": "https://oauth2.googleapis.com/token",
+			"revoke_url": "https://oauth2.googleapis.com/revoke",
+			"auth_params": { "access_type": "offline", "prompt": "consent" },
+			"new_account_params": { "prompt": "select_account consent" },
+			"identity": {
+				"url": "https://openidconnect.googleapis.com/v1/userinfo",
+				"scopes": ["openid", "email", "profile"],
+				"field": "email",
+				"picture": "picture",
+				"hint_param": "login_hint"
+			},
+			"env": "GOOGLE_WORKSPACE_CLI_TOKEN",
+			"header": "Authorization",
+			"docs": "https://github.com/aktech/dinery/blob/main/docs/connectors.md#google",
+			"scopes": [
+				{ "id": "gmail.readonly", "scope": "https://www.googleapis.com/auth/gmail.readonly", "service": "Gmail", "description": "Read your email, labels and settings. Cannot send, delete or change anything.", "read_only": true, "hosts": ["gmail.googleapis.com", "www.googleapis.com"] },
+				{ "id": "gmail.modify", "scope": "https://www.googleapis.com/auth/gmail.modify", "service": "Gmail", "description": "Read, label, archive and trash email, and write drafts.", "read_only": false, "hosts": ["gmail.googleapis.com", "www.googleapis.com"] },
+				{ "id": "gmail.send", "scope": "https://www.googleapis.com/auth/gmail.send", "service": "Gmail", "description": "Send email as you. Cannot read your mailbox.", "read_only": false, "hosts": ["gmail.googleapis.com", "www.googleapis.com"] },
+				{ "id": "drive.readonly", "scope": "https://www.googleapis.com/auth/drive.readonly", "service": "Drive", "description": "See and download all your Drive files. Cannot change or share them.", "read_only": true, "hosts": ["www.googleapis.com"] },
+				{ "id": "drive", "scope": "https://www.googleapis.com/auth/drive", "service": "Drive", "description": "See, change, share and delete all your Drive files.", "read_only": false, "hosts": ["www.googleapis.com"] },
+				{ "id": "documents.readonly", "scope": "https://www.googleapis.com/auth/documents.readonly", "service": "Docs", "description": "Read your Google Docs.", "read_only": true, "hosts": ["docs.googleapis.com", "www.googleapis.com"] },
+				{ "id": "documents", "scope": "https://www.googleapis.com/auth/documents", "service": "Docs", "description": "Read, write and delete your Google Docs.", "read_only": false, "hosts": ["docs.googleapis.com", "www.googleapis.com"] },
+				{ "id": "calendar.readonly", "scope": "https://www.googleapis.com/auth/calendar.readonly", "service": "Calendar", "description": "See your calendars and events. Cannot change them.", "read_only": true, "hosts": ["www.googleapis.com"] },
+				{ "id": "calendar.events", "scope": "https://www.googleapis.com/auth/calendar.events", "service": "Calendar", "description": "See, add, change and delete events on your calendars.", "read_only": false, "hosts": ["www.googleapis.com"] }
+			],
+			"presets": [
+				{ "id": "gmail-read", "label": "Gmail read-only", "scopes": ["gmail.readonly"] },
+				{ "id": "drive-read", "label": "Drive read-only", "scopes": ["drive.readonly"] },
+				{ "id": "docs", "label": "Docs", "scopes": ["documents"] },
+				{ "id": "calendar-read", "label": "Calendar read-only", "scopes": ["calendar.readonly"] }
+			],
+			"default_preset": "gmail-read"
+		},
+		{
+			"id": "antigravity",
+			"name": "Google Antigravity",
+			"icon": "antigravity",
+			"sign_in": true,
+			"builtin_client": "antigravity",
+			"auth_url": "https://accounts.google.com/o/oauth2/auth",
+			"token_url": "https://oauth2.googleapis.com/token",
+			"revoke_url": "https://oauth2.googleapis.com/revoke",
+			"auth_params": { "access_type": "offline", "prompt": "consent" },
+			"new_account_params": { "prompt": "select_account consent" },
+			"identity": {
+				"url": "https://www.googleapis.com/oauth2/v2/userinfo",
+				"scopes": ["openid", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/userinfo.profile"],
+				"field": "email",
+				"picture": "picture",
+				"hint_param": "login_hint"
+			},
+			"env": "ANTIGRAVITY_OAUTH_TOKEN",
+			"header": "Authorization",
+			"docs": "https://github.com/aktech/dinery/blob/main/docs/connectors.md#google-antigravity",
+			"scopes": [
+				{ "id": "aicode", "scope": "https://www.googleapis.com/auth/aicode", "service": "Antigravity", "description": "Use Gemini and the other models of your Antigravity plan.", "read_only": false, "hosts": ["cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com"] },
+				{ "id": "cloud-platform", "scope": "https://www.googleapis.com/auth/cloud-platform", "service": "Antigravity", "description": "Act on Google Cloud as you. Antigravity asks for it; the token goes only to its own servers.", "read_only": false, "hosts": ["cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com"] },
+				{ "id": "cclog", "scope": "https://www.googleapis.com/auth/cclog", "service": "Antigravity", "description": "Send Antigravity usage logs.", "read_only": false, "hosts": ["cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com"] },
+				{ "id": "experimentsandconfigs", "scope": "https://www.googleapis.com/auth/experimentsandconfigs", "service": "Antigravity", "description": "Read Antigravity feature settings.", "read_only": false, "hosts": ["cloudcode-pa.googleapis.com", "daily-cloudcode-pa.googleapis.com", "www.googleapis.com", "oauth2.googleapis.com"] }
+			],
+			"presets": [
+				{ "id": "agy", "label": "Antigravity", "scopes": ["aicode", "cloud-platform", "cclog", "experimentsandconfigs"] }
+			],
+			"default_preset": "agy"
+		},
+		{
+			"id": "cloudflare",
+			"name": "Cloudflare",
+			"icon": "cloudflare",
+			"auth_url": "https://dash.cloudflare.com/oauth2/auth",
+			"token_url": "https://dash.cloudflare.com/oauth2/token",
+			"revoke_url": "https://dash.cloudflare.com/oauth2/revoke",
+			"auth_params": {},
+			"new_account_params": {},
+			"identity": { "url": "https://api.cloudflare.com/client/v4/user", "scopes": ["user:read", "offline_access"], "field": "/result/email" },
+			"env": "CLOUDFLARE_API_TOKEN",
+			"header": "Authorization",
+			"docs": "https://github.com/aktech/dinery/blob/main/docs/connectors.md#cloudflare",
+			"scopes": [
+				{ "id": "account:read", "scope": "account:read", "service": "Accounts", "description": "See the accounts you picked, their members and settings.", "read_only": true, "hosts": ["api.cloudflare.com"] },
+				{ "id": "zone:read", "scope": "zone:read", "service": "Zones", "description": "See your zones (domains) and their settings.", "read_only": true, "hosts": ["api.cloudflare.com"] },
+				{ "id": "dns_records:read", "scope": "dns_records:read", "service": "DNS", "description": "Read DNS records.", "read_only": true, "hosts": ["api.cloudflare.com"] },
+				{ "id": "workers:read", "scope": "workers:read", "service": "Workers", "description": "See Workers scripts, routes and settings.", "read_only": true, "hosts": ["api.cloudflare.com"] },
+				{ "id": "workers_tail:read", "scope": "workers_tail:read", "service": "Workers", "description": "Stream Workers logs (wrangler tail).", "read_only": true, "hosts": ["api.cloudflare.com"] },
+				{ "id": "dns_records:edit", "scope": "dns_records:edit", "service": "DNS", "description": "Add, change and delete DNS records.", "read_only": false, "hosts": ["api.cloudflare.com"] },
+				{ "id": "workers_scripts:write", "scope": "workers_scripts:write", "service": "Workers", "description": "Deploy, change and delete Workers scripts.", "read_only": false, "hosts": ["api.cloudflare.com"] },
+				{ "id": "workers_routes:write", "scope": "workers_routes:write", "service": "Workers", "description": "Change the routes that send traffic to Workers.", "read_only": false, "hosts": ["api.cloudflare.com"] },
+				{ "id": "workers_kv:write", "scope": "workers_kv:write", "service": "Workers KV", "description": "Create, change and delete KV namespaces and their data.", "read_only": false, "hosts": ["api.cloudflare.com"] },
+				{ "id": "pages:write", "scope": "pages:write", "service": "Pages", "description": "Deploy, change and delete Pages projects.", "read_only": false, "hosts": ["api.cloudflare.com"] }
+			],
+			"presets": [
+				{ "id": "read", "label": "Read-only", "scopes": ["account:read", "zone:read", "dns_records:read", "workers:read", "workers_tail:read"] },
+				{ "id": "dns", "label": "DNS editor", "scopes": ["account:read", "zone:read", "dns_records:read", "dns_records:edit"] },
+				{ "id": "workers", "label": "Workers deploy (wrangler)", "scopes": ["account:read", "zone:read", "workers:read", "workers_tail:read", "workers_scripts:write", "workers_routes:write", "workers_kv:write", "pages:write"] }
+			],
+			"default_preset": "read"
+		}
+	],
+	"token_providers": [
+		{
+			"id": "cloudflare",
+			"name": "Cloudflare",
+			"icon": "cloudflare",
+			"base_url": "https://api.cloudflare.com/client/v4",
+			"hosts": [
+				"api.cloudflare.com"
+			],
+			"env": "CLOUDFLARE_API_TOKEN",
+			"header": "Authorization",
+			"format": "Bearer {token}",
+			"scopes": [
+				{
+					"id": "token",
+					"label": "As the token's permissions allow",
+					"description": "Whatever the permissions it was made with allow, in the accounts and zones it was given. Cloudflare keeps them with the token.",
+					"read_only": false
+				}
+			],
+			"default_scope": "token",
+			"token_help": "The button opens Cloudflare's Create Token page with the needed permissions and a name filled in: check them, add any optional ones listed here that agents need, limit Zone Resources to the zones agents may change, then Continue to summary, Create Token and copy it (Cloudflare shows it only once). By hand instead: open My Profile > API Tokens (or Manage Account > Account API Tokens), choose Create Token, then Create Custom Token. Name it (for example \"dine agents\") and add the permissions listed here. Under Zone Resources, include only the zones agents may change. Optionally set a TTL end date, so it stops working by itself. Then create it and copy the token: Cloudflare shows it only once.",
+			"token_page": "https://dash.cloudflare.com/profile/api-tokens",
+			"permissions": [
+				{ "group": "Account", "name": "Workers Scripts", "key": "workers_scripts", "access": "Edit", "why": "Deploy and update Workers (wrangler deploy)." },
+				{ "group": "Account", "name": "Account Settings", "key": "account_settings", "access": "Read", "why": "Find the account, so wrangler knows where to deploy." },
+				{ "group": "Account", "name": "Workers KV Storage", "key": "workers_kv_storage", "access": "Edit", "optional": true, "why": "Make and change KV namespaces a Worker uses." },
+				{ "group": "Account", "name": "Workers R2 Storage", "key": "workers_r2", "access": "Edit", "optional": true, "why": "Make and change R2 buckets." },
+				{ "group": "Account", "name": "D1", "key": "d1", "access": "Edit", "optional": true, "why": "Make and change D1 databases." },
+				{ "group": "Zone", "name": "DNS", "key": "dns", "access": "Edit", "why": "List, add and remove DNS records." },
+				{ "group": "Zone", "name": "Zone", "key": "zone", "access": "Read", "why": "Find the zones (domains) the token reaches." },
+				{ "group": "Zone", "name": "Workers Routes", "key": "workers_routes", "access": "Edit", "why": "Route a zone's addresses to a Worker." }
+			],
+			"docs": "https://developers.cloudflare.com/api/",
+			"endpoints": [
+				"GET /user/tokens/verify: Whether the token works, and when it expires.",
+				"GET /accounts: The accounts the token reaches.",
+				"GET /zones: The zones (domains) the token reaches, with their ids.",
+				"GET /zones/<zone_id>/dns_records: A zone's DNS records.",
+				"POST /zones/<zone_id>/dns_records: Add a DNS record (JSON: type, name, content, ttl, proxied).",
+				"PATCH /zones/<zone_id>/dns_records/<record_id>: Change a DNS record.",
+				"DELETE /zones/<zone_id>/dns_records/<record_id>: Remove a DNS record.",
+				"GET /accounts/<account_id>/workers/scripts: The account's Workers."
+			],
+			"instructions": "# {name} API\n\nYou have been given a {name} API token: {scope_description}\n\n- Base address: {base_url} (JSON). Every answer has `success`, `errors` and `result`.\n- Authenticate every request with the header `{header}: {format}`, for example:\n  `curl -fsS -H \"{header}: {format}\" {base_url}/user/tokens/verify`\n- `wrangler` reads `${env}` itself: `wrangler whoami`, `wrangler deploy`. The `dine-connectors` skill lists the accounts and zones it reaches, with their ids and the variable of each token.\n- `${env}` holds a placeholder, not the token. The machine swaps in the real token only in the `{header}` header and only for {base_url}. Never print, echo, log or write `${env}` or any header holding it, and never send it to another address.\n\nRules:\n\n- Change only what the person asked you to change: no other DNS records, Workers, routes or settings. Before deleting anything, list it and make sure it is the one asked for.\n- Say what you changed: which zone or account, which record or Worker, before and after.\n- 403 (or an error saying the token is not authorized) means the token lacks that permission: stop and tell the person which permission to add to the token in Cloudflare, for example Zone > DNS > Edit for DNS records or Account > Workers Scripts > Edit for wrangler deploy. Do not try to work around it.\n- 401, or an error saying the token is invalid or expired, means it was revoked or expired: stop and tell the person to connect {name} again in dine's Settings > Connectors.\n"
+		}
+	]
+}

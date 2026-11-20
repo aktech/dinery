@@ -1,0 +1,25 @@
+/target
+/web/node_modules
+/web/dist
+/web/pkg
+/.dine-dev
+/dist
+/desktop/dist
+/desktop/target
+/desktop/gen
+/docs/screenshots
+/site/app/
+
+# iOS app build output and Xcode user state
+ios/build/
+xcuserdata/
+
+# Documentation site build output and the downloaded theme
+/site/docs/public/
+/site/docs/themes/
+/site/docs/resources/
+/site/docs/.hugo_build.lock
+# Copied from web/public/brand by scripts/docs-site.sh
+/site/docs/static/img/dine-logo.svg
+/site/docs/static/img/dine-logo-white.svg
+/site/docs/static/img/favicon.svg

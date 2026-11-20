@@ -1,0 +1,30 @@
+# Secret scan configuration for CI (gitleaks). The default rules apply;
+# the allowlist below names known test values, each exact, so a real
+# secret added beside them is still caught. .gitleaksignore (beside this file) lists single
+# findings by location (the GitHub App test key).
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Test fixtures and published test vectors, not credentials"
+regexes = [
+  # RFC 6455 sample WebSocket key.
+  '''^dGhlIHNhbXBsZSBub25jZQ==$''',
+  # RFC 8291 example push subscription auth secret.
+  '''^BTBZMqHH6r4Tts7J_aSIgg$''',
+  # AWS Signature Version 4 test suite session token.
+  '''^6e86291e8372ff2a2260956d9b8aae1d763fbf315fa00fa31553b73ebf194267$''',
+  # Made-up values in tests and the web demo.
+  '''^ghp_0123456789abcdefghijABCDEFGHIJ012345$''',
+  '''^ya29\.minted-(for-tests|gcp)$''',
+  '''^pw-0f9c2e7a51$''',
+  '''^6f1d2c3b4a5968778695a4b3c2d1e0f00112233445566778899aabbccddeeff0$''',
+  # The made-up device key of the web demo's pairing request (web/src/demo.ts).
+  '''^9c4e7a12b3f5d6e8091a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f7a$''',
+  # Made-up values the work-pack masking tests feed in (crates/dine/tests/work_pack.rs).
+  '''^k-0123456789abcdef$''',
+  '''^tok0123456789abc$''',
+  '''^rt-0123456789xyz$''',
+  '''^a0123456789bcdef==$''',
+  '''^abcdefghijklmnop0123456789$''',
+]

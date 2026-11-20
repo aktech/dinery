@@ -1,0 +1,321 @@
+//! A real iroh-relay that asks dined who may use it. Run by
+//! scripts/e2e-relay.sh, which starts the pinned relay in dev mode with
+//! `access.http` pointed at this dined and sets DINE_E2E_RELAY and
+//! DINE_E2E_RELAY_ACCESS.
+use crate::common;
+use common::fake::World;
+use dine::client::Client;
+use dine::net::{self, CLIENT_ALPN, PAIR_ALPN};
+use dine_proto::{Request, Response};
+use iroh::{RelayUrl, SecretKey};
+use std::time::{Duration, Instant};
+
+fn env(name: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| panic!("{name} is set by scripts/e2e-relay.sh"))
+}
+
+/// Whether `key` gets onto the relay: the relay asks dined first.
+async fn reaches_relay(key: SecretKey, relay: &RelayUrl) -> bool {
+    let ep = net::client_endpoint_on(key, vec![relay.clone()])
+        .await
+        .unwrap();
+    let online = tokio::time::timeout(Duration::from_secs(10), ep.online())
+        .await
+        .is_ok();
+    ep.close().await;
+    online
+}
+
+#[tokio::test]
+#[ignore = "needs a running iroh-relay: run scripts/e2e-relay.sh"]
+async fn devices_get_onto_the_fleets_own_relay_and_revoked_ones_do_not() {
+    let relay: RelayUrl = env("DINE_E2E_RELAY").parse().unwrap();
+    let w = World::start_with(vec![
+        ("DINE_RELAY".into(), relay.to_string()),
+        ("DINE_RELAY_ACCESS".into(), env("DINE_E2E_RELAY_ACCESS")),
+    ]);
+
+    // The machine itself is a member: it gets onto the relay and says so.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let machine = loop {
+        let m = w.d.machine().await;
+        if m.relay == relay.to_string() {
+            break m;
+        }
+        assert!(Instant::now() < deadline, "{m:?}\n{}", w.d.log());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+
+    // A device added on the machine reaches it through the relay.
+    let phone = SecretKey::generate();
+    w.d.add_device(&phone, "phone");
+    let ep = net::client_endpoint_on(phone.clone(), vec![relay.clone()])
+        .await
+        .unwrap();
+    let conn = tokio::time::timeout(
+        Duration::from_secs(20),
+        net::connect(&ep, &machine, CLIENT_ALPN),
+    )
+    .await
+    .expect("connect timed out")
+    .unwrap();
+    let listed = Client::from_stream(net::open_stream(&conn).await.unwrap())
+        .request(&Request::List)
+        .await
+        .unwrap();
+    assert!(matches!(listed, Response::Workspaces { .. }), "{listed:?}");
+    ep.close().await;
+
+    // Once revoked, the device's next connection to the relay is refused.
+    assert!(reaches_relay(phone.clone(), &relay).await);
+    w.d.cli(&["revoke", &phone.public().to_string()]);
+    assert!(!reaches_relay(phone, &relay).await);
+}
+
+/// A new phone or browser, on the relay only as browsers are, with a key
+/// the fleet has never seen: its pair request reaches dined, which answers
+/// with the code to show, within 3 seconds; approved, it is a device of
+/// the fleet on the same relay (docs/pairing.md).
+#[tokio::test]
+#[ignore = "needs a running iroh-relay: run scripts/e2e-relay.sh"]
+async fn a_device_not_in_the_fleet_gets_a_code_through_the_fleets_own_relay() {
+    let relay: RelayUrl = env("DINE_E2E_RELAY").parse().unwrap();
+    let w = World::start_with(vec![
+        ("DINE_RELAY".into(), relay.to_string()),
+        ("DINE_RELAY_ACCESS".into(), env("DINE_E2E_RELAY_ACCESS")),
+    ]);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let machine = loop {
+        let m = w.d.machine().await;
+        if m.relay == relay.to_string() {
+            break m;
+        }
+        assert!(Instant::now() < deadline, "{m:?}\n{}", w.d.log());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+
+    let phone = SecretKey::generate();
+    let started = Instant::now();
+    let ep = net::client_endpoint_on(phone.clone(), vec![relay.clone()])
+        .await
+        .unwrap();
+    let asked = async {
+        let conn = net::connect(&ep, &machine, PAIR_ALPN).await?;
+        let r = Client::from_stream(net::open_stream(&conn).await?)
+            .request(&Request::PairStart {
+                name: "iPhone app".into(),
+            })
+            .await?;
+        anyhow::Ok((conn, r))
+    };
+    let (pair, r) = tokio::time::timeout(Duration::from_secs(3), asked)
+        .await
+        .unwrap_or_else(|_| panic!("no code within 3 s\n{}", w.d.log()))
+        .unwrap();
+    let Response::PairStarted {
+        device_code,
+        user_code,
+        ..
+    } = r
+    else {
+        panic!("{r:?}")
+    };
+    assert!(started.elapsed() < Duration::from_secs(3));
+
+    // Someone signed in approves the code; the device, still on the relay,
+    // hears so and then uses the fleet like any device.
+    let r =
+        w.d.request(Request::PairDecide {
+            code: user_code,
+            approve: true,
+        })
+        .await;
+    assert!(matches!(r, Response::Ok), "{r:?}");
+    let polled = Client::from_stream(net::open_stream(&pair).await.unwrap())
+        .request(&Request::PairPoll { device_code })
+        .await
+        .unwrap();
+    assert!(
+        matches!(&polled, Response::PairStatus { status } if status == "admitted"),
+        "{polled:?}"
+    );
+    let conn = tokio::time::timeout(
+        Duration::from_secs(10),
+        net::connect(&ep, &machine, CLIENT_ALPN),
+    )
+    .await
+    .expect("connect timed out")
+    .unwrap();
+    let listed = Client::from_stream(net::open_stream(&conn).await.unwrap())
+        .request(&Request::List)
+        .await
+        .unwrap();
+    assert!(matches!(listed, Response::Workspaces { .. }), "{listed:?}");
+    ep.close().await;
+}
+
+#[tokio::test]
+#[ignore = "needs two running iroh-relays: run scripts/e2e-relay.sh"]
+async fn dine_relay_set_moves_a_machine_onto_the_fleet_relay() {
+    let old: RelayUrl = env("DINE_E2E_RELAY").parse().unwrap();
+    let new: RelayUrl = env("DINE_E2E_RELAY_NEW").parse().unwrap();
+    // The access check answers for both relays, which share one port.
+    let w = World::start_with(vec![
+        ("DINE_RELAY".into(), old.to_string()),
+        ("DINE_RELAY_ACCESS".into(), env("DINE_E2E_RELAY_ACCESS")),
+    ]);
+    let on = |relay: RelayUrl| {
+        let w = &w;
+        async move {
+            let deadline = Instant::now() + Duration::from_secs(60);
+            loop {
+                let m = w.d.machine().await;
+                if m.relay == relay.to_string() {
+                    return m;
+                }
+                assert!(Instant::now() < deadline, "{m:?}\n{}", w.d.log());
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        }
+    };
+    on(old.clone()).await;
+
+    let out = w.d.cli(&["relay", "set", new.as_str()]);
+    assert!(out.status.success());
+    let machine = on(new.clone()).await;
+
+    // A device that knows only the new relay reaches the machine there.
+    let phone = SecretKey::generate();
+    w.d.add_device(&phone, "phone");
+    let ep = net::client_endpoint_on(phone, vec![new.clone()])
+        .await
+        .unwrap();
+    let conn = tokio::time::timeout(
+        Duration::from_secs(20),
+        net::connect(&ep, &machine, CLIENT_ALPN),
+    )
+    .await
+    .expect("connect timed out")
+    .unwrap();
+    let fleet = Client::from_stream(net::open_stream(&conn).await.unwrap())
+        .request(&Request::Fleet)
+        .await
+        .unwrap();
+    match fleet {
+        Response::Fleet { relay, .. } => assert_eq!(relay, Some(new.to_string())),
+        other => panic!("{other:?}"),
+    }
+    ep.close().await;
+
+    // Nothing stays connected to the old relay: iroh drops a relay that is
+    // no longer home after a minute without traffic.
+    let old_port = old.port().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(120);
+    while connections_to(old_port) > 0 {
+        assert!(
+            Instant::now() < deadline,
+            "still connected to the old relay\n{}",
+            w.d.log()
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    assert!(connections_to(new.port().unwrap()) > 0, "on the new relay");
+}
+
+/// Established TCP connections to `port` on this host, from /proc/net.
+fn connections_to(port: u16) -> usize {
+    let port = format!(":{port:04X}");
+    ["/proc/net/tcp", "/proc/net/tcp6"]
+        .iter()
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .flat_map(|t| t.lines().skip(1).map(str::to_owned).collect::<Vec<_>>())
+        .filter(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            f.len() > 3 && f[2].ends_with(&port) && f[3] == "01"
+        })
+        .count()
+}
+
+#[tokio::test]
+#[ignore = "needs two running iroh-relays: run scripts/e2e-relay.sh"]
+async fn a_connection_busy_through_the_move_leaves_dined_nothing_on_the_old_relay() {
+    let old: RelayUrl = env("DINE_E2E_RELAY").parse().unwrap();
+    let new: RelayUrl = env("DINE_E2E_RELAY_NEW").parse().unwrap();
+    let w = World::start_with(vec![
+        ("DINE_RELAY".into(), old.to_string()),
+        ("DINE_RELAY_ACCESS".into(), env("DINE_E2E_RELAY_ACCESS")),
+    ]);
+    let announced = |relay: RelayUrl| {
+        let w = &w;
+        async move {
+            let deadline = Instant::now() + Duration::from_secs(60);
+            loop {
+                let m = w.d.machine().await;
+                if m.relay == relay.to_string() {
+                    return m;
+                }
+                assert!(Instant::now() < deadline, "{m:?}\n{}", w.d.log());
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        }
+    };
+    let machine = announced(old.clone()).await;
+
+    // A device (or another machine's cached control-plane link) keeps one
+    // connection busy from before the move until after it.
+    let phone = SecretKey::generate();
+    w.d.add_device(&phone, "phone");
+    let ep = net::client_endpoint_on(phone, vec![old.clone()])
+        .await
+        .unwrap();
+    let conn = net::connect(&ep, &machine, CLIENT_ALPN).await.unwrap();
+    let busy = tokio::spawn(async move {
+        loop {
+            let Ok(s) = net::open_stream(&conn).await else {
+                return;
+            };
+            let _ = Client::from_stream(s).request(&Request::List).await;
+            tokio::time::sleep(Duration::from_millis(500)).await;
+        }
+    });
+
+    assert!(w.d.cli(&["relay", "set", new.as_str()]).status.success());
+    announced(new.clone()).await;
+
+    let old_port = old.port().unwrap();
+    let deadline = Instant::now() + Duration::from_secs(100);
+    while sockets_of(w.d.pid(), old_port) > 0 {
+        assert!(
+            Instant::now() < deadline,
+            "dined still holds a connection to the old relay\n{}",
+            w.d.log()
+        );
+        tokio::time::sleep(Duration::from_secs(1)).await;
+    }
+    busy.abort();
+    ep.close().await;
+}
+
+/// Established TCP connections to `port` that process `pid` holds.
+fn sockets_of(pid: u32, port: u16) -> usize {
+    let inodes: std::collections::HashSet<String> = std::fs::read_dir(format!("/proc/{pid}/fd"))
+        .map(|d| {
+            d.filter_map(|e| std::fs::read_link(e.ok()?.path()).ok())
+                .filter_map(|l| {
+                    let l = l.to_string_lossy().into_owned();
+                    Some(l.strip_prefix("socket:[")?.strip_suffix(']')?.to_owned())
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    let port = format!(":{port:04X}");
+    ["/proc/net/tcp", "/proc/net/tcp6"]
+        .iter()
+        .filter_map(|f| std::fs::read_to_string(f).ok())
+        .flat_map(|t| t.lines().skip(1).map(str::to_owned).collect::<Vec<_>>())
+        .filter(|l| {
+            let f: Vec<&str> = l.split_whitespace().collect();
+            f.len() > 9 && f[2].ends_with(&port) && f[3] == "01" && inodes.contains(f[9])
+        })
+        .count()
+}

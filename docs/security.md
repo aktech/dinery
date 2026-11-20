@@ -1,0 +1,104 @@
+---
+title: Security
+weight: 1
+description: The threat model, how to report a vulnerability, and how updates are signed.
+---
+
+# Security
+
+What dinery protects, from whom, how, and where it stops. The [security model](security-model.md) explains the design these rest on: what is trusted, where secrets live, how devices are allowed in. The [November 2026 review](notes/security-review-2026-11.md) names the test behind each fix.
+
+## Reporting a vulnerability
+
+Do not open a public issue. Report it privately through GitHub's private vulnerability reporting, as [SECURITY.md](../SECURITY.md) explains, with what you found, how to reproduce it, and the version (`dine --version`). Only the latest release and the newest `edge` build are supported.
+
+## What dinery protects
+
+1. Your real credentials (API keys, tokens, cloud keys, SSH keys, browser sign-ins).
+2. The host machine: its files, processes, network and other users.
+3. The fleet: the keys that control agents, and the right to add machines and devices.
+4. Your code and your agents' output, from anyone outside the fleet.
+
+## Threat model
+
+### An attacker on the internet
+
+What they can reach:
+
+- **No open port by default.** `dined` talks to other machines and devices only through iroh (QUIC, end to end encrypted, both ends authenticated by key). It opens a UDP socket on a port the system picks and needs no inbound port forwarded. When no direct path exists, traffic goes through a relay, which forwards packets it cannot decrypt.
+- **Every connection is authenticated before a byte of a request is read.** `dined` maps the remote key to a principal (a machine, a device, a preview key) and refuses anything else. The one exception is the join channel: any key may open it, but only to send one request per connection, at most a few connections at a time, and only a valid invite token admits it. What each principal may do is one function with a test per row; anything not listed is refused.
+- **Invites** (`dine invite`) are single use, expire in 10 minutes, are stored as hashes, and every open code is thrown away after 5 wrong tries.
+- **The web app** served by `dine app` listens on `127.0.0.1` only.
+- **Optional, off by default:**
+  - A self-hosted relay (`dine relay enable`) opens TCP 443, TCP 80, UDP 7842 and TCP 7843 on its host. It admits only keys that are current members of the fleet; the check is answered by `dined` on loopback only and fails closed. See [relay.md](relay.md).
+  - LAN-open mode (`--lan-open`) serves the web app's requests on TCP 7435 with no device key. It must sit behind an authenticating proxy: `dined` requires an exact `Origin`, checks a shared secret header from the proxy (`X-Dine-Proxy-Secret`), and can pin the proxy's address. Until the proxy has sent the secret once, connections without it are still accepted, with a warning, for up to 3 days, so an upgrade does not lock you out; set `DINE_LAN_REQUIRE_PROXY=1` to refuse them from the start. Anyone who gets past those controls the agents of every machine. See [users.md](users.md) and [architecture.md](internals.md#lan-open-mode-temporary-off-by-default).
+  - Home-network previews listen on the machine's private or tailnet address only, with a one-time link and a per-listener cookie, over plain HTTP. See [previews.md](previews.md).
+
+### A malicious agent inside a sandbox
+
+dinery assumes every agent may be prompt-injected or run a malicious package.
+
+- **The sandbox is the boundary.** Each workspace runs in its own microVM (microsandbox, with its own kernel) on machines with KVM. Machines without KVM use gVisor, a weaker boundary (a user-space kernel over the shared host kernel) that is still much stronger than a plain container. No host folder is mounted unless you mount it.
+- **The sandbox cannot reach the host or your network.** Measured: requests from a microVM guest to the host's LAN address, the gateway, the Docker bridge, the router and the cloud metadata address `169.254.169.254` all fail, unless you allow specific addresses on your network (`dine new --allow`, `dine machine set --lan-hosts`). On gVisor hosts, iptables rules outside the sandbox drop traffic to private, loopback, link-local and metadata ranges and to the host itself. On microVM machines you can narrow a sandbox's network further per host name (`dine net`).
+- **No real credential is ever inside a sandbox, not even a short-lived token.** The sandbox gets a placeholder. A proxy on the host swaps in the real value only in requests to the hosts the credential is granted for, and only in the header named for it (never "any header", because some services echo headers back). A placeholder sent anywhere else is refused. For most credentials that proxy is microsandbox's TLS proxy; how exactly it matches hosts (SNI or Host header, IP literals, wildcards) has not been independently verified ([review](notes/security-review-2026-11.md#not-verified)). AWS, Azure, Microsoft Graph, Cloudflare, Kubernetes, PostgreSQL and SSH go through dinery's own proxies instead. OAuth refresh happens on the host; only the placeholder reaches the guest. `crates/dine/tests/no_secrets_inside.rs` checks every kind of credential, and `e2e_no_secrets.rs` searches a real microVM's processes, memory and files for the real values.
+- **Credential-minting calls are blocked.** The proxies refuse calls that would hand the sandbox a new real credential: AWS key and session calls (and more, listed in the review), GCP's IAM credential APIs, Azure and Graph key listing and `addPassword`, Cloudflare token creation, Kubernetes exec, attach and pods that mount Secrets. dinery's AWS proxy and its API guard (Azure, Graph, Cloudflare, Google Antigravity) also mask credential values out of answers; credentials swapped by microsandbox's proxy get no such masking.
+- **SSH keys and browser cookies stay on the host.** `dined` makes each SSH login itself, to pinned host keys only ([ssh-keys.md](ssh-keys.md)). A sandbox's Chrome is signed in through a cookie proxy on the host and never holds a cookie value ([browser-profiles.md](browser-profiles.md)).
+- **The agent cannot change its own permissions.** Policy lives in `dined` on the host. The guest holds no key and has no route to `dined`. Its only channel, and only when you turn on "Allow agents to start other agents", carries a small fixed set of requests (start, list and talk to its own children), at most 2 levels deep ([delegation.md](delegation.md)).
+- **Everything the guest says is untrusted input.** `dined` never runs `git` or other tools on the host against files an agent wrote. The web app disables terminal clipboard writes (OSC 52) and needs a tap to follow a link. Previews run on a separate origin with a key that opens one port for 12 hours.
+
+**What a malicious agent can still do:** use every credential granted to its sandbox, through the placeholder, against that credential's hosts. A GitHub token with access to all your repositories lets the agent push to all of them. Grant narrow credentials: fine-grained tokens on the repositories the agent needs, with an expiry, or the GitHub App connector ([connectors.md](connectors.md)).
+
+### A compromised worker machine
+
+One machine is the control plane: it holds the fleet's credentials, profile, schedules and workflows in one SQLite database. Every other machine is a worker ([control-plane.md](control-plane.md)).
+
+- A worker gets a credential's value only for a sandbox on that worker that the control plane's grant ledger says may hold it. A grant opens only with a proof the worker cannot forge: a request signed by a device's own key (good once, for 10 minutes, for that machine), a run the control plane started itself, or a child agent started by a sandbox the ledger lets start agents (which gets only its owner's default credentials).
+- A worker cannot have another machine delete its sandboxes, and cannot redirect AWS connection callbacks after the first registration.
+- Every grant, refusal and handout is logged on the control plane (`dine machine grants`).
+
+**What a compromised worker still has:** the credentials of the sandboxes it runs, and the names (not values) of every credential. It can ask the control plane for listing and settings requests in the name of whoever it says asked.
+
+### A stolen backup of a data directory
+
+- On the control plane, every secret value is sealed on its own with XChaCha20-Poly1305 under a 32-byte key, bound to its row, so a value copied into another row does not open.
+- Every private key a machine keeps in its data directory (its iroh identity, the LAN gateway key, TLS keys) is sealed the same way.
+- The key is never in the data directory. It is a mode 0600 file at `~/.config/dine/db.key` (or `$DINE_DB_KEY_FILE`); on the control plane systemd reads that file and hands it to `dined` (`LoadCredential=`), so the file is still there. `dined` refuses a key file others can read or one inside the data directory, and refuses a wrong key at start.
+- So a copy of `~/.local/share/dine` alone opens no stored credential and cannot connect as the machine. Two things in it are not sealed: cloud access tokens dinery minted, while they are still valid (an open low item in the review), and the fleet's Web Push key with the push subscriptions (`push.json`).
+
+**Where it stops:** a backup of the whole home directory holds both the data and the key file. Keep the key apart from your backups (see [self-hosting.md](self-hosting.md#backups)). The key does not protect a running machine: a process running as the same user can read the key file or `dined`'s memory.
+
+### Other attackers dinery considers
+
+| Attacker | Control |
+| --- | --- |
+| A relay operator or someone on the network | QUIC with TLS 1.3 end to end; relays see only ciphertext and endpoint ids. |
+| A lost phone or laptop | `dine revoke <key>` removes it from every machine at the next fleet sync (seconds) and closes its connections. A device cannot add a device by key, create invites, mount host folders or change the relay or update settings, so it cannot widen its own reach. It can let a new device in by the code that device shows; revoking it also removes every device it let in. |
+| Another user on the same host | `dined`'s socket is mode 0600 and checks the caller's uid (`SO_PEERCRED`); the data directory is 0700. Open item: on a self-hosted relay's host, another local user could answer the relay's membership check on 127.0.0.1:7436 while `dined` restarts. |
+| The host of a separately served web app | It could serve code that steals a device key. Use `dine app`, or a host you control that installs only bundles signed by the release key (`scripts/web-pull.sh`). |
+| A compromised dependency | Exact version pins, committed lockfiles, `cargo audit` and `npm audit` in CI, GitHub Actions pinned by commit. |
+
+## Credential handling in short
+
+1. You store a credential once (`dine cred add`, or connect a service in the app). It goes to the control plane and is sealed there.
+2. You grant it to a sandbox, per sandbox. An agent started without a chosen list gets only credentials switched on for new agents (`dine cred default NAME on|off`). Stored with `dine cred add` and never switched, a GitHub token (`GH_TOKEN`) and the agents' own sign-in keys count as on; everything else counts as off. `dine cred ls` shows each.
+3. The machine running that sandbox fetches only the granted values and holds them in memory (plus a sealed copy, so a restart does not wait for the control plane).
+4. The sandbox sees `NAME=<placeholder>`. The host-side proxy swaps the real value into the named header on requests to the granted hosts only.
+
+[internals.md](internals.md#credentials) has the details per kind of credential.
+
+## Updates and signing
+
+- **Installer:** each release's `install.sh` has the SHA-256 of the dinery tarball written into it, and pinned checksums for microsandbox and gVisor. It refuses any download that does not match. See [install.md](install.md#verify-the-download).
+- **Self-update** (off by default, `dine update --enable`). The project has not made its release signing key yet (`crates/dine/release-key.pem` holds no key), so no signed build exists and self-update installs nothing until it does. Once it does: `dined` installs only a build whose manifest (`dine-update.json`) carries a valid ECDSA P-256 signature from a key built into the running binary (`crates/dine/release-key.pem`) or listed in `~/.local/share/dine/update-keys.pem`. The serial must be higher than the running build's, so an old signed build can never replace a newer one. The tarball's size and SHA-256 must match the signed manifest. A build that fails its health check is rolled back and marked bad for the whole fleet. See [deploy.md](deploy.md).
+- `scripts/release-key.sh` makes the key and keeps the private half only as a GitHub Actions secret; [deploy.md](deploy.md#rotating-the-key) explains rotation.
+
+## No telemetry
+
+dinery sends no usage data anywhere. Besides iroh traffic to relays and peers and what your agents do, `dined` contacts: browsers' push services for Web Push (payload encrypted per RFC 8291), GitHub for the update check when self-update is on, for people's pictures and for GitHub notifications when GitHub is connected, Docker Hub for the gVisor base image, your mail server when email is set up, the services you connect, and, on `dine relay enable`, GitHub and Let's Encrypt.
+
+## Known limits
+
+The [security model](security-model.md#known-limits) lists the design's limits. Beyond those:
+
+- Work moved out of a sandbox (`dine pull`, Resume on my computer; [work-handoff.md](work-handoff.md)) is the sandbox's: its code and its conversation are as trustworthy as a stranger's pull request. The pack runs no git hook and refuses, unless `--trust-config`, files that make tools run commands or take instructions, links out of the repository and files the clone ignores, but a build script or a test can still run what the agent wrote. A resumed conversation is taken by your Claude Code as its own history, with your computer's sign-ins and reach: read the changes first and resume with permission prompts on. Secrets are masked in the conversation by what dinery recognizes (the sandbox's stored credentials, credential names, known token formats); a token minted for the sandbox that is not a stored credential, or a secret in an unknown format, is only caught by its look. The code itself is not scrubbed.
+- Open low-severity items (for example GitHub App installation tokens are not yet narrowed per sandbox, minted cloud tokens are stored unsealed while they live) are listed in the [review](notes/security-review-2026-11.md#open-low).

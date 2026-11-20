@@ -1,0 +1,27 @@
+name: test-env
+description: What the tests use besides Rust - sshd, PostgreSQL, dash and macOS's sh (bash 3.2.57) - with DINE_TEST_SHELLS naming the shells
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/macos-sh
+        key: macos-sh-${{ runner.os }}-${{ hashFiles('scripts/macos-sh.sh') }}
+    - shell: bash
+      run: |
+        set -euo pipefail
+        # The SSH agent tests log in to a real sshd; the database proxy tests
+        # run a real PostgreSQL. GitHub's image has all three; apt-get is for
+        # other runners.
+        need=
+        [ -x /usr/sbin/sshd ] || need="$need openssh-server"
+        ls /usr/lib/postgresql/*/bin/postgres >/dev/null 2>&1 || need="$need postgresql"
+        command -v dash >/dev/null || need="$need dash"
+        if [ -n "$need" ]; then
+          sudo apt-get -o DPkg::Lock::Timeout=600 update -qq
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq $need
+        fi
+        # The test that parses every script a person's computer runs uses
+        # each shell named here; a missing one fails it.
+        macos=$(scripts/macos-sh.sh ~/.cache/macos-sh)
+        echo "DINE_TEST_SHELLS=$macos/sh:$(command -v dash):/bin/bash" >> "$GITHUB_ENV"

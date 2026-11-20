@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=dine
+GenericName=Coding agents
+Comment=Your coding agents, on every machine
+Exec=dine-desktop
+Icon=dine-desktop
+Terminal=false
+Categories=Development;
+Keywords=agent;sandbox;terminal;claude;codex;
+StartupWMClass=dine-desktop
+StartupNotify=true

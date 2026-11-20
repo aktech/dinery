@@ -1,0 +1,659 @@
+//! A command in a PTY that outlives its viewers.
+//!
+//! `run` owns the PTY and serves `<run_dir>/<id>.sock`. Every client sends a
+//! `Hello` first. Interactive clients get the scrollback, then live output,
+//! and may type and resize. Watchers get only status and exit frames. Any
+//! client may report a hook status. Watchers that ask also get the
+//! screen's last line of text whenever it changes, at most every 250 ms.
+
+use crate::history::History;
+use crate::program_status::{ProgramStatus, REPLY, Report};
+use crate::screen::Screen;
+use crate::status::StatusTracker;
+use dine_proto::AgentStatus;
+use dine_proto::term::{TermDecoder, TermFrame};
+use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+use rustix::termios::{Winsize, tcsetwinsize};
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::net::{UnixListener, UnixStream};
+use std::os::unix::process::{CommandExt, ExitStatusExt};
+use std::path::PathBuf;
+use std::process::{Command, Stdio};
+use std::sync::mpsc::{SyncSender, TrySendError, sync_channel};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+const SCROLLBACK: usize = 2 << 20;
+const CLIENT_QUEUE: usize = 1024;
+/// How long a killed program has to exit after SIGTERM before SIGKILL.
+const KILL_GRACE: Duration = Duration::from_secs(3);
+/// How long `kill` waits for the exit after SIGKILL.
+const KILL_WAIT: Duration = Duration::from_secs(5);
+
+struct Client {
+    /// Which connection it is, so the one that leaves can be taken out.
+    id: u64,
+    tx: SyncSender<Vec<u8>>,
+    interactive: bool,
+    activity: bool,
+}
+
+struct Shared {
+    history: History,
+    tracker: StatusTracker,
+    /// OSC 7501 reports in the output count as hooks.
+    program: ProgramStatus,
+    sent: AgentStatus,
+    exit: Option<i32>,
+    /// The program's process group, until it has been reaped (its id may
+    /// then belong to another process).
+    group: Option<rustix::process::Pid>,
+    clients: Vec<Client>,
+    next_client: u64,
+    screen: Screen,
+    /// Output arrived since the activity line was last read.
+    screen_changed: bool,
+    /// When the program last printed anything or a hook reported.
+    progress: Instant,
+    activity: Option<String>,
+}
+
+impl Shared {
+    /// Queues a frame for the clients `to` picks and drops clients that fell behind.
+    fn broadcast(&mut self, frame: &[u8], to: impl Fn(&Client) -> bool) {
+        self.clients.retain(|c| {
+            if !to(c) {
+                return true;
+            }
+            !matches!(
+                c.tx.try_send(frame.to_vec()),
+                Err(TrySendError::Full(_) | TrySendError::Disconnected(_))
+            )
+        });
+    }
+
+    fn publish_status(&mut self, now: Instant) {
+        let cur = self.tracker.current(now);
+        if cur != self.sent {
+            self.sent = cur;
+            self.broadcast(&TermFrame::Status(cur).encode(), |_| true);
+        }
+    }
+
+    fn publish_activity(&mut self) {
+        if !std::mem::take(&mut self.screen_changed) {
+            return;
+        }
+        let line = self.screen.activity();
+        if line != self.activity {
+            self.activity = line;
+            let frame = TermFrame::Activity(self.activity.clone().unwrap_or_default());
+            self.broadcast(&frame.encode(), |c| c.activity);
+        }
+    }
+
+    /// SIGTERM to the program's process group now, SIGKILL if it is still
+    /// there after `KILL_GRACE`.
+    fn kill(shared: &Arc<Mutex<Shared>>) {
+        let signal = |shared: &Mutex<Shared>, sig| {
+            if let Some(g) = shared.lock().unwrap().group {
+                let _ = rustix::process::kill_process_group(g, sig);
+            }
+        };
+        signal(shared, rustix::process::Signal::TERM);
+        let shared = shared.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(KILL_GRACE);
+            signal(&shared, rustix::process::Signal::KILL);
+        });
+    }
+
+    /// Sets the terminal's size and tells every viewer, in line with the
+    /// output, so each shows what follows at the size it was drawn for.
+    fn resize(&mut self, master: &File, cols: u16, rows: u16) {
+        let (cols, rows) = (cols.max(1), rows.max(1));
+        if self.history.size() == (cols, rows) {
+            return;
+        }
+        set_size(master, cols, rows);
+        self.screen.resize(cols, rows);
+        self.screen_changed = true;
+        self.history.resize(cols, rows);
+        self.broadcast(&TermFrame::Resize { cols, rows }.encode(), |c| {
+            c.interactive
+        });
+    }
+}
+
+pub fn socket_path(id: &str) -> PathBuf {
+    crate::run_dir().join(format!("{id}.sock"))
+}
+
+pub fn run(id: &str, argv: &[String]) -> io::Result<i32> {
+    // Its build, read now: the binary on disk may be replaced by a newer
+    // one while this server runs.
+    let _ = crate::health::own_build();
+    let dir = crate::run_dir();
+    std::fs::create_dir_all(&dir)?;
+    let path = socket_path(id);
+    if alive(id) {
+        return Err(io::Error::other(format!("session {id} is already running")));
+    }
+    let _ = std::fs::remove_file(&path);
+    let listener = UnixListener::bind(&path)?;
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))?;
+
+    let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY | OpenptFlags::CLOEXEC)?;
+    grantpt(&master)?;
+    unlockpt(&master)?;
+    let slave_path = ptsname(&master, Vec::new())?;
+    let slave = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .custom_flags(rustix::fs::OFlags::NOCTTY.bits() as i32)
+        .open(slave_path.to_str().map_err(io::Error::other)?)?;
+    let master = Arc::new(File::from(master));
+    set_size(&master, 80, 24);
+
+    let mut cmd = Command::new(&argv[0]);
+    cmd.args(&argv[1..])
+        .stdin(Stdio::from(slave.try_clone()?))
+        .stdout(Stdio::from(slave.try_clone()?))
+        .stderr(Stdio::from(slave))
+        .env("TERM", "xterm-256color")
+        .env("COLORTERM", "truecolor")
+        .env("DINE_SESSION", id)
+        .env("DINE_RUN", &dir);
+    become_session_leader(&mut cmd);
+    let mut child = cmd.spawn()?;
+    drop(cmd);
+    // A session leader's process group id is its pid.
+    let group = rustix::process::Pid::from_raw(child.id() as i32);
+
+    let shared = Arc::new(Mutex::new(Shared {
+        history: History::new(80, 24, SCROLLBACK),
+        tracker: StatusTracker::default(),
+        program: ProgramStatus::default(),
+        sent: AgentStatus::Starting,
+        exit: None,
+        group,
+        clients: Vec::new(),
+        next_client: 0,
+        screen: Screen::new(80, 24),
+        screen_changed: false,
+        activity: None,
+        progress: Instant::now(),
+    }));
+
+    std::thread::spawn({
+        let (shared, master) = (shared.clone(), master.clone());
+        move || pump_output(&master, &shared)
+    });
+    std::thread::spawn({
+        let shared = shared.clone();
+        move || loop {
+            std::thread::sleep(Duration::from_millis(250));
+            let mut s = shared.lock().unwrap();
+            s.publish_status(Instant::now());
+            s.publish_activity();
+        }
+    });
+    std::thread::spawn({
+        let (shared, master, id) = (shared.clone(), master.clone(), id.to_owned());
+        move || {
+            for conn in listener.incoming().flatten() {
+                let (shared, master, id) = (shared.clone(), master.clone(), id.clone());
+                // No thread for this one (the guest is at its process
+                // limit): drop it and keep listening, or the program would
+                // run on where nobody can reach it again.
+                let served =
+                    std::thread::Builder::new().spawn(move || serve(conn, &shared, &master, &id));
+                if let Err(e) = served {
+                    eprintln!("dine-guest: dropping a connection, no thread to serve it: {e}");
+                }
+            }
+        }
+    });
+
+    let status = child.wait()?;
+    shared.lock().unwrap().group = None;
+    let code = status
+        .code()
+        .unwrap_or_else(|| 128 + status.signal().unwrap_or(0));
+    // Let the reader drain the last output before announcing the exit.
+    std::thread::sleep(Duration::from_millis(100));
+    let mut s = shared.lock().unwrap();
+    s.exit = Some(code);
+    s.tracker.on_exit(code);
+    s.publish_status(Instant::now());
+    s.broadcast(&TermFrame::Exit(code).encode(), |_| true);
+    drop(s);
+    // Keep serving the scrollback and the exit code until dined removes us.
+    loop {
+        std::thread::park();
+    }
+}
+
+#[allow(unsafe_code)]
+fn become_session_leader(cmd: &mut Command) {
+    // SAFETY: the closure runs between fork and exec and only makes two
+    // syscalls, which are async-signal-safe. It touches no shared state.
+    unsafe {
+        cmd.pre_exec(|| {
+            rustix::process::setsid()?;
+            rustix::process::ioctl_tiocsctty(rustix::stdio::stdin())?;
+            Ok(())
+        });
+    }
+}
+
+fn set_size(master: &File, cols: u16, rows: u16) {
+    let ws = Winsize {
+        ws_col: cols.max(1),
+        ws_row: rows.max(1),
+        ws_xpixel: 0,
+        ws_ypixel: 0,
+    };
+    let _ = tcsetwinsize(master, ws);
+}
+
+fn pump_output(master: &File, shared: &Mutex<Shared>) {
+    let mut buf = vec![0u8; 64 * 1024];
+    let mut reader = master;
+    loop {
+        let n = match reader.read(&mut buf) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => n,
+        };
+        let mut s = shared.lock().unwrap();
+        s.history.push(&buf[..n]);
+        s.screen.feed(&buf[..n]);
+        s.screen_changed = true;
+        s.tracker.on_output(Instant::now());
+        s.progress = Instant::now();
+        let mut asked = false;
+        let mut ended = false;
+        for r in s.program.feed(&buf[..n]) {
+            match r {
+                // A turn that ended: done, or waiting for the person? Held
+                // back until its last message is read, so the agent is not
+                // shown idle on its way to needs input.
+                Report::Status(AgentStatus::Idle)
+                    if s.tracker.current(Instant::now()) == AgentStatus::Working =>
+                {
+                    ended = true
+                }
+                Report::Status(st) => {
+                    ended = false;
+                    s.tracker.on_hook(st)
+                }
+                Report::Query => asked = true,
+            }
+        }
+        s.broadcast(&TermFrame::Data(buf[..n].to_vec()).encode(), |c| {
+            c.interactive
+        });
+        let pid = s.group.map(|g| g.as_raw_nonzero().get());
+        if !ended {
+            s.publish_status(Instant::now());
+        }
+        drop(s);
+        if ended {
+            let status = turn_end_of(pid).unwrap_or(AgentStatus::Idle);
+            let mut s = shared.lock().unwrap();
+            s.tracker.on_hook(status);
+            s.publish_status(Instant::now());
+        }
+        // Answered as the terminal would, so the program starts reporting.
+        if asked {
+            let mut w = master;
+            let _ = w.write_all(REPLY);
+        }
+    }
+}
+
+/// How the turn of the program `pid` that just ended over its status
+/// sequence ended, from its own record: Pi's session file for its folder.
+fn turn_end_of(pid: Option<i32>) -> Option<AgentStatus> {
+    let cwd = match pid {
+        Some(p) => std::fs::read_link(format!("/proc/{p}/cwd")).ok()?,
+        None => std::env::current_dir().ok()?,
+    };
+    let home = std::env::var_os("HOME")?;
+    crate::turn_end::pi(std::path::Path::new(&home), &cwd)
+}
+
+/// Takes a client out of the list when its connection is done.
+struct Leaves {
+    shared: Arc<Mutex<Shared>>,
+    id: u64,
+}
+
+impl Drop for Leaves {
+    fn drop(&mut self) {
+        if let Ok(mut s) = self.shared.lock() {
+            s.clients.retain(|c| c.id != self.id);
+        }
+    }
+}
+
+fn serve(mut conn: UnixStream, shared: &Arc<Mutex<Shared>>, master: &File, id: &str) {
+    let mut dec = TermDecoder::default();
+    let mut buf = [0u8; 32 * 1024];
+    let _ = conn.set_read_timeout(Some(Duration::from_secs(5)));
+    let hello = loop {
+        match dec.next_frame() {
+            Ok(Some(TermFrame::Hello(h))) => break h,
+            Ok(None) => {}
+            _ => return,
+        }
+        match conn.read(&mut buf) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => dec.push(&buf[..n]),
+        }
+    };
+    let _ = conn.set_read_timeout(None);
+
+    let (tx, rx) = sync_channel::<Vec<u8>>(CLIENT_QUEUE);
+    let Ok(mut out) = conn.try_clone() else {
+        return;
+    };
+    std::thread::spawn(move || {
+        for frame in rx {
+            if out.write_all(&frame).is_err() {
+                break;
+            }
+        }
+        let _ = out.shutdown(std::net::Shutdown::Both);
+    });
+
+    let client = {
+        let mut s = shared.lock().unwrap();
+        let mut first = Vec::new();
+        // Size 0 by 0 is a client that only types (a scheduled prompt): it
+        // leaves the size, and gets no scrollback.
+        if hello.interactive && (hello.cols, hello.rows) != (0, 0) {
+            s.resize(master, hello.cols, hello.rows);
+            first.extend(s.history.replay().iter().map(TermFrame::encode));
+        }
+        let activity = hello.activity && !hello.interactive;
+        if let Some(line) = s.activity.as_ref().filter(|_| activity) {
+            first.push(TermFrame::Activity(line.clone()).encode());
+        }
+        first.push(TermFrame::Status(s.sent).encode());
+        if let Some(code) = s.exit {
+            first.push(TermFrame::Exit(code).encode());
+        }
+        for f in first {
+            if tx.send(f).is_err() {
+                return;
+            }
+        }
+        s.next_client += 1;
+        let id = s.next_client;
+        s.clients.push(Client {
+            id,
+            tx: tx.clone(),
+            interactive: hello.interactive,
+            activity,
+        });
+        id
+    };
+    // However this connection ends, its client leaves the list: the queue's
+    // last sender then goes, its writer thread ends and the socket closes.
+    // Kept, an idle program never fails a write to it, and every client that
+    // ever left would hold a thread and a file until the server could take
+    // no connection at all.
+    let _leaves = Leaves {
+        shared: shared.clone(),
+        id: client,
+    };
+
+    let reply = tx;
+    let mut writer = master;
+    loop {
+        loop {
+            match dec.next_frame() {
+                Ok(Some(TermFrame::Data(d))) if hello.interactive => {
+                    if writer.write_all(&d).is_err() {
+                        return;
+                    }
+                }
+                Ok(Some(TermFrame::Resize { cols, rows })) if hello.interactive => {
+                    shared.lock().unwrap().resize(master, cols, rows)
+                }
+                Ok(Some(TermFrame::Kill)) => Shared::kill(shared),
+                Ok(Some(TermFrame::End)) if shared.lock().unwrap().exit.is_some() => {
+                    // Gone before the server is, so a new program can take the id.
+                    let _ = std::fs::remove_file(socket_path(id));
+                    std::process::exit(0);
+                }
+                Ok(Some(TermFrame::Probe)) => {
+                    let s = shared.lock().unwrap();
+                    let p = dine_proto::health::Probe {
+                        quiet_ms: s.progress.elapsed().as_millis() as u64,
+                        pid: s.group.map(|g| g.as_raw_nonzero().get()),
+                        exit: s.exit,
+                        guest: crate::health::own_build(),
+                    };
+                    drop(s);
+                    let _ = reply.send(TermFrame::Probed(p).encode());
+                }
+                Ok(Some(TermFrame::ScreenRequest)) => {
+                    // The live screen, at the terminal's own size: a replay
+                    // at another size puts in-place redraws on other rows.
+                    let text = shared.lock().unwrap().screen.text();
+                    let _ = reply.send(TermFrame::Screen(text).encode());
+                }
+                Ok(Some(TermFrame::Status(st))) => {
+                    let mut s = shared.lock().unwrap();
+                    s.tracker.on_hook(st);
+                    s.progress = Instant::now();
+                    s.publish_status(Instant::now());
+                }
+                Ok(Some(TermFrame::TurnEnd(st))) => {
+                    let mut s = shared.lock().unwrap();
+                    s.tracker.on_turn_end(st, Instant::now());
+                    s.publish_status(Instant::now());
+                }
+                Ok(Some(_)) => {}
+                Ok(None) => break,
+                Err(_) => return,
+            }
+        }
+        match conn.read(&mut buf) {
+            Ok(0) | Err(_) => return,
+            Ok(n) => dec.push(&buf[..n]),
+        }
+    }
+}
+
+/// `dine-guest session end <id>`: ends the session of a program that has
+/// exited, so its id can run a new one. Fails while the program runs.
+pub fn end(id: &str) -> io::Result<()> {
+    let mut sock = UnixStream::connect(socket_path(id))?;
+    let hello = dine_proto::AttachHello {
+        interactive: false,
+        cols: 0,
+        rows: 0,
+        activity: false,
+    };
+    sock.write_all(&TermFrame::Hello(hello).encode())?;
+    sock.write_all(&TermFrame::End.encode())?;
+    sock.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let mut buf = [0u8; 4096];
+    loop {
+        match sock.read(&mut buf) {
+            // The server closed the stream: it is gone.
+            Ok(0) => return Ok(()),
+            Ok(_) => {}
+            Err(_) => return Err(io::Error::other("the program is still running")),
+        }
+    }
+}
+
+/// True when a session server answers on the id's socket.
+pub fn alive(id: &str) -> bool {
+    UnixStream::connect(socket_path(id)).is_ok()
+}
+
+/// `dine-guest session kill <id>`: ends the session's program and returns
+/// once it has exited.
+pub fn kill(id: &str) -> io::Result<()> {
+    let mut sock = UnixStream::connect(socket_path(id))?;
+    let hello = dine_proto::AttachHello {
+        interactive: false,
+        cols: 0,
+        rows: 0,
+        activity: false,
+    };
+    sock.write_all(&TermFrame::Hello(hello).encode())?;
+    sock.write_all(&TermFrame::Kill.encode())?;
+    sock.set_read_timeout(Some(KILL_GRACE + KILL_WAIT))?;
+    let mut dec = TermDecoder::default();
+    let mut buf = [0u8; 4096];
+    loop {
+        while let Some(f) = dec.next_frame().map_err(io::Error::other)? {
+            if let TermFrame::Exit(_) = f {
+                return Ok(());
+            }
+        }
+        match sock.read(&mut buf) {
+            Ok(0) => {
+                return Err(io::Error::other(
+                    "the session closed before the program exited",
+                ));
+            }
+            Ok(n) => dec.push(&buf[..n]),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                return Err(io::Error::other("the program did not exit"));
+            }
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// `dine-guest session screen <id>`: everything the program printed, as
+/// plain text, to stdout.
+pub fn screen(id: &str) -> io::Result<String> {
+    let mut sock = UnixStream::connect(socket_path(id))?;
+    let hello = dine_proto::AttachHello {
+        interactive: false,
+        cols: 0,
+        rows: 0,
+        activity: false,
+    };
+    sock.write_all(&TermFrame::Hello(hello).encode())?;
+    sock.write_all(&TermFrame::ScreenRequest.encode())?;
+    sock.set_read_timeout(Some(Duration::from_secs(10)))?;
+    let mut dec = TermDecoder::default();
+    let mut buf = [0u8; 32 * 1024];
+    loop {
+        while let Some(f) = dec.next_frame().map_err(io::Error::other)? {
+            if let TermFrame::Screen(text) = f {
+                return Ok(text);
+            }
+        }
+        match sock.read(&mut buf) {
+            Ok(0) => return Err(io::Error::other("the session closed without answering")),
+            Ok(n) => dec.push(&buf[..n]),
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+/// `dine-guest hook <status>`: report a status for the session in `$DINE_SESSION`.
+pub fn hook(status: AgentStatus) -> io::Result<()> {
+    tell(TermFrame::Status(status))
+}
+
+/// Tells the session the hook runs in one thing, as a hook client.
+fn tell(frame: TermFrame) -> io::Result<()> {
+    let (id, run) = current()?;
+    let mut sock = UnixStream::connect(run.join(format!("{id}.sock")))?;
+    let hello = dine_proto::AttachHello {
+        interactive: false,
+        cols: 0,
+        rows: 0,
+        activity: false,
+    };
+    sock.write_all(&TermFrame::Hello(hello).encode())?;
+    sock.write_all(&frame.encode())?;
+    sock.flush()
+}
+
+/// The session a hook runs in, and its run directory: `$DINE_SESSION`, or
+/// the nearest ancestor's.
+pub fn current() -> io::Result<(String, PathBuf)> {
+    let (id, run) = match std::env::var("DINE_SESSION") {
+        Ok(id) => (id, crate::run_dir()),
+        Err(_) => from_ancestors().ok_or_else(|| io::Error::other("DINE_SESSION is not set"))?,
+    };
+    if !crate::valid_session_id(&id) {
+        return Err(io::Error::other("DINE_SESSION is not a session id"));
+    }
+    Ok((id, run))
+}
+
+/// `dine-guest hook codex-notify <json>`: keeps the last message of the
+/// turn Codex just finished, for `session answer`, and tells the session
+/// whether the turn ended waiting for the person.
+pub fn codex_notify(json: &str) -> io::Result<()> {
+    let kept = keep_codex_answer(json);
+    tell(TermFrame::TurnEnd(crate::turn_end::status(json)))?;
+    kept
+}
+
+fn keep_codex_answer(json: &str) -> io::Result<()> {
+    let (id, run) = current()?;
+    let now_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let Some(kept) = crate::answer::codex_notification(json, now_ms) else {
+        return Ok(());
+    };
+    let path = crate::answer::codex_file(&run, &id);
+    let tmp = path.with_extension("json.tmp");
+    std::fs::write(&tmp, kept)?;
+    std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600))?;
+    std::fs::rename(&tmp, &path)
+}
+
+/// The session of the nearest ancestor that has one, for hooks that some
+/// agents run with a cleaned environment. Returns its id and run directory.
+fn from_ancestors() -> Option<(String, PathBuf)> {
+    let mut pid = std::os::unix::process::parent_id();
+    for _ in 0..64 {
+        if pid <= 1 {
+            return None;
+        }
+        let env = std::fs::read(format!("/proc/{pid}/environ")).unwrap_or_default();
+        let var = |name: &str| {
+            env.split(|b| *b == 0).find_map(|kv| {
+                let v = kv.strip_prefix(name.as_bytes())?.strip_prefix(b"=")?;
+                String::from_utf8(v.to_vec()).ok()
+            })
+        };
+        if let Some(id) = var("DINE_SESSION") {
+            let run = var("DINE_RUN").map_or_else(|| "/run/dine".into(), PathBuf::from);
+            return Some((id, run));
+        }
+        // The parent pid follows the command name, which may hold spaces.
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+        pid = stat
+            .rsplit_once(')')?
+            .1
+            .split_whitespace()
+            .nth(1)?
+            .parse()
+            .ok()?;
+    }
+    None
+}

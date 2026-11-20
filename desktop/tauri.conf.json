@@ -1,0 +1,19 @@
+{
+  "productName": "dine",
+  "version": "0.2.0",
+  "identifier": "io.github.aktech.dine",
+  "build": {
+    "frontendDist": "dist"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": false,
+    "icon": ["../web/public/brand/icon-512.png"]
+  }
+}

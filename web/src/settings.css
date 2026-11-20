@@ -1,0 +1,286 @@
+/* Settings as in the designs: forms whose name and email sit side by side. */
+
+.field-pair {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+}
+
+.field-pair > .field {
+	min-width: 0;
+}
+
+@media (max-width: 760px) {
+	.field-pair {
+		grid-template-columns: 1fr;
+	}
+}
+
+/* The git identity card (agent-defaults.tsx): a head, name and email with a preview of the commit line, the
+   person's own identity behind a switch, and Discard and Save under the card. */
+.id-card {
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	background: var(--surface-2);
+}
+
+.id-card-head {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 20px 24px;
+	border-bottom: 1px solid var(--line);
+}
+
+.id-card-head h2 {
+	margin: 0;
+	font-size: var(--fs-input);
+	font-weight: var(--weight-medium);
+}
+
+.id-card-head p {
+	margin: 0;
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.id-card-body {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 20px 24px;
+}
+
+.id-card .field > label {
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+}
+
+.id-card .input {
+	height: 38px;
+	border-color: var(--line-strong);
+	border-radius: 9px;
+	background: var(--surface);
+}
+
+.id-preview {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin: 0;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 9px;
+	background: var(--surface);
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.id-preview .mono {
+	color: var(--ink-2);
+}
+
+.id-card-own {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	padding: 16px 24px 20px;
+	border-top: 1px solid var(--line);
+}
+
+.id-own-row {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	cursor: pointer;
+}
+
+.id-own-row > span {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.id-own-title {
+	color: var(--ink);
+	font-size: var(--fs-sm);
+}
+
+.id-own-sub {
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+}
+
+.id-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+	margin-top: 16px;
+}
+
+/* Settings as in design A: on a desk the app's sidebar swaps to the sections (SettingsSideNav), with Back to
+   app over the title; the section is one centred column, its title and line on the left and its main action on
+   the right; lists are one bordered panel with hairlines between rows. */
+#side-nav .side-back {
+	width: 100%;
+	margin-bottom: 12px;
+	border: 0;
+	background: transparent;
+	color: var(--ink-2);
+	font: inherit;
+	font-size: var(--fs-sm);
+	text-align: left;
+	cursor: pointer;
+}
+
+#side-nav .side-back:hover {
+	background: var(--sb-row);
+	color: var(--sb-strong);
+}
+
+#side-nav .side-settings-title {
+	margin: 0;
+	padding: 0 10px 14px;
+	color: var(--ink);
+	font-size: var(--fs-lg);
+	font-weight: var(--weight-medium);
+}
+
+#side-nav .side-dot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	margin-left: auto;
+	border-radius: 50%;
+	background: var(--danger);
+}
+
+.app.collapsed #side-nav .side-settings-title {
+	display: none;
+}
+
+html .shell-body .content.settings-page.set-section {
+	max-width: 880px;
+	padding: 40px 32px 80px;
+}
+
+.set-section > .page-head,
+.set-section > .cred-page > .page-head {
+	margin-bottom: 20px;
+}
+
+.set-section > .cred-page {
+	margin-top: 0;
+}
+
+.set-head-row {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+.set-head-text {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	max-width: 520px;
+}
+
+.set-head-text > :is(h1, .sub) {
+	margin: 0;
+}
+
+.cred-filter {
+	gap: 6px;
+}
+
+.cred-filter button.tag-pill {
+	height: 28px;
+	padding: 0 12px;
+	border: 1px solid var(--line-strong);
+	background: transparent;
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+	line-height: 26px;
+}
+
+.cred-filter button.tag-pill[aria-pressed="true"] {
+	border-color: var(--ink);
+	background: var(--ink);
+	color: var(--canvas);
+}
+
+.scard-list {
+	gap: 0;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+}
+
+.scard-list > .scard {
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.scard-list > .scard + .scard {
+	border-top: 1px solid var(--line);
+}
+
+.scard-list > .scard > .scard-heading > .scard-head {
+	border-radius: 0;
+}
+
+.scard-status > .status-dot {
+	padding: 3px 9px;
+	border-radius: 999px;
+	font-size: var(--fs-xs);
+	line-height: 16px;
+}
+
+.scard-status > .status-dot::before {
+	display: none;
+}
+
+.scard-status > .status-dot.is-bad {
+	background: var(--danger-soft);
+}
+
+.scard-status > .status-dot.is-needs {
+	background: var(--needs-soft);
+}
+
+@media (max-width: 760px) {
+	html .shell-body .content.settings-page.set-section {
+		padding: 24px 16px 64px;
+	}
+}
+
+/* Sandbox settings (settings.tsx) as New agent's settings: one panel, a row per setting with its current value. */
+.set-rows {
+	margin-top: 0;
+}
+
+/* The tag filter is one line that scrolls sideways, as chip rows do in every app: no second row of tags, its edges
+   fade where more tags are, and on a phone it runs to the screen's edges. */
+.cred-filter {
+	flex-wrap: nowrap;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+	scroll-padding-inline: 16px;
+	-webkit-mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 24px), transparent);
+	mask-image: linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 24px), transparent);
+	padding-inline: 16px;
+	margin-inline: -16px;
+}
+
+.cred-filter::-webkit-scrollbar {
+	display: none;
+}
+
+.cred-filter button.tag-pill {
+	flex: none;
+}

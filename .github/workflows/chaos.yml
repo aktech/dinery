@@ -1,0 +1,163 @@
+name: chaos
+
+# The chaos suite's CI half (docs/notes/robustness.md): every scenario that needs
+# no KVM, three times over, nightly and on demand. The report lands in the
+# run's summary and as an artifact. The real-VM half runs on a fleet machine
+# with scripts/chaos/run.sh MACHINE.
+#
+# The test binary is built once (and only when its sources changed: it is
+# cached by their hash), then each round runs it on a runner of its own,
+# all rounds at once: scripts/chaos/run.sh with DINE_CHAOS_IT, the same
+# scenarios and deploy test as `scripts/chaos/run.sh --soak N`.
+on:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Times to run the set
+        default: "3"
+
+permissions:
+  contents: read
+
+# The ci workflow's test build profile, so its cached target/ is warm here.
+env:
+  CARGO_INCREMENTAL: "1"
+  CARGO_PROFILE_DEV_DEBUG: "0"
+
+jobs:
+  build:
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    # Under a minute when the binary is cached. A change to the Rust sources
+    # rebuilds the dine crate and its test binary, which takes minutes.
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      rounds: ${{ steps.key.outputs.rounds }}
+      workspace: ${{ github.workspace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Runner self-test
+        run: scripts/chaos/run.test.sh
+      - name: Rounds and the binary's cache key
+        id: key
+        env:
+          ROUNDS: ${{ inputs.rounds || '3' }}
+          SOURCES: ${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/**', '.github/workflows/chaos.yml') }}
+        run: |
+          set -euo pipefail
+          [[ $ROUNDS =~ ^[1-9][0-9]?$ ]] || { echo "::error::rounds must be 1 to 99, not $ROUNDS"; exit 1; }
+          echo "rounds=[$(seq -s, 1 "$ROUNDS")]" | tee -a "$GITHUB_OUTPUT"
+          # The binary holds this checkout's path (env! in the tests), so the
+          # path is part of the key.
+          where=$(printf %s "$GITHUB_WORKSPACE" | sha256sum | cut -c1-12)
+          echo "key=chaos-it-$RUNNER_OS-$where-$SOURCES" | tee -a "$GITHUB_OUTPUT"
+      - id: cached
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: chaos-bin
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: ./.github/actions/free-disk
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: ./.github/actions/rustup
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: ./.github/actions/sccache
+      # The ci workflow's test build of dine (same profile and wrapper), the
+      # nearest warm target/: only what changed since compiles (ci saves it).
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: test-dine-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            test-dine-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+            test-dine-
+      - name: Test binary
+        if: steps.cached.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          exe=$(cargo test -q -p dine --locked --test it --no-run --message-format=json-render-diagnostics |
+            jq -r 'select(.reason == "compiler-artifact" and .target.name == "it" and .executable != null) | .executable')
+          [ -x "$exe" ] || { echo "::error::cargo built no it test binary"; exit 1; }
+          mkdir -p chaos-bin
+          cp "$exe" chaos-bin/it
+          cp target/debug/dine chaos-bin/dine
+          ls -l chaos-bin
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: chaos-bin
+          key: ${{ steps.key.outputs.key }}
+
+  round:
+    needs: build
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        round: ${{ fromJSON(needs.build.outputs.rounds) }}
+    env:
+      DINE_CHAOS_REPORT: ${{ github.workspace }}/chaos-report.jsonl
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: chaos-bin
+          key: ${{ needs.build.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Chaos suite, round ${{ matrix.round }}
+        env:
+          BUILT_IN: ${{ needs.build.outputs.workspace }}
+        run: |
+          set -euo pipefail
+          # The tests find their scripts and dine by the path they were built in.
+          [ "$GITHUB_WORKSPACE" = "$BUILT_IN" ] || { echo "::error::built in $BUILT_IN, running in $GITHUB_WORKSPACE"; exit 1; }
+          mkdir -p target/debug
+          mv chaos-bin/dine target/debug/dine
+          DINE_CHAOS_IT=$PWD/chaos-bin/it scripts/chaos/run.sh
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chaos-report-round-${{ matrix.round }}
+          path: chaos-report.jsonl
+          if-no-files-found: ignore
+          retention-days: 1
+
+  report:
+    needs: [build, round]
+    if: always() && needs.build.result == 'success'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: chaos-report-round-*
+          path: rounds
+      - name: Report
+        run: |
+          set -euo pipefail
+          # Every round's lines, round 1 first, as one --soak run writes them.
+          : > chaos-report.jsonl
+          for f in $(ls rounds/*/chaos-report.jsonl 2>/dev/null | sort -V); do cat "$f" >> chaos-report.jsonl; done
+          [ -s chaos-report.jsonl ] || { echo "No scenario ran." >> "$GITHUB_STEP_SUMMARY"; exit 0; }
+          { echo "## Chaos suite"; echo; scripts/chaos/report.sh chaos-report.jsonl --markdown || true; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chaos-report
+          path: chaos-report.jsonl
+          if-no-files-found: ignore
+          retention-days: 30

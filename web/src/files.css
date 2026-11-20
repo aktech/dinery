@@ -1,0 +1,186 @@
+/* Files dropped, pasted or picked: the drop zone over a screen, upload
+   progress, and the list of files a form will send. Uses the tokens of
+   styles.css, so both themes follow. */
+
+.drop-zone {
+	position: absolute;
+	inset: var(--s2);
+	z-index: 30;
+	display: grid;
+	place-items: center;
+	border: 2px dashed var(--accent);
+	border-radius: var(--r-plate);
+	background: color-mix(in srgb, var(--accent) 14%, transparent);
+	pointer-events: none;
+	animation: fade-in var(--t-med) var(--ease);
+}
+
+.drop-zone-card {
+	display: grid;
+	justify-items: center;
+	gap: 6px;
+	max-width: calc(100% - 2 * var(--s3));
+	padding: var(--s3) var(--s4);
+	border-radius: var(--r-plate);
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: inset 0 0 0 var(--seam) var(--line), 0 18px 40px -18px rgb(0 0 0 / 0.5);
+	text-align: center;
+}
+
+.drop-zone-card svg {
+	color: var(--accent-text);
+}
+
+.drop-zone-card span {
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--ink-3);
+}
+
+/* Forms are not positioned on their own: the zone needs a box to cover. */
+.drop-host {
+	position: relative;
+}
+
+.upload-progress {
+	display: grid;
+	gap: 6px;
+	width: 100%;
+	min-width: 0;
+}
+
+.upload-progress-text {
+	display: flex;
+	justify-content: space-between;
+	gap: var(--s2);
+	font-size: 13px;
+	line-height: 18px;
+}
+
+.upload-progress-text span {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.upload-progress-bar {
+	display: block;
+	height: 4px;
+	border-radius: 2px;
+	background: color-mix(in srgb, currentColor 18%, transparent);
+	overflow: hidden;
+}
+
+.upload-progress-bar span {
+	display: block;
+	height: 100%;
+	background: var(--accent);
+	transition: width var(--t-med) var(--ease);
+}
+
+.term-upload {
+	color: var(--term-ink);
+}
+
+/* The paperclip among the phone's terminal keys. */
+.keys .key-attach {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.keys .key-attach:disabled {
+	opacity: 0.5;
+}
+
+/* On a phone the paperclip sits with the keys, not in the bar. */
+@media not ((hover: hover) and (pointer: fine)) {
+	.bar-attach {
+		display: none;
+	}
+}
+
+.attach-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s2);
+	margin-top: var(--s2);
+}
+
+.attach-row .hint {
+	flex: 1 1 200px;
+}
+
+.attached {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: var(--s2) 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.attached li {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-width: 100%;
+	min-height: 32px;
+	padding: 0 4px 0 10px;
+	border-radius: var(--r-control);
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+	color: var(--ink-2);
+	font-size: 13px;
+}
+
+.attached-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ink);
+}
+
+.attached-size {
+	color: var(--ink-3);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.attached button {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	border: 0;
+	border-radius: 6px;
+	background: transparent;
+	color: var(--ink-3);
+	cursor: pointer;
+}
+
+.attached button:hover {
+	background: var(--surface-3);
+	color: var(--ink);
+}
+
+/* Over the terminal, the card is a terminal plate. */
+.term-screen .drop-zone-card {
+	background: var(--term-3);
+	color: var(--term-ink);
+	box-shadow: inset 0 0 0 var(--seam) var(--term-seam), 0 24px 50px -16px rgb(0 0 0 / 0.8);
+}
+
+/* A form is taller than the window: its card stays in view. */
+.drop-host > .drop-zone {
+	align-items: start;
+}
+
+.drop-host > .drop-zone .drop-zone-card {
+	position: sticky;
+	/* safe-area: sticks mid-height inside its drop area */
+	top: 40vh;
+	margin-top: 40vh;
+}

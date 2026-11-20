@@ -1,0 +1,188 @@
+/* The run strip: a job's latest runs as small cells, oldest first, and the
+   paged run history under it on a schedule's or a custom agent's page. */
+
+.run-strip {
+	display: flex;
+	gap: 3px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.run-strip li {
+	position: relative;
+	display: flex;
+}
+
+.run-cell {
+	display: block;
+	width: 8px;
+	height: 20px;
+	border-radius: 3px;
+	background: var(--run-quiet);
+	box-shadow: inset 0 0 0 1px var(--run-quiet-edge);
+}
+
+.run-cell.is-good {
+	background: var(--run-good);
+	box-shadow: none;
+}
+
+.run-cell.is-bad {
+	background: var(--run-bad);
+	box-shadow: none;
+}
+
+.run-cell.is-live {
+	background: var(--run-live);
+	box-shadow: none;
+}
+
+.run-cell:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+/* The tip: when, how long, how it went. Above the cell, kept inside the strip's ends. */
+.run-tip {
+	position: absolute;
+	bottom: calc(100% + 6px);
+	left: 0;
+	z-index: 20;
+	padding: var(--s1) var(--s2);
+	border-radius: var(--r-badge);
+	background: var(--ink);
+	color: var(--canvas);
+	font-size: var(--fs-2xs);
+	line-height: 16px;
+	white-space: nowrap;
+	pointer-events: none;
+	/* Not laid out until shown: a hidden tip past the screen's edge would scroll the page sideways. */
+	display: none;
+}
+
+.tip-end .run-tip {
+	left: auto;
+	right: 0;
+}
+
+.run-cell:hover .run-tip,
+.run-cell:focus-visible .run-tip {
+	display: block;
+}
+
+.run-strip-none {
+	margin: 0;
+	font-size: var(--fs-2xs);
+	line-height: 20px;
+	color: var(--ink-3);
+}
+
+@media (max-width: 640px) {
+	.run-strip {
+		gap: 2px;
+	}
+	.run-cell {
+		width: 6px;
+	}
+}
+
+/* Run history: one row per run, ten to a page. */
+.run-history-head {
+	margin: 0 0 var(--s2);
+	font-size: var(--fs-lg);
+	font-weight: var(--weight-regular);
+}
+
+.run-history ol {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-radius: var(--r-panel);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+.run-history-row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s3);
+	padding: var(--s3) var(--s4);
+}
+
+.run-history-row + .run-history-row {
+	box-shadow: 0 calc(-1 * var(--seam)) 0 var(--line);
+}
+
+.run-history-main {
+	display: flex;
+	flex: 1;
+	min-width: 0;
+	gap: var(--s3);
+	color: inherit;
+	text-decoration: none;
+}
+
+/* A row takes a tint on hover; nothing in it is underlined. */
+
+.run-history-icon {
+	display: flex;
+	padding-top: 1px;
+}
+
+.run-history-text {
+	display: grid;
+	min-width: 0;
+	gap: 2px;
+}
+
+.run-history-line {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0 var(--s3);
+	font-size: var(--fs-sm);
+	line-height: 20px;
+}
+
+.run-history-when {
+	font-weight: var(--weight-regular);
+	color: var(--ink);
+}
+
+.run-history-took {
+	color: var(--ink-3);
+}
+
+.run-history-preview {
+	overflow: hidden;
+	font-size: var(--fs-xs);
+	line-height: 18px;
+	color: var(--ink-2);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.run-history-agent {
+	flex: none;
+	font-size: var(--fs-xs);
+	line-height: 20px;
+	color: var(--ink);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.run-history-pages {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s2);
+	margin-top: var(--s2);
+	font-size: var(--fs-xs);
+	color: var(--ink-3);
+}
+
+.run-history-pages .btn {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--s1);
+}

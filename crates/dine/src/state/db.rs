@@ -1,0 +1,855 @@
+//! The control plane's SQLite database: everything a person sets up for the
+//! fleet. WAL mode, foreign keys on, every write in a transaction, and the
+//! schema migrated in place by `PRAGMA user_version`.
+//!
+//! Secret values (credential values, OAuth client secrets and refresh
+//! tokens, the SMTP password, connector client secrets) are sealed one by
+//! one with XChaCha20-Poly1305 under a key kept outside the data directory
+//! (`key`). Each sealed value is bound to its row, so a value copied into
+//! another row does not open. Names, hosts and settings stay readable.
+//!
+//! The connection sits behind a std mutex. Every method takes it for one
+//! short, synchronous piece of work and never across an `.await`.
+
+use super::key::Key;
+use crate::vault::Credential;
+use chacha20poly1305::aead::{Aead, KeyInit, Payload};
+use chacha20poly1305::{XChaCha20Poly1305, XNonce};
+use dine_proto::ScheduleSync;
+use dine_proto::browser::{ChromeProfile, ProfileUse};
+use dine_proto::profile::FileRef;
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use std::os::unix::fs::OpenOptionsExt;
+use std::path::Path;
+use std::sync::Mutex;
+
+/// Each entry moves the schema one version on; never edit a released one.
+const MIGRATIONS: &[&str] = &[
+    // 1: the first schema.
+    "CREATE TABLE key_check (
+        id INTEGER PRIMARY KEY CHECK (id = 1),
+        sealed BLOB NOT NULL
+    ) STRICT;
+    CREATE TABLE credentials (
+        name TEXT PRIMARY KEY,
+        meta TEXT NOT NULL,
+        secret BLOB NOT NULL
+    ) STRICT;
+    CREATE TABLE secrets (
+        name TEXT PRIMARY KEY,
+        secret BLOB NOT NULL
+    ) STRICT;
+    CREATE TABLE documents (
+        name TEXT PRIMARY KEY,
+        body TEXT NOT NULL,
+        updated_ms INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE blobs (
+        sha256 TEXT PRIMARY KEY,
+        data BLOB NOT NULL,
+        added_ms INTEGER NOT NULL
+    ) STRICT;
+    CREATE TABLE schedules (
+        id TEXT PRIMARY KEY,
+        body TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE runs (
+        id TEXT PRIMARY KEY,
+        schedule TEXT NOT NULL,
+        created_ms INTEGER NOT NULL,
+        body TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX runs_by_schedule ON runs (schedule, created_ms);
+    CREATE TABLE agent_defs (
+        id TEXT PRIMARY KEY,
+        body TEXT NOT NULL
+    ) STRICT;
+    CREATE TABLE imports (
+        machine TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        at_ms INTEGER NOT NULL,
+        summary TEXT NOT NULL,
+        dropped INTEGER NOT NULL DEFAULT 0
+    ) STRICT;
+    CREATE TABLE conflicts (
+        id INTEGER PRIMARY KEY,
+        machine TEXT NOT NULL REFERENCES imports (machine),
+        kind TEXT NOT NULL,
+        name TEXT NOT NULL,
+        kept_as TEXT NOT NULL,
+        detail TEXT NOT NULL,
+        at_ms INTEGER NOT NULL
+    ) STRICT;",
+    // 2: Chrome profiles, their sealed sign-ins, and when sandboxes used them.
+    "CREATE TABLE chrome_profiles (
+        id TEXT PRIMARY KEY,
+        meta TEXT NOT NULL,
+        data BLOB NOT NULL
+    ) STRICT;
+    CREATE TABLE chrome_profile_uses (
+        id INTEGER PRIMARY KEY,
+        profile TEXT NOT NULL,
+        workspace TEXT NOT NULL,
+        body TEXT NOT NULL
+    ) STRICT;
+    CREATE INDEX chrome_profile_uses_by_workspace ON chrome_profile_uses (workspace);",
+];
+
+const KEY_CHECK: &[u8] = b"dine control plane key check v1";
+
+#[derive(Debug, thiserror::Error)]
+pub enum DbError {
+    #[error(transparent)]
+    Sql(#[from] rusqlite::Error),
+    #[error(transparent)]
+    Json(#[from] serde_json::Error),
+    #[error(transparent)]
+    Io(#[from] std::io::Error),
+    #[error(
+        "the database key does not open this database: it was sealed with another key. \
+         Restore the key it was made with"
+    )]
+    WrongKey,
+    #[error("a sealed value in {0} does not open: the database was changed outside dine")]
+    Tampered(String),
+    /// What an import read back was not what it wrote.
+    #[error("{0}")]
+    Invalid(String),
+}
+
+pub type Result<T> = std::result::Result<T, DbError>;
+
+pub struct Db {
+    conn: Mutex<Connection>,
+    cipher: XChaCha20Poly1305,
+}
+
+/// A conflict found while importing another machine's state: both versions
+/// were kept, the other one under `kept_as`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Conflict {
+    pub id: i64,
+    pub machine: String,
+    pub kind: String,
+    pub name: String,
+    pub kept_as: String,
+    pub detail: String,
+    pub at_ms: u64,
+}
+
+/// What is sealed of a credential: its value and OAuth refresh secrets.
+#[derive(Serialize, Deserialize)]
+struct CredentialSecret {
+    value: String,
+    #[serde(default)]
+    oauth: Option<crate::oauth::Refresh>,
+}
+
+impl Db {
+    pub fn open(path: &Path, key: Key) -> Result<Db> {
+        // SQLite gives the WAL and shared-memory files the database's mode.
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .mode(0o600)
+            .open(path)?;
+        let mut conn = Connection::open(path)?;
+        conn.busy_timeout(std::time::Duration::from_secs(5))?;
+        conn.pragma_update(None, "journal_mode", "WAL")?;
+        conn.pragma_update(None, "synchronous", "FULL")?;
+        conn.pragma_update(None, "foreign_keys", "ON")?;
+        // Deleted rows (old secrets among them) are zeroed, not left in free pages.
+        conn.pragma_update(None, "secure_delete", "ON")?;
+        migrate(&mut conn)?;
+        let db = Db {
+            conn: Mutex::new(conn),
+            cipher: XChaCha20Poly1305::new(&key.0.into()),
+        };
+        db.check_key()?;
+        Ok(db)
+    }
+
+    pub fn schema_version(&self) -> Result<u32> {
+        let c = self.conn.lock().unwrap();
+        Ok(c.pragma_query_value(None, "user_version", |r| r.get(0))?)
+    }
+
+    fn check_key(&self) -> Result<()> {
+        let c = self.conn.lock().unwrap();
+        let have: Option<Vec<u8>> = c
+            .query_row("SELECT sealed FROM key_check WHERE id = 1", [], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        match have {
+            Some(s) => match self.open_sealed(&s, "key_check") {
+                Ok(v) if v == KEY_CHECK => Ok(()),
+                _ => Err(DbError::WrongKey),
+            },
+            None => {
+                let s = self.seal(KEY_CHECK, "key_check");
+                c.execute("INSERT INTO key_check (id, sealed) VALUES (1, ?1)", [s])?;
+                Ok(())
+            }
+        }
+    }
+
+    /// `aad` binds the sealed bytes to where they are kept.
+    fn seal(&self, plain: &[u8], aad: &str) -> Vec<u8> {
+        let mut nonce = [0u8; 24];
+        getrandom::fill(&mut nonce).expect("the OS random source works");
+        let ct = self
+            .cipher
+            .encrypt(
+                &XNonce::from(nonce),
+                Payload {
+                    msg: plain,
+                    aad: aad.as_bytes(),
+                },
+            )
+            .expect("sealing never fails");
+        let mut out = Vec::with_capacity(1 + 24 + ct.len());
+        out.push(1);
+        out.extend_from_slice(&nonce);
+        out.extend(ct);
+        out
+    }
+
+    fn open_sealed(&self, sealed: &[u8], aad: &str) -> Result<Vec<u8>> {
+        let bad = || DbError::Tampered(aad.to_owned());
+        if sealed.len() < 25 || sealed[0] != 1 {
+            return Err(bad());
+        }
+        let nonce: [u8; 24] = sealed[1..25].try_into().map_err(|_| bad())?;
+        self.cipher
+            .decrypt(
+                &XNonce::from(nonce),
+                Payload {
+                    msg: &sealed[25..],
+                    aad: aad.as_bytes(),
+                },
+            )
+            .map_err(|_| bad())
+    }
+
+    // Credentials.
+
+    pub fn credential_put(&self, c: &Credential) -> Result<()> {
+        self.put_credential(&self.conn.lock().unwrap(), c)
+    }
+
+    fn put_credential(&self, conn: &Connection, c: &Credential) -> Result<()> {
+        let secret = serde_json::to_vec(&CredentialSecret {
+            value: c.value.clone(),
+            oauth: c.oauth.clone(),
+        })?;
+        let meta = Credential {
+            value: String::new(),
+            oauth: None,
+            ..c.clone()
+        };
+        conn.execute(
+            "INSERT INTO credentials (name, meta, secret) VALUES (?1, ?2, ?3)
+             ON CONFLICT (name) DO UPDATE SET meta = excluded.meta, secret = excluded.secret",
+            params![
+                c.name,
+                serde_json::to_string(&meta)?,
+                self.seal(&secret, &format!("credential:{}", c.name))
+            ],
+        )?;
+        Ok(())
+    }
+
+    fn join(&self, name: &str, meta: &str, secret: &[u8]) -> Result<Credential> {
+        let mut c: Credential = serde_json::from_str(meta)?;
+        let s: CredentialSecret =
+            serde_json::from_slice(&self.open_sealed(secret, &format!("credential:{name}"))?)?;
+        c.name = name.to_owned();
+        c.value = s.value;
+        c.oauth = s.oauth;
+        Ok(c)
+    }
+
+    pub fn credential_get(&self, name: &str) -> Result<Option<Credential>> {
+        self.get_credential(&self.conn.lock().unwrap(), name)
+    }
+
+    fn get_credential(&self, conn: &Connection, name: &str) -> Result<Option<Credential>> {
+        let row: Option<(String, Vec<u8>)> = conn
+            .query_row(
+                "SELECT meta, secret FROM credentials WHERE name = ?1",
+                [name],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        row.map(|(m, s)| self.join(name, &m, &s)).transpose()
+    }
+
+    /// Every credential, by name.
+    pub fn credentials(&self) -> Result<Vec<Credential>> {
+        let rows: Vec<(String, String, Vec<u8>)> = {
+            let conn = self.conn.lock().unwrap();
+            let mut st =
+                conn.prepare("SELECT name, meta, secret FROM credentials ORDER BY name")?;
+            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+                .collect::<std::result::Result<_, _>>()?
+        };
+        rows.iter().map(|(n, m, s)| self.join(n, m, s)).collect()
+    }
+
+    pub fn credential_remove(&self, name: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn.execute("DELETE FROM credentials WHERE name = ?1", [name])? > 0)
+    }
+
+    // Other secrets, by name: the SMTP password, connector clients.
+
+    pub fn secret_put(&self, name: &str, value: &str) -> Result<()> {
+        self.put_secret(&self.conn.lock().unwrap(), name, value)
+    }
+
+    fn put_secret(&self, conn: &Connection, name: &str, value: &str) -> Result<()> {
+        let sealed = self.seal(value.as_bytes(), &format!("secret:{name}"));
+        conn.execute(
+            "INSERT INTO secrets (name, secret) VALUES (?1, ?2)
+             ON CONFLICT (name) DO UPDATE SET secret = excluded.secret",
+            params![name, sealed],
+        )?;
+        Ok(())
+    }
+
+    pub fn secret_get(&self, name: &str) -> Result<Option<String>> {
+        self.get_secret(&self.conn.lock().unwrap(), name)
+    }
+
+    fn get_secret(&self, conn: &Connection, name: &str) -> Result<Option<String>> {
+        let sealed: Option<Vec<u8>> = conn
+            .query_row("SELECT secret FROM secrets WHERE name = ?1", [name], |r| {
+                r.get(0)
+            })
+            .optional()?;
+        sealed
+            .map(|s| {
+                let plain = self.open_sealed(&s, &format!("secret:{name}"))?;
+                String::from_utf8(plain).map_err(|_| DbError::Tampered(name.to_owned()))
+            })
+            .transpose()
+    }
+
+    pub fn secret_remove(&self, name: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute("DELETE FROM secrets WHERE name = ?1", [name])?;
+        Ok(())
+    }
+
+    // Chrome profiles: what anyone sees of one readable, its archive sealed.
+
+    /// Every Chrome profile, by id, without its archive.
+    pub fn chrome_profiles(&self) -> Result<Vec<(String, ChromeProfile)>> {
+        let conn = self.conn.lock().unwrap();
+        let mut st = conn.prepare("SELECT id, meta FROM chrome_profiles ORDER BY id")?;
+        let rows: Vec<(String, String)> = st
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .collect::<std::result::Result<_, _>>()?;
+        rows.into_iter()
+            .map(|(id, m)| Ok((id, serde_json::from_str(&m)?)))
+            .collect()
+    }
+
+    /// Profile `id`'s archive, opened.
+    pub fn chrome_profile_archive(&self, id: &str) -> Result<Option<Vec<u8>>> {
+        self.get_chrome_archive(&self.conn.lock().unwrap(), id)
+    }
+
+    fn get_chrome_archive(&self, conn: &Connection, id: &str) -> Result<Option<Vec<u8>>> {
+        let sealed: Option<Vec<u8>> = conn
+            .query_row(
+                "SELECT data FROM chrome_profiles WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        sealed
+            .map(|s| self.open_sealed(&s, &format!("chrome-profile:{id}")))
+            .transpose()
+    }
+
+    /// Sets profile `id`; `archive` `None` keeps the one it has.
+    pub fn chrome_profile_put(
+        &self,
+        id: &str,
+        meta: &ChromeProfile,
+        archive: Option<&[u8]>,
+    ) -> Result<()> {
+        self.put_chrome(&self.conn.lock().unwrap(), id, meta, archive)
+    }
+
+    fn put_chrome(
+        &self,
+        conn: &Connection,
+        id: &str,
+        meta: &ChromeProfile,
+        archive: Option<&[u8]>,
+    ) -> Result<()> {
+        let meta = serde_json::to_string(meta)?;
+        match archive {
+            Some(a) => {
+                let sealed = self.seal(a, &format!("chrome-profile:{id}"));
+                conn.execute(
+                    "INSERT INTO chrome_profiles (id, meta, data) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (id) DO UPDATE SET meta = excluded.meta, data = excluded.data",
+                    params![id, meta, sealed],
+                )?;
+            }
+            None => {
+                conn.execute(
+                    "UPDATE chrome_profiles SET meta = ?2 WHERE id = ?1",
+                    params![id, meta],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn chrome_profile_remove(&self, id: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn.execute("DELETE FROM chrome_profiles WHERE id = ?1", [id])? > 0)
+    }
+
+    /// Records that a sandbox's Chrome started with profile `profile` (an id).
+    pub fn chrome_use_start(&self, profile: &str, u: &ProfileUse) -> Result<()> {
+        put_chrome_use(&self.conn.lock().unwrap(), profile, u)
+    }
+
+    /// Ends `workspace`'s open use of profile `profile` (an id), if it has one.
+    pub fn chrome_use_end(
+        &self,
+        profile: &str,
+        workspace: &str,
+        at_ms: u64,
+        saved: bool,
+    ) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        let open: Vec<(i64, String)> = {
+            let mut st = conn.prepare(
+                "SELECT id, body FROM chrome_profile_uses WHERE workspace = ?1 AND profile = ?2",
+            )?;
+            st.query_map([workspace, profile], |r| Ok((r.get(0)?, r.get(1)?)))?
+                .collect::<std::result::Result<_, _>>()?
+        };
+        for (id, body) in open {
+            let mut u: ProfileUse = serde_json::from_str(&body)?;
+            if u.ended_ms.is_none() {
+                u.ended_ms = Some(at_ms);
+                u.saved = saved;
+                conn.execute(
+                    "UPDATE chrome_profile_uses SET body = ?2 WHERE id = ?1",
+                    params![id, serde_json::to_string(&u)?],
+                )?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The uses of profile `profile` (an id), newest first.
+    pub fn chrome_uses(&self, profile: &str) -> Result<Vec<ProfileUse>> {
+        let conn = self.conn.lock().unwrap();
+        let mut st = conn.prepare(
+            "SELECT body FROM chrome_profile_uses WHERE profile = ?1 ORDER BY id DESC LIMIT 200",
+        )?;
+        let rows: Vec<String> = st
+            .query_map([profile], |r| r.get(0))?
+            .collect::<std::result::Result<_, _>>()?;
+        rows.iter().map(|b| Ok(serde_json::from_str(b)?)).collect()
+    }
+
+    // Documents: the profile and the fleet's settings, one JSON each.
+
+    pub fn doc_get<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>> {
+        get_doc(&self.conn.lock().unwrap(), name)
+    }
+
+    pub fn doc_put<T: Serialize>(&self, name: &str, v: &T) -> Result<()> {
+        put_doc(&self.conn.lock().unwrap(), name, v)
+    }
+
+    // Blobs: the profile's file contents, by SHA-256.
+
+    pub fn blob_put(&self, bytes: &[u8]) -> Result<FileRef> {
+        put_blob(&self.conn.lock().unwrap(), bytes)
+    }
+
+    pub fn blob_get(&self, sha256: &str) -> Result<Option<Vec<u8>>> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn
+            .query_row("SELECT data FROM blobs WHERE sha256 = ?1", [sha256], |r| {
+                r.get(0)
+            })
+            .optional()?)
+    }
+
+    pub fn blob_has(&self, sha256: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT 1 FROM blobs WHERE sha256 = ?1",
+                [sha256],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    /// Drops blobs not in `keep` that were added more than `age_ms` ago.
+    pub fn blob_prune(&self, keep: &std::collections::BTreeSet<String>, age_ms: u64) -> Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        let old: Vec<String> = {
+            let mut st = tx.prepare("SELECT sha256 FROM blobs WHERE added_ms < ?1")?;
+            st.query_map([now_ms().saturating_sub(age_ms) as i64], |r| r.get(0))?
+                .collect::<std::result::Result<_, _>>()?
+        };
+        for sha in old.iter().filter(|s| !keep.contains(*s)) {
+            tx.execute("DELETE FROM blobs WHERE sha256 = ?1", [sha])?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    // Schedules, their runs and custom agent definitions.
+
+    pub fn schedules_load(&self) -> Result<ScheduleSync> {
+        load_schedules(&self.conn.lock().unwrap())
+    }
+
+    /// Replaces every schedule, run and definition with `g`'s, in one
+    /// transaction.
+    pub fn schedules_save(&self, g: &ScheduleSync) -> Result<()> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        save_schedules(&tx, g)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The name of every secret.
+    pub fn secret_names(&self) -> Result<Vec<String>> {
+        names(
+            &self.conn.lock().unwrap(),
+            "SELECT name FROM secrets ORDER BY name",
+        )
+    }
+
+    /// The name of every document.
+    pub fn doc_names(&self) -> Result<Vec<String>> {
+        names(
+            &self.conn.lock().unwrap(),
+            "SELECT name FROM documents ORDER BY name",
+        )
+    }
+
+    /// Writes a copy of the whole database to the new file `path` (mode
+    /// 0600), consistent as of one moment. Its secrets stay sealed.
+    pub fn backup_into(&self, path: &Path) -> Result<()> {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)?;
+        let conn = self.conn.lock().unwrap();
+        conn.execute("VACUUM INTO ?1", [path.to_string_lossy()])?;
+        Ok(())
+    }
+
+    // Imports of other machines' old state, and what conflicted.
+
+    /// Whether `machine`'s state was imported already.
+    pub fn imported(&self, machine: &str) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn
+            .query_row(
+                "SELECT 1 FROM imports WHERE machine = ?1",
+                [machine],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    /// Runs `f` in one transaction with an `Import` handle, and records the
+    /// import of `machine` (named `name`) with `summary` when `f` succeeds.
+    pub fn import<T>(
+        &self,
+        machine: &str,
+        name: &str,
+        f: impl FnOnce(&mut Import<'_>) -> Result<(T, String)>,
+    ) -> Result<T> {
+        let mut conn = self.conn.lock().unwrap();
+        let tx = conn.transaction()?;
+        tx.execute(
+            "INSERT INTO imports (machine, name, at_ms, summary) VALUES (?1, ?2, ?3, '')",
+            params![machine, name, now_ms() as i64],
+        )?;
+        let mut im = Import {
+            db: self,
+            tx: &tx,
+            machine,
+        };
+        let (out, summary) = f(&mut im)?;
+        tx.execute(
+            "UPDATE imports SET summary = ?2 WHERE machine = ?1",
+            params![machine, summary],
+        )?;
+        tx.commit()?;
+        Ok(out)
+    }
+
+    /// Machines whose state was imported but who were not yet told to
+    /// delete their copy.
+    pub fn imports_not_dropped(&self) -> Result<Vec<String>> {
+        let conn = self.conn.lock().unwrap();
+        let mut st = conn.prepare("SELECT machine FROM imports WHERE dropped = 0")?;
+        Ok(st
+            .query_map([], |r| r.get(0))?
+            .collect::<std::result::Result<_, _>>()?)
+    }
+
+    pub fn mark_dropped(&self, machine: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "UPDATE imports SET dropped = 1 WHERE machine = ?1",
+            [machine],
+        )?;
+        Ok(())
+    }
+
+    pub fn conflicts(&self) -> Result<Vec<Conflict>> {
+        let conn = self.conn.lock().unwrap();
+        let mut st = conn.prepare(
+            "SELECT id, machine, kind, name, kept_as, detail, at_ms FROM conflicts ORDER BY id",
+        )?;
+        let out = st
+            .query_map([], |r| {
+                Ok(Conflict {
+                    id: r.get(0)?,
+                    machine: r.get(1)?,
+                    kind: r.get(2)?,
+                    name: r.get(3)?,
+                    kept_as: r.get(4)?,
+                    detail: r.get(5)?,
+                    at_ms: r.get::<_, i64>(6)? as u64,
+                })
+            })?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(out)
+    }
+
+    /// Forgets conflict `id`, once the person has looked at it.
+    pub fn conflict_dismiss(&self, id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn.execute("DELETE FROM conflicts WHERE id = ?1", [id])? > 0)
+    }
+}
+
+/// Writes of one import, inside its transaction.
+pub struct Import<'a> {
+    db: &'a Db,
+    tx: &'a rusqlite::Transaction<'a>,
+    machine: &'a str,
+}
+
+impl Import<'_> {
+    pub fn credential_get(&self, name: &str) -> Result<Option<Credential>> {
+        self.db.get_credential(self.tx, name)
+    }
+
+    pub fn credential_put(&self, c: &Credential) -> Result<()> {
+        self.db.put_credential(self.tx, c)
+    }
+
+    pub fn secret_get(&self, name: &str) -> Result<Option<String>> {
+        self.db.get_secret(self.tx, name)
+    }
+
+    pub fn secret_put(&self, name: &str, value: &str) -> Result<()> {
+        self.db.put_secret(self.tx, name, value)
+    }
+
+    pub fn doc_get<T: DeserializeOwned>(&self, name: &str) -> Result<Option<T>> {
+        get_doc(self.tx, name)
+    }
+
+    pub fn doc_put<T: Serialize>(&self, name: &str, v: &T) -> Result<()> {
+        put_doc(self.tx, name, v)
+    }
+
+    pub fn blob_put(&self, bytes: &[u8]) -> Result<FileRef> {
+        put_blob(self.tx, bytes)
+    }
+
+    pub fn blob_has(&self, sha256: &str) -> Result<bool> {
+        Ok(self
+            .tx
+            .query_row(
+                "SELECT 1 FROM blobs WHERE sha256 = ?1",
+                [sha256],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    pub fn schedules_load(&self) -> Result<ScheduleSync> {
+        load_schedules(self.tx)
+    }
+
+    pub fn schedules_save(&self, g: &ScheduleSync) -> Result<()> {
+        save_schedules(self.tx, g)
+    }
+
+    /// Chrome profile `id`, what anyone sees of it and its archive opened.
+    pub fn chrome_get(&self, id: &str) -> Result<Option<(ChromeProfile, Vec<u8>)>> {
+        let meta: Option<String> = self
+            .tx
+            .query_row(
+                "SELECT meta FROM chrome_profiles WHERE id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(meta) = meta else { return Ok(None) };
+        let archive = self
+            .db
+            .get_chrome_archive(self.tx, id)?
+            .ok_or_else(|| DbError::Tampered(id.to_owned()))?;
+        Ok(Some((serde_json::from_str(&meta)?, archive)))
+    }
+
+    pub fn chrome_put(&self, id: &str, meta: &ChromeProfile, archive: &[u8]) -> Result<()> {
+        self.db.put_chrome(self.tx, id, meta, Some(archive))
+    }
+
+    pub fn chrome_use_put(&self, profile: &str, u: &ProfileUse) -> Result<()> {
+        put_chrome_use(self.tx, profile, u)
+    }
+
+    pub fn conflict(&self, kind: &str, name: &str, kept_as: &str, detail: &str) -> Result<()> {
+        self.tx.execute(
+            "INSERT INTO conflicts (machine, kind, name, kept_as, detail, at_ms)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![self.machine, kind, name, kept_as, detail, now_ms() as i64],
+        )?;
+        Ok(())
+    }
+}
+
+fn put_chrome_use(conn: &Connection, profile: &str, u: &ProfileUse) -> Result<()> {
+    conn.execute(
+        "INSERT INTO chrome_profile_uses (profile, workspace, body) VALUES (?1, ?2, ?3)",
+        params![profile, u.workspace.to_string(), serde_json::to_string(u)?],
+    )?;
+    Ok(())
+}
+
+fn names(conn: &Connection, sql: &str) -> Result<Vec<String>> {
+    let mut st = conn.prepare(sql)?;
+    Ok(st
+        .query_map([], |r| r.get(0))?
+        .collect::<std::result::Result<_, _>>()?)
+}
+
+fn load_schedules(conn: &Connection) -> Result<ScheduleSync> {
+    fn all<T: DeserializeOwned>(c: &Connection, sql: &str) -> Result<Vec<T>> {
+        let mut st = c.prepare(sql)?;
+        let bodies: Vec<String> = st
+            .query_map([], |r| r.get(0))?
+            .collect::<std::result::Result<_, _>>()?;
+        Ok(bodies
+            .iter()
+            .map(|b| serde_json::from_str(b))
+            .collect::<std::result::Result<_, _>>()?)
+    }
+    Ok(ScheduleSync {
+        schedules: all(conn, "SELECT body FROM schedules ORDER BY id")?,
+        runs: all(conn, "SELECT body FROM runs ORDER BY created_ms, id")?,
+        agents: all(conn, "SELECT body FROM agent_defs ORDER BY id")?,
+        rooms: Default::default(),
+    })
+}
+
+/// Call inside a transaction.
+fn save_schedules(conn: &Connection, g: &ScheduleSync) -> Result<()> {
+    conn.execute("DELETE FROM schedules", [])?;
+    conn.execute("DELETE FROM runs", [])?;
+    conn.execute("DELETE FROM agent_defs", [])?;
+    for s in &g.schedules {
+        conn.execute(
+            "INSERT OR REPLACE INTO schedules (id, body) VALUES (?1, ?2)",
+            params![s.id, serde_json::to_string(s)?],
+        )?;
+    }
+    for r in &g.runs {
+        conn.execute(
+            "INSERT OR REPLACE INTO runs (id, schedule, created_ms, body) VALUES (?1, ?2, ?3, ?4)",
+            params![
+                r.id,
+                r.schedule,
+                r.created_ms as i64,
+                serde_json::to_string(r)?
+            ],
+        )?;
+    }
+    for d in &g.agents {
+        conn.execute(
+            "INSERT OR REPLACE INTO agent_defs (id, body) VALUES (?1, ?2)",
+            params![d.id, serde_json::to_string(d)?],
+        )?;
+    }
+    Ok(())
+}
+
+fn get_doc<T: DeserializeOwned>(conn: &Connection, name: &str) -> Result<Option<T>> {
+    let body: Option<String> = conn
+        .query_row("SELECT body FROM documents WHERE name = ?1", [name], |r| {
+            r.get(0)
+        })
+        .optional()?;
+    Ok(body.map(|b| serde_json::from_str(&b)).transpose()?)
+}
+
+fn put_doc<T: Serialize>(conn: &Connection, name: &str, v: &T) -> Result<()> {
+    conn.execute(
+        "INSERT INTO documents (name, body, updated_ms) VALUES (?1, ?2, ?3)
+         ON CONFLICT (name) DO UPDATE SET body = excluded.body, updated_ms = excluded.updated_ms",
+        params![name, serde_json::to_string(v)?, now_ms() as i64],
+    )?;
+    Ok(())
+}
+
+fn put_blob(conn: &Connection, bytes: &[u8]) -> Result<FileRef> {
+    let f = FileRef::of(bytes);
+    conn.execute(
+        "INSERT INTO blobs (sha256, data, added_ms) VALUES (?1, ?2, ?3)
+         ON CONFLICT (sha256) DO UPDATE SET added_ms = excluded.added_ms",
+        params![f.sha256, bytes, now_ms() as i64],
+    )?;
+    Ok(f)
+}
+
+fn migrate(conn: &mut Connection) -> Result<()> {
+    let tx = conn.transaction()?;
+    let have: u32 = tx.pragma_query_value(None, "user_version", |r| r.get(0))?;
+    for (i, sql) in MIGRATIONS.iter().enumerate().skip(have as usize) {
+        tx.execute_batch(sql)?;
+        tx.pragma_update(None, "user_version", (i + 1) as u32)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}

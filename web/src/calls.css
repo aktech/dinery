@@ -1,0 +1,51 @@
+/* Phone calls (calls-page.tsx): a state chip, the approval card with the
+   number large enough to check, and the running transcript. */
+
+.call-state {
+	display: inline-block;
+	padding: 2px var(--s2);
+	border-radius: 999px;
+	font-size: var(--fs-2xs);
+	line-height: 16px;
+	background: var(--surface-3);
+	color: var(--ink-2);
+	white-space: nowrap;
+}
+.call-state.tone-needs { background: var(--needs-soft); color: var(--needs); }
+.call-state.tone-run { background: var(--accent-soft); color: var(--accent-text); }
+.call-state.tone-ok { background: var(--ok-soft); color: var(--ok); }
+.call-state.tone-bad { background: var(--danger-soft); color: var(--danger); }
+
+.call-page .run-head .call-state { margin-bottom: var(--s3); }
+
+.call-approve { border-color: var(--needs-line); }
+.call-number {
+	margin: 0 0 var(--s3);
+	font-family: var(--font-mono);
+	font-size: var(--fs-2xl);
+	overflow-wrap: anywhere;
+}
+.call-goal {
+	margin: 0 0 var(--s3);
+	padding: var(--s3);
+	border-left: 3px solid var(--line-strong);
+	background: var(--surface-2);
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.call-goal-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.call-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
+
+.call-outcome.tone-ok { border-color: var(--ok); }
+.call-outcome.tone-bad { border-color: var(--danger); }
+
+.call-transcript { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--s2); }
+.call-turn { display: flex; flex-direction: column; gap: 2px; max-width: 85%; }
+.call-turn b { font-size: var(--fs-2xs); color: var(--ink-2); font-weight: var(--weight-medium); }
+.call-turn span { padding: var(--s2) var(--s3); border-radius: 10px; background: var(--surface-2); overflow-wrap: anywhere; }
+.call-turn.is-callee { align-self: flex-end; text-align: right; }
+.call-turn.is-callee span { background: var(--accent-soft); }
+
+.call-limits { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s4); align-items: flex-end; }
+.call-limits .field { flex: 1 1 10rem; min-width: 0; }
+.call-record { display: flex; gap: var(--s2); align-items: flex-start; flex: 1 1 100%; }

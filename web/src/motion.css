@@ -1,0 +1,371 @@
+/* dine's motion, in one place. Tokens first, then each surface. The values
+   follow transitions.dev's scale (its licence allows use in products):
+   surfaces open in 250 ms and close in 150 ms on one smooth ease-out, with a
+   small scale and a 2 to 3 px blur that clears as they settle. Transform,
+   opacity and filter move; a fold's height is the one layout property that
+   eases. Loaded after styles.css so it wins on equal weight.
+   Under prefers-reduced-motion every duration is 0 and the loops stop, so
+   nothing travels; state still changes. docs/notes/motion.md lists the surfaces. */
+
+:root {
+	--m-fast: 150ms;
+	--m-med: 250ms;
+	--m-slow: 350ms;
+	--m-close: 150ms;
+	--m-out: cubic-bezier(0.22, 1, 0.36, 1);
+	--m-swap: ease-in-out;
+	/* A gentle spring: one small overshoot, then rest. */
+	--m-spring: cubic-bezier(0.34, 1.35, 0.64, 1);
+	--m-rise: 8px;
+	--m-blur: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root {
+		--m-fast: 0ms;
+		--m-med: 0ms;
+		--m-slow: 0ms;
+		--m-close: 0ms;
+	}
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}
+
+@keyframes m-rise {
+	from {
+		opacity: 0;
+		transform: translateY(var(--m-rise));
+		filter: blur(var(--m-blur));
+	}
+}
+
+@keyframes m-pop {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+
+@keyframes m-slide-in {
+	from {
+		opacity: 0;
+		transform: translateX(14px);
+		filter: blur(var(--m-blur));
+	}
+}
+
+/* A word or an icon swapped in place arrives from just below, through a blur. */
+@keyframes m-swap-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+		filter: blur(var(--m-blur));
+	}
+}
+
+@keyframes m-icon-in {
+	from {
+		opacity: 0;
+		transform: scale(0.25);
+		filter: blur(var(--m-blur));
+	}
+}
+
+/* A count that changed rolls a little and clears. */
+@keyframes m-num-in {
+	from {
+		opacity: 0;
+		transform: translateY(0.14em);
+		filter: blur(0.042em);
+	}
+}
+
+@keyframes m-shimmer {
+	from {
+		transform: translateX(-100%);
+	}
+	to {
+		transform: translateX(100%);
+	}
+}
+
+/* Press: every control gives a little under the finger. */
+.btn,
+.icon-btn,
+.segmented button,
+.choice,
+.quick,
+.pill,
+.dock-tabs [role="tab"],
+.collapse-btn {
+	transition-property: background, color, border-color, box-shadow, transform, opacity;
+	transition-duration: var(--m-fast);
+	transition-timing-function: var(--m-out);
+}
+
+.btn:active:not(:disabled, [aria-disabled="true"]),
+.icon-btn:active:not(:disabled),
+.segmented button:active,
+.choice:active:not([aria-disabled]),
+.quick:active,
+.pill:active {
+	transform: scale(0.97);
+}
+
+/* Pages: a screen change fades up into place. */
+/* Fills backwards only: a transform left on .page after the rise would make
+   it the containing block of every fixed overlay inside. */
+.page {
+	animation: m-rise var(--m-med) var(--m-out) backwards;
+}
+
+/* Sidebar: the column swap is instant (no layout animation); the labels
+   fade in as it opens, and the content beside it eases into its new place. */
+.app {
+	transition: none;
+}
+
+.app:not(.collapsed) .side .lbl,
+.app:not(.collapsed) .side .brand-text {
+	animation: m-pop var(--m-med) var(--m-out) both;
+}
+
+.nav-backdrop {
+	animation: fade-in var(--m-med) var(--m-out) both;
+}
+
+/* Agent rows: hover slides the quiet actions in; status changes settle. */
+.nav button {
+	transition: background var(--m-fast) var(--m-out), color var(--m-fast) var(--m-out), transform var(--m-fast) var(--m-out);
+}
+
+.state-dot,
+.state-mark {
+	transition: background-color var(--m-slow) var(--m-out), color var(--m-slow) var(--m-out);
+}
+
+.glyph.changed,
+.state-dot.changed {
+	animation: m-pop var(--m-slow) var(--m-spring);
+}
+
+/* Folds: the chevron turns; the body's height eases open and shut (grid rows)
+   while it fades. */
+.more-chevron {
+	transition: transform var(--m-med) var(--m-out);
+}
+
+.fold {
+	transition: opacity var(--m-med) var(--m-out), grid-template-rows var(--m-med) var(--m-out);
+}
+
+/* Dock (right panel): slides in; the tab line glides under the active tab. */
+.dock {
+	animation: m-slide-in 400ms var(--m-out) both;
+}
+
+.dock-tabs {
+	position: relative;
+}
+
+.dock-tabs [role="tab"].on {
+	border-bottom-color: transparent;
+}
+
+.dock-tabs::after {
+	content: "";
+	position: absolute;
+	left: 0;
+	bottom: -1px;
+	width: 1px;
+	height: 2px;
+	background: var(--term-ink);
+	transform-origin: left;
+	transform: translateX(calc(var(--tab-x, 0px) + 12px)) scaleX(calc(var(--tab-w, 24) - 24));
+	transition: transform var(--m-med) var(--m-out);
+	pointer-events: none;
+}
+
+.dock-pane > * {
+	animation: m-rise var(--m-med) var(--m-out) both;
+}
+
+/* Menus and dialogs grow from the corner they hang from (0.97 to 1, 250 ms)
+   and shrink away faster (to 0.99, 150 ms). */
+.menu {
+	animation-duration: var(--m-med);
+	animation-timing-function: var(--m-out);
+}
+
+@keyframes menu-in {
+	from {
+		opacity: 0;
+		transform: scale(0.97);
+	}
+}
+
+@keyframes menu-out {
+	to {
+		opacity: 0;
+		transform: scale(0.99);
+	}
+}
+
+.menu-wrap.closing .menu {
+	animation: menu-out var(--m-close) var(--m-out) forwards;
+}
+
+/* A dialog: up from 0.96, centred. */
+@keyframes m-dialog-in {
+	from {
+		opacity: 0;
+		transform: scale(0.96);
+	}
+}
+
+.bulk-dialog {
+	animation: m-dialog-in var(--m-med) var(--m-out);
+}
+
+.palette {
+	transform-origin: top center;
+	animation: menu-in var(--m-med) var(--m-out);
+}
+
+/* Confirm: the question swaps in with a small pop. */
+.btn-danger.armed,
+.menu .lc-item.armed {
+	animation: m-pop var(--m-fast) var(--m-out);
+}
+
+/* Toasts rise and settle; the ones leaving fall away. */
+/* Toasts rise 16 px through a blur (350 ms) and leave faster (250 ms). */
+@keyframes toast-in {
+	from {
+		opacity: 0;
+		transform: translateY(16px) scale(0.97);
+		filter: blur(var(--m-blur));
+	}
+}
+
+@keyframes toast-in-top {
+	from {
+		opacity: 0;
+		transform: translateY(-16px) scale(0.97);
+		filter: blur(var(--m-blur));
+	}
+}
+
+@keyframes toast-out {
+	to {
+		opacity: 0;
+		transform: translateY(8px) scale(0.97);
+		filter: blur(var(--m-blur));
+	}
+}
+
+.toast {
+	animation-duration: var(--m-slow);
+	animation-timing-function: var(--m-out);
+}
+
+.toast.leaving {
+	animation-duration: 250ms;
+}
+
+/* Settings and Profile rows, and New agent tiles. */
+.choice {
+	transition-property: transform, box-shadow, background, border-color;
+}
+
+.choice:hover:not([aria-disabled]) {
+	transform: translateY(-2px);
+}
+
+.choice[aria-pressed="true"] {
+	animation: m-pop var(--m-slow) var(--m-spring);
+}
+
+/* Toggles: the thumb travels with one small overshoot (350 ms). */
+.switch::after {
+	transition: transform var(--m-slow) var(--m-spring), background var(--m-fast) var(--m-out);
+}
+
+/* Loading: skeletons sweep a light band; empty states rise in, staggered. */
+.skeleton:not(.stop),
+.choice.skeleton {
+	position: relative;
+	overflow: hidden;
+}
+
+.skeleton:not(.stop)::after,
+.choice.skeleton::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--ink) 7%, transparent), transparent);
+	animation: m-shimmer 1.4s var(--m-out) infinite;
+}
+
+.empty-plate,
+.empty-copy,
+.empty-line {
+	animation: m-rise var(--m-slow) var(--m-out) both;
+}
+
+.empty-copy {
+	animation-delay: 60ms;
+}
+
+/* Theme switch: a cross-fade of the whole page, not a flash. */
+::view-transition-group(root) {
+	animation-duration: var(--m-slow);
+	animation-timing-function: var(--m-out);
+}
+
+/* Swaps in place: the agent's status word, a button's icon that changes
+   (copied, theme), a count that changes. Each is keyed, so it plays only when
+   the value changes. */
+.pill,
+.m-swap {
+	animation: m-swap-in var(--m-fast) var(--m-swap) backwards;
+}
+
+.m-icon {
+	display: inline-grid;
+	animation: m-icon-in var(--m-med) var(--m-swap) backwards;
+}
+
+.m-num {
+	display: inline-block;
+	animation: m-num-in 455ms var(--m-out) backwards;
+}
+
+/* Sliding plates and bars glide to their new place. */
+.segmented-thumb {
+	transition: transform var(--m-med) var(--m-out), width var(--m-med) var(--m-out), height var(--m-med) var(--m-out);
+}
+
+.mc-bar i {
+	transition: flex-grow var(--m-slow) var(--m-out);
+}
+
+/* Rows and cards take hover and selection colour softly. */
+.ag-row,
+.side-item,
+.menu button,
+.bar-search,
+.crumb {
+	transition: background-color var(--m-fast) var(--m-out), color var(--m-fast) var(--m-out), border-color var(--m-fast) var(--m-out);
+}

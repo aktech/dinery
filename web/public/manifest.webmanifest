@@ -1,0 +1,17 @@
+{
+  "name": "dine",
+  "short_name": "dine",
+  "description": "Your coding agents, on every machine.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0e0e0e",
+  "theme_color": "#0e0e0e",
+  "icons": [
+    { "src": "brand/app-icon-rounded.svg", "sizes": "any", "type": "image/svg+xml" },
+    { "src": "brand/icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "brand/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "brand/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "brand/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,319 @@
+/* /artifacts (artifact-page.tsx): a big title with a count, the publish command, tabs by kind and a sort
+   menu, then the documents as a table in days. Each row: a coloured tile for its kind, its title and kind,
+   the agent (a green dot while its sandbox is there), when, how big, and copy link, download, more. */
+
+.arts-page {
+	display: flex;
+	flex-direction: column;
+}
+
+.arts-head {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: var(--s5, 24px);
+	flex-wrap: wrap;
+}
+
+.arts-head h1 {
+	display: flex;
+	align-items: baseline;
+	gap: 14px;
+	margin: 0;
+	font-size: var(--fs-4xl);
+	line-height: 1.1;
+	font-weight: var(--weight-medium);
+	letter-spacing: -0.02em;
+}
+
+.arts-count {
+	color: var(--ink-3);
+	font: var(--weight-regular) var(--fs-sm) / 1 var(--font-mono);
+	letter-spacing: 0;
+}
+
+.arts-head .sub {
+	max-width: 62ch;
+	margin: 12px 0 0;
+}
+
+.arts-cmd {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: 40px;
+	padding: 0 6px 0 14px;
+	border: 1px solid var(--seg-edge);
+	border-radius: 10px;
+	background: var(--seg-track);
+}
+
+.arts-cmd code {
+	color: var(--ink);
+	font-size: var(--fs-sm);
+	white-space: nowrap;
+}
+
+.arts-cmd code span {
+	color: var(--ink-4);
+}
+
+.arts-cmd .icon-btn {
+	width: 30px;
+	height: 30px;
+	color: var(--ink-3);
+}
+
+.arts-tools {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s3);
+	margin: 36px 0 20px;
+}
+
+.arts-n {
+	margin-left: 8px;
+	color: var(--ink-4);
+	font: var(--fs-xs) var(--font-mono);
+}
+
+.segmented button[aria-checked="true"] .arts-n {
+	color: var(--ink-3);
+}
+
+/* A quiet filter chip (the sort menu): the value and a chevron, no box. */
+.fchip.quiet .fchip-btn {
+	border-color: transparent;
+	background: transparent;
+	color: var(--ink-2);
+}
+
+.fchip.quiet .fchip-btn:hover,
+.fchip.quiet .fchip-btn[aria-expanded="true"] {
+	background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+
+.arts-row {
+	display: grid;
+	grid-template-columns: minmax(0, 2.4fr) minmax(0, 1.4fr) 120px 90px 120px;
+	align-items: center;
+	gap: var(--s3);
+	padding: 12px 20px;
+}
+
+.arts-th {
+	padding-block: 12px;
+	border-bottom: 1px solid var(--line-strong);
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+}
+
+.arts-th .num,
+.arts-size {
+	text-align: right;
+}
+
+.arts-day {
+	margin: 0;
+	padding: 20px 20px 6px;
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+}
+
+[role="rowgroup"] > .arts-row {
+	border-radius: 12px;
+	transition: background-color var(--m-fast, 150ms) var(--m-out, ease-out);
+}
+
+[role="rowgroup"] > .arts-row:hover,
+[role="rowgroup"] > .arts-row:focus-within {
+	background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+
+.arts-name {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-width: 0;
+}
+
+.arts-tile {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 40px;
+	height: 40px;
+	border-radius: 10px;
+	font: var(--weight-medium) var(--fs-2xs) var(--font-mono);
+}
+
+.arts-tile.is-markdown {
+	background: color-mix(in srgb, var(--blue, #6f8dff) 14%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--blue, #6f8dff) 22%, transparent);
+	color: color-mix(in srgb, #6f8dff 60%, var(--ink));
+}
+
+.arts-tile.is-html {
+	background: color-mix(in srgb, #ffb547 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, #ffb547 20%, transparent);
+	color: color-mix(in srgb, #e89a2c 60%, var(--ink));
+}
+
+.arts-tile.is-image {
+	background: color-mix(in srgb, #4fd18b 12%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, #4fd18b 20%, transparent);
+	color: color-mix(in srgb, #3fb877 60%, var(--ink));
+}
+
+.arts-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.arts-title {
+	overflow: hidden;
+	color: var(--ink);
+	font-size: var(--fs-md);
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* The whole row opens the document: the title's link stretches over it. */
+.arts-title::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: 12px;
+}
+
+[role="rowgroup"] > .arts-row {
+	position: relative;
+}
+
+.arts-title:focus-visible {
+	outline: none;
+}
+
+.arts-title:focus-visible::after {
+	outline: 1.5px solid var(--focus);
+	outline-offset: -1.5px;
+}
+
+.arts-text small {
+	margin-top: 2px;
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+}
+
+.arts-agent {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	color: var(--ink-2);
+	font-size: var(--fs-sm);
+}
+
+.arts-agent i {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--ink-4);
+}
+
+.arts-agent i.live {
+	background: #4fd18b;
+}
+
+.arts-agent :is(a, span) {
+	position: relative;
+	z-index: 1;
+	overflow: hidden;
+	color: inherit;
+	text-decoration: none;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.arts-agent a:hover {
+	color: var(--ink);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+.arts-time {
+	color: var(--ink-2);
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.arts-size {
+	color: var(--ink-3);
+	font: var(--fs-sm) var(--font-mono);
+}
+
+.arts-acts {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	justify-content: flex-end;
+	gap: 2px;
+}
+
+.arts-acts .icon-btn {
+	width: 32px;
+	height: 32px;
+	color: var(--ink-3);
+}
+
+.arts-acts .icon-btn:hover {
+	color: var(--ink);
+}
+
+.arts-menu {
+	width: max-content;
+	min-width: 220px;
+}
+
+.arts-menu .pop-item {
+	min-height: 36px;
+	gap: 10px;
+	font-size: var(--fs-sm);
+}
+
+.arts-menu .tone-bad {
+	color: var(--danger);
+}
+
+@media (max-width: 719px) {
+	.arts-head h1 {
+		font-size: var(--fs-3xl);
+	}
+}
+
+/* A phone, or the narrow panel beside the sidebar: the name and its actions only. */
+@media (max-width: 719px), (min-width: 761px) and (max-width: 959px) {
+	.arts-row {
+		grid-template-columns: minmax(0, 1fr) auto;
+		padding-inline: 12px;
+	}
+
+	.arts-th,
+	.arts-agent,
+	.arts-time,
+	.arts-size {
+		display: none;
+	}
+
+	.arts-day {
+		padding-inline: 12px;
+	}
+}
+
+.arts-head .sub {
+	color: var(--ink-3);
+}

@@ -1,0 +1,1598 @@
+/* Changes: what an agent changed, and the diff of one file. Uses only the
+   app's design tokens, so it follows the theme. */
+
+/* ---------- Overview ---------- */
+
+/* Live, then the machine's line badge. */
+.ch-topsub {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+/* The machine's name shortens only when the header runs out of room. */
+.ch-topsub .line-badge {
+	flex: 0 1 auto;
+	height: 20px;
+	font-size: var(--fs-2xs);
+}
+
+.ch-topsub .line-badge .line-swatch {
+	width: 12px;
+	height: 12px;
+	border-radius: 3px;
+}
+
+
+/* The list refreshes on its own: the app's Live badge, an ink plate with an ok dot. */
+.ch-live {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 22px;
+	padding: 2px 7px 0 6px;
+	border-radius: var(--r-badge);
+	background: var(--brand-ink);
+	color: var(--on-plate);
+	font-size: var(--fs-2xs);
+	line-height: 16px;
+	font-weight: var(--weight-regular);
+	box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+}
+
+.ch-live::after {
+	content: "";
+	order: -1;
+	width: 7px;
+	height: 7px;
+	margin-top: -2px;
+	border-radius: 50%;
+	background: var(--ok);
+}
+
+
+.ch-refresh.spinning svg {
+	animation: ch-spin 0.6s var(--ease);
+}
+
+@keyframes ch-spin {
+	to {
+		transform: rotate(360deg);
+	}
+}
+
+.ch-content {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s10);
+}
+
+.ch-stale {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s2);
+	margin: 0 0 calc(-1 * var(--s6));
+	padding: var(--s2) var(--s3);
+	border-radius: var(--r-control);
+	background: var(--surface-2);
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+	line-height: 18px;
+	animation: ch-in var(--t-med) var(--ease) both;
+}
+
+.ch-stale svg {
+	flex: none;
+	margin-top: 1px;
+	color: var(--ink-2);
+}
+
+.ch-project {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s4);
+	min-width: 0;
+}
+
+.ch-project + .ch-project {
+	padding-top: var(--s8);
+	border-top: var(--seam) solid var(--line);
+}
+
+.ch-head {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+}
+
+.ch-head h2 {
+	margin: 0;
+	font-size: var(--fs-2xl);
+	line-height: 34px;
+	font-weight: var(--weight-medium);
+	letter-spacing: -0.02em;
+	overflow-wrap: anywhere;
+}
+
+.ch-refs {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+.ch-branch,
+.ch-upstream {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	max-width: 100%;
+	height: 24px;
+	font: var(--weight-regular) var(--fs-2xs)/16px var(--font-mono);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ch-branch {
+	padding: 1px 9px 0 7px;
+	border-radius: var(--r-badge);
+	background: var(--brand-ink);
+	color: var(--on-plate);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-plate) 16%, transparent);
+}
+
+.ch-branch svg,
+.ch-upstream svg {
+	flex: none;
+}
+
+.ch-branch.detached {
+	background: transparent;
+	color: var(--ink-2);
+	box-shadow: none;
+	border: 1.5px dashed var(--route-off);
+}
+
+.ch-upstream {
+	font-weight: var(--weight-regular);
+	color: var(--ink-3);
+}
+
+/* Push status: where the branch stands and what to run next. */
+.ch-sync {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+	padding: var(--s4);
+	border-radius: var(--r-panel);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+	--tone: var(--ink);
+	--tone-soft: var(--surface-2);
+}
+
+.ch-sync.ok {
+	--tone: var(--ok);
+	--tone-soft: var(--ok-soft);
+}
+
+.ch-sync.warn {
+	--tone: var(--ink);
+}
+
+.ch-sync.warn .ch-sync-icon {
+	background: var(--brand-ink);
+	color: var(--on-plate);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-plate) 16%, transparent);
+}
+
+.ch-sync.needs {
+	--tone: var(--needs);
+	background: var(--needs-soft);
+	box-shadow: inset 0 0 0 var(--seam) var(--needs-line);
+}
+
+.ch-sync.needs .ch-sync-icon {
+	background: transparent;
+}
+
+.ch-sync.needs .ch-sync-text span {
+	color: var(--ink);
+}
+
+.ch-sync.info {
+	--tone: var(--accent-text);
+	--tone-soft: var(--accent-soft);
+}
+
+.ch-sync-top {
+	display: grid;
+	grid-template-columns: 32px minmax(0, 1fr) auto;
+	gap: var(--s3);
+	align-items: start;
+}
+
+.ch-sync-icon {
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: var(--r-control);
+	color: var(--tone);
+	background: var(--tone-soft);
+}
+
+.ch-sync-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.ch-sync-text strong {
+	font-size: var(--fs-lg);
+	line-height: 24px;
+	font-weight: var(--weight-regular);
+	color: var(--ink);
+}
+
+.ch-sync-text span {
+	font-size: var(--fs-md);
+	line-height: 22px;
+	color: var(--ink-2);
+	overflow-wrap: anywhere;
+}
+
+/* Ahead and behind as a compact track: up to push, down to pull. */
+.ch-ab {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 4px;
+	border-radius: var(--r-control);
+	background: var(--surface-2);
+	font-size: var(--fs-xs);
+	line-height: 18px;
+	font-weight: var(--weight-regular);
+	font-variant-numeric: tabular-nums;
+}
+
+.ch-ab span {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 2px 7px 0 6px;
+	border-radius: var(--r-badge);
+	color: var(--ink-3);
+	transition: color var(--t-med), background var(--t-med);
+}
+
+.ch-ab span.on {
+	color: var(--tone);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+/* A section: uncommitted files or commits. */
+.ch-block {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	margin-top: var(--s3);
+}
+
+.ch-block-head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--s3);
+	padding: 0 var(--s1);
+}
+
+.ch-block-head h3 {
+	margin: 0;
+	font-size: var(--fs-lg);
+	line-height: 24px;
+	font-weight: var(--weight-medium);
+	color: var(--ink);
+}
+
+.ch-block-meta {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--s3);
+	font-size: var(--fs-xs);
+	line-height: 18px;
+	color: var(--ink-3);
+}
+
+.ch-clean {
+	display: flex;
+	align-items: center;
+	gap: var(--s3);
+	padding: var(--s4);
+	border-radius: var(--r-panel);
+	border: var(--seam) dashed var(--line-strong);
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+	line-height: 20px;
+}
+
+.ch-clean > span:last-child {
+	display: flex;
+	flex-direction: column;
+}
+
+.ch-clean strong {
+	color: var(--ink);
+	font-weight: var(--weight-regular);
+}
+
+.ch-clean-icon {
+	display: grid;
+	place-items: center;
+	width: 28px;
+	height: 28px;
+	flex: none;
+	border-radius: 50%;
+	color: var(--ok);
+	background: var(--ok-soft);
+}
+
+.ch-group {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+}
+
+.ch-group + .ch-group {
+	margin-top: var(--s2);
+}
+
+/* Folder names stay in view while a long list scrolls under them. */
+.ch-group-title {
+	position: sticky;
+	top: calc(var(--bar) + var(--safe-t));
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0 calc(-1 * var(--s1));
+	padding: 0 var(--s2);
+	min-height: 32px;
+	background: var(--canvas);
+	font: var(--weight-regular) var(--fs-xs)/18px var(--font-mono);
+	color: var(--ink-2);
+	min-width: 0;
+}
+
+.ch-group-name {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ch-group-count {
+	flex: none;
+	min-width: 20px;
+	height: 20px;
+	padding: 2px 6px 0;
+	border-radius: var(--r-badge);
+	background: var(--surface-2);
+	color: var(--ink-2);
+	font: var(--weight-regular) var(--fs-2xs)/16px var(--font-sans);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.ch-fold {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	width: 100%;
+	min-height: var(--tap);
+	margin: 0 calc(-1 * var(--s2));
+	padding: 0 var(--s2);
+	border: 0;
+	border-radius: var(--r-control);
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	transition: background var(--t-fast);
+}
+
+.ch-fold:hover {
+	background: var(--surface-2);
+}
+
+.ch-fold:active {
+	background: var(--ink);
+	color: var(--canvas);
+}
+
+.ch-fold:active .ch-fold-chev,
+.ch-fold:active .ch-stat span {
+	color: inherit;
+}
+
+.ch-fold .ch-stat {
+	margin-left: auto;
+	font-size: var(--fs-2xs);
+}
+
+.ch-fold-chev {
+	display: grid;
+	color: var(--ink-3);
+	transform: rotate(90deg);
+	transition: transform var(--t-med) var(--ease);
+}
+
+.ch-group.shut .ch-fold-chev {
+	transform: none;
+}
+
+/* Folded, a folder is a row of a plate; a run of folded folders shares one plate. */
+.ch-group.shut .ch-group-title {
+	position: static;
+	min-height: 48px;
+	margin: 0;
+	padding: 0 var(--s3) 0 var(--s4);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+.ch-group.shut .ch-fold {
+	min-height: 48px;
+	margin: 0 calc(-1 * var(--s3)) 0 calc(-1 * var(--s4));
+	padding: 0 var(--s3) 0 var(--s4);
+	border-radius: 0;
+}
+
+.ch-group.shut + .ch-group.shut {
+	margin-top: calc(-1 * var(--s2) - var(--seam));
+}
+
+.ch-group.shut:not(.ch-group.shut + .ch-group.shut) :is(.ch-group-title, .ch-fold) {
+	border-top-left-radius: var(--r-panel);
+	border-top-right-radius: var(--r-panel);
+}
+
+.ch-group.shut:not(:has(+ .ch-group.shut)) :is(.ch-group-title, .ch-fold) {
+	border-bottom-left-radius: var(--r-panel);
+	border-bottom-right-radius: var(--r-panel);
+}
+
+.ch-group-title.conflict {
+	font-family: var(--font-sans);
+	font-weight: var(--weight-regular);
+	color: var(--needs);
+}
+
+.ch-group-title.conflict .glyph {
+	width: 18px;
+	height: 18px;
+}
+
+.ch-files {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	border: var(--seam) solid var(--line);
+	border-radius: var(--r-panel);
+	background: var(--surface);
+	overflow: hidden;
+}
+
+.ch-files > li {
+	animation: ch-in var(--t-med) var(--ease) both;
+	animation-delay: calc(var(--i, 0) * 18ms);
+}
+
+/* The list clips its corners, so a row's focus ring sits just inside it. */
+.ch-files .ch-file:focus-visible::after {
+	inset: 3px;
+	border-radius: calc(var(--r-panel) - 3px);
+}
+
+.ch-files > li + li {
+	border-top: var(--seam) solid var(--line);
+}
+
+@keyframes ch-in {
+	from {
+		opacity: 0;
+		transform: translateY(4px);
+	}
+}
+
+.ch-file {
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr) auto 16px;
+	align-items: center;
+	column-gap: var(--s3);
+	width: 100%;
+	min-height: 56px;
+	padding: var(--s2) var(--s3) var(--s2) var(--s4);
+	border: 0;
+	background: transparent;
+	color: inherit;
+	text-align: left;
+	transition: background var(--t-fast);
+}
+
+.ch-file:hover {
+	background: color-mix(in srgb, var(--surface-2) 70%, transparent);
+}
+
+.ch-file:active {
+	background: var(--ink);
+	color: var(--canvas);
+}
+
+.ch-file:active :is(.ch-base, .ch-sub, .ch-chev, .ch-stat span) {
+	color: var(--canvas);
+	opacity: 1;
+}
+
+/* A file with no second line (inside a folder group) sits tighter. */
+.ch-file:not(:has(.ch-sub)) {
+	min-height: 48px;
+}
+
+.ch-file.conflicted {
+	background: var(--needs-soft);
+}
+
+.ch-glyph {
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	padding-top: 2px;
+	border-radius: var(--r-badge);
+	font-size: var(--fs-2xs);
+	line-height: 1;
+	font-weight: var(--weight-regular);
+	color: var(--ink-2);
+	background: var(--surface-2);
+}
+
+.ch-glyph.conflicted {
+	padding-top: 0;
+	background: transparent;
+}
+
+.ch-glyph:not(.conflicted) {
+	color: var(--ink);
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+}
+
+.ch-file-name {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.ch-base,
+.ch-sub {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--font-mono);
+	font-variant-ligatures: none;
+}
+
+.ch-base {
+	font-size: var(--fs-sm);
+	line-height: 20px;
+	color: var(--ink);
+}
+
+.ch-file.deleted .ch-base {
+	text-decoration: line-through;
+	text-decoration-color: color-mix(in srgb, var(--danger) 55%, transparent);
+	color: var(--ink-2);
+}
+
+/* Long folders keep their end, which is the part that tells files apart. */
+.ch-sub {
+	direction: rtl;
+	text-align: left;
+	font-size: var(--fs-2xs);
+	line-height: 17px;
+	color: var(--ink-3);
+}
+
+.ch-sub.conflict {
+	direction: ltr;
+	font-family: var(--font-sans);
+	font-weight: var(--weight-regular);
+	color: var(--needs);
+}
+
+.ch-chev {
+	display: grid;
+	color: var(--ink-3);
+	transition: transform var(--t-fast) var(--ease);
+}
+
+.ch-file:hover .ch-chev {
+	transform: translateX(2px);
+}
+
+.ch-stat {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font: var(--weight-regular) var(--fs-xs)/18px var(--font-mono);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.ch-stat .plus {
+	color: var(--ok);
+}
+
+.ch-stat .minus {
+	color: var(--danger);
+}
+
+.ch-stat .zero,
+.ch-stat.bin {
+	color: var(--ink-3);
+}
+
+.ch-stat.bin {
+	font-family: var(--font-sans);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+	padding: 2px 6px 0;
+	border-radius: var(--r-badge);
+	background: var(--surface-2);
+}
+
+.ch-bar {
+	display: inline-flex;
+	gap: 2px;
+}
+
+.ch-bar i {
+	width: 6px;
+	height: 6px;
+	border-radius: 1.5px;
+	background: var(--line-strong);
+}
+
+.ch-bar i.a {
+	background: var(--ok);
+}
+
+.ch-bar i.r {
+	background: var(--danger-mark);
+}
+
+.ch-foot {
+	margin: var(--s1) var(--s1) 0;
+	font-size: var(--fs-xs);
+	line-height: 18px;
+	color: var(--ink-3);
+}
+
+/* Commits: the branch drawn as the machine's line (4px, its colour), commits
+   as stops, the remote branch as a terminus ring with its name on an ink plate.
+   Not yet pushed: filled ink stops. Pushed: rings. Not on a branch: a dashed
+   grey line, like a line that cannot be reached. */
+.ch-commits {
+	list-style: none;
+	margin: 0;
+	padding: var(--s2) 0;
+	border: var(--seam) solid var(--line);
+	border-radius: var(--r-panel);
+	background: var(--surface);
+}
+
+.ch-commits > li {
+	display: grid;
+	grid-template-columns: 20px minmax(0, 1fr);
+	column-gap: var(--s3);
+	align-items: start;
+	padding: 0 var(--s4);
+	position: relative;
+}
+
+.ch-rail {
+	position: relative;
+	align-self: stretch;
+	display: flex;
+	justify-content: center;
+}
+
+.ch-rail::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	left: 50%;
+	width: var(--stroke);
+	margin-left: calc(var(--stroke) / -2);
+	background: var(--route);
+}
+
+.ch-commits > li:first-child .ch-rail::before {
+	top: 19px;
+}
+
+.ch-commits > li:last-child .ch-rail::before {
+	bottom: calc(100% - 19px);
+}
+
+.ch-rail i {
+	position: relative;
+	z-index: 1;
+	width: 14px;
+	height: 14px;
+	margin-top: 12px;
+	border-radius: 50%;
+	background: var(--surface);
+	border: 3px solid var(--ink-3);
+	box-shadow: 0 0 0 3px var(--surface);
+}
+
+.ch-commit.local .ch-rail i {
+	border-color: var(--ink);
+	background: var(--ink);
+}
+
+
+.ch-commit.pushed .ch-rail i {
+	background: var(--surface);
+}
+
+.ch-commits.detached .ch-rail::before {
+	background: var(--route-off);
+}
+
+.ch-commit-body {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+	padding: 8px 0 10px;
+}
+
+.ch-subject {
+	font-size: var(--fs-md);
+	line-height: 22px;
+	font-weight: var(--weight-regular);
+	color: var(--ink);
+	display: -webkit-box;
+	-webkit-line-clamp: 2;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+
+.ch-commit.pushed .ch-subject {
+	color: var(--ink-2);
+	font-weight: var(--weight-regular);
+}
+
+.ch-commit-meta {
+	display: flex;
+	align-items: baseline;
+	gap: var(--s2);
+	min-width: 0;
+	font-size: var(--fs-xs);
+	line-height: 18px;
+	color: var(--ink-3);
+}
+
+.ch-commit-meta code {
+	flex: none;
+	font: var(--weight-regular) var(--fs-2xs)/18px var(--font-mono);
+	color: var(--accent-text);
+}
+
+.ch-author {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ch-commit-meta time {
+	flex: none;
+	margin-left: auto;
+}
+
+.ch-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+.ch-remote,
+.ch-incoming {
+	min-height: 44px;
+	align-items: center !important;
+}
+
+.ch-remote-tag {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	justify-self: start;
+	min-width: 0;
+	max-width: 100%;
+	height: 24px;
+	padding: 1px 9px 0 7px;
+	border-radius: var(--r-badge);
+	font: var(--weight-regular) var(--fs-2xs)/16px var(--font-mono);
+	color: var(--on-plate);
+	background: var(--brand-ink);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--on-plate) 16%, transparent);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.ch-remote-tag svg {
+	flex: none;
+}
+
+/* The terminus: a hollow ring on the line where the remote branch stands. */
+.ch-remote .ch-rail::after {
+	content: "";
+	position: absolute;
+	z-index: 1;
+	top: 50%;
+	left: 50%;
+	width: 16px;
+	height: 16px;
+	margin: -8px 0 0 -8px;
+	box-sizing: border-box;
+	border-radius: 50%;
+	border: 4px solid var(--route);
+	background: var(--surface);
+	box-shadow: 0 0 0 2px var(--surface), 0 0 0 3px var(--ink);
+}
+
+.ch-incoming {
+	font-size: var(--fs-xs);
+	line-height: 18px;
+	font-weight: var(--weight-regular);
+	color: var(--ink-2);
+}
+
+.ch-incoming .ch-rail::before {
+	background: repeating-linear-gradient(to bottom, var(--route-off) 0 7px, transparent 7px 13px);
+}
+
+.ch-incoming .ch-rail i {
+	margin-top: 15px;
+	border-color: var(--route-off);
+	background: var(--surface);
+}
+
+.ch-incoming > span:last-child {
+	padding: 8px 0;
+}
+
+/* Empty, error and loading states. */
+.ch-state {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--s2);
+	max-width: 360px;
+	margin: var(--s12) auto;
+	padding: 0 var(--s4);
+	text-align: center;
+	animation: ch-in var(--t-slow) var(--ease) both;
+}
+
+.ch-state-icon {
+	display: grid;
+	place-items: center;
+	width: 52px;
+	height: 52px;
+	margin-bottom: var(--s2);
+	border-radius: var(--r-plate);
+	color: var(--ink-2);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+.ch-state.danger .ch-state-icon {
+	color: var(--danger);
+	background: var(--danger-soft);
+	box-shadow: none;
+}
+
+.ch-state.empty .ch-state-icon {
+	background: transparent;
+	box-shadow: none;
+	border: 1.5px dashed var(--line-strong);
+}
+
+.ch-state h2 {
+	margin: 0;
+	font-size: var(--fs-lg);
+	line-height: 24px;
+	font-weight: var(--weight-medium);
+}
+
+.ch-state p {
+	margin: 0 0 var(--s3);
+	font-size: var(--fs-md);
+	line-height: 22px;
+	color: var(--ink-2);
+	overflow-wrap: anywhere;
+}
+
+.ch-skeleton {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+}
+
+.ch-skel {
+	display: block;
+	border-radius: 8px;
+	background: linear-gradient(90deg, var(--surface-2) 0%, var(--surface-3) 50%, var(--surface-2) 100%);
+	background-size: 200% 100%;
+	animation: ch-shimmer 1.4s linear infinite;
+}
+
+.ch-skel.card {
+	border-radius: var(--r-panel);
+}
+
+.ch-skel-list {
+	display: flex;
+	flex-direction: column;
+	border: var(--seam) solid var(--line);
+	border-radius: var(--r-panel);
+	background: var(--surface);
+}
+
+.ch-skel-row {
+	display: flex;
+	align-items: center;
+	gap: var(--s3);
+	height: 56px;
+	padding: 0 var(--s4);
+}
+
+.ch-skel-row + .ch-skel-row {
+	border-top: var(--seam) solid var(--line);
+}
+
+.ch-skel-row .ch-skel {
+	flex: none;
+}
+
+@keyframes ch-shimmer {
+	from {
+		background-position: 100% 0;
+	}
+	to {
+		background-position: -100% 0;
+	}
+}
+
+/* ---------- One file's diff ---------- */
+
+.ch-diff-screen {
+	animation: ch-enter var(--t-med) var(--ease) both;
+}
+
+@keyframes ch-enter {
+	from {
+		opacity: 0;
+		transform: translateX(12px);
+	}
+}
+
+.ch-diff-sub {
+	display: flex !important;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+.ch-diff-sub .ch-stat {
+	font-size: var(--fs-2xs);
+}
+
+.ch-diff-dir {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ch-pill {
+	flex: none;
+	height: 20px;
+	padding: 2px 6px 0;
+	border-radius: var(--r-badge);
+	font-size: var(--fs-2xs);
+	line-height: 16px;
+	font-weight: var(--weight-regular);
+	color: var(--ink);
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+}
+
+.ch-pill.conflicted {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding-left: 3px;
+	color: var(--on-board);
+	background: var(--board);
+	box-shadow: none;
+}
+
+.ch-pill.conflicted .glyph {
+	width: 14px;
+	height: 14px;
+	margin-top: -2px;
+}
+
+.icon-btn.ch-wrap-btn[aria-pressed="true"] {
+	color: var(--canvas);
+	background: var(--ink);
+}
+
+.ch-diff-layout {
+	flex: 1;
+	display: flex;
+	width: 100%;
+	min-width: 0;
+}
+
+.ch-side {
+	display: none;
+}
+
+.ch-diff-main {
+	flex: 1;
+	min-width: 0;
+	padding-bottom: calc(var(--s4) + var(--safe-b));
+	transition: opacity var(--t-fast);
+}
+
+.ch-diff-layout.has-side .ch-diff-main {
+	padding-bottom: calc(96px + var(--safe-b));
+}
+
+/* Switching files keeps the last diff, faded, until the next arrives. */
+.ch-diff-main.stale {
+	opacity: 0.45;
+}
+
+.ch-notices {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	padding: var(--s3) var(--s4) 0;
+}
+
+.ch-notice,
+.ch-cut {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s2);
+	padding: var(--s2) var(--s3);
+	border-radius: var(--r-control);
+	background: var(--surface-2);
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+	line-height: 19px;
+	overflow-wrap: anywhere;
+}
+
+.ch-notice svg,
+.ch-cut svg {
+	flex: none;
+	margin-top: 2px;
+}
+
+.ch-notice code {
+	font: var(--weight-regular) var(--fs-2xs)/19px var(--font-mono);
+	color: var(--ink);
+}
+
+.ch-notice.conflict {
+	color: var(--ink);
+	background: var(--needs-soft);
+	box-shadow: inset 0 0 0 var(--seam) var(--needs-line);
+}
+
+.ch-notice .glyph {
+	margin-top: 0;
+	width: 18px;
+	height: 18px;
+}
+
+.ch-notice.conflict strong,
+.ch-cut strong {
+	font-weight: var(--weight-regular);
+}
+
+.ch-cut {
+	margin: var(--s3) var(--s4) 0;
+	color: var(--ink);
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+}
+
+/* The code. Rows are solid colors, so the sticky gutter can cover text
+   scrolled under it. */
+.ch-code {
+	--row: var(--surface);
+	--add: color-mix(in srgb, var(--ok) 12%, var(--surface));
+	--add-strong: color-mix(in srgb, var(--ok) 30%, var(--surface));
+	--del: color-mix(in srgb, var(--danger-mark) 12%, var(--surface));
+	--del-strong: color-mix(in srgb, var(--danger-mark) 32%, var(--surface));
+	--gut: calc(var(--d, 3) * 1ch + 22px);
+	margin-top: var(--s3);
+	padding: var(--s1) 0 var(--s2);
+	background: var(--surface);
+	border-top: var(--seam) solid var(--line);
+	border-bottom: var(--seam) solid var(--line);
+	font: var(--weight-regular) var(--fs-xs)/20px var(--font-mono);
+	font-variant-ligatures: none;
+	font-feature-settings: "calt" 0, "liga" 0;
+	tab-size: 4;
+	animation: ch-fade var(--t-fast) var(--ease) both;
+}
+
+@keyframes ch-fade {
+	from {
+		opacity: 0.4;
+	}
+}
+
+.ch-code.scroll {
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+}
+
+.ch-ln {
+	display: grid;
+	grid-template-columns: var(--gut) minmax(0, 1fr);
+	background: var(--row);
+}
+
+.ch-code.scroll .ch-ln {
+	width: max-content;
+	min-width: 100%;
+}
+
+.ch-ln.add {
+	--row: var(--add);
+}
+
+.ch-ln.del {
+	--row: var(--del);
+}
+
+.ch-gut {
+	position: sticky;
+	/* safe-area: sticks to the left edge of the diff, inside its scroller */
+	left: 0;
+	z-index: 1;
+	display: flex;
+	justify-content: flex-end;
+	gap: 4px;
+	padding: 0 6px 0 4px;
+	background: var(--row);
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+	text-align: right;
+	user-select: none;
+	-webkit-user-select: none;
+	border-left: 3px solid transparent;
+	box-shadow: inset -1px 0 0 var(--line);
+}
+
+.ch-ln.add .ch-gut {
+	border-left-color: var(--ok);
+	color: var(--ok);
+}
+
+.ch-ln.del .ch-gut {
+	border-left-color: var(--danger-mark);
+	color: var(--danger);
+}
+
+/* Phones show one number: the new line, or the old one for a removed line. */
+.ch-gut .o {
+	display: none;
+}
+
+.ch-ln.del .ch-gut .o {
+	display: inline;
+}
+
+.ch-ln.del .ch-gut .n {
+	display: none;
+}
+
+.ch-gut .s {
+	width: 1ch;
+	text-align: center;
+	font-weight: var(--weight-regular);
+}
+
+.ch-txt {
+	padding: 0 var(--s4) 0 var(--s2);
+	white-space: pre;
+	color: var(--ink);
+}
+
+/* Wrapped, a line keeps its indentation and continues 2 characters further
+   in, so a continuation never reads as a line of its own. */
+.ch-code.wrap .ch-txt {
+	display: flex;
+	min-width: 0;
+}
+
+.ch-code.wrap .ch-indent {
+	flex: none;
+	max-width: 40%;
+	overflow: hidden;
+}
+
+.ch-code.wrap .ch-rest {
+	flex: 1;
+	min-width: 0;
+	padding-left: 2ch;
+	text-indent: -2ch;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+.ch-txt mark {
+	color: inherit;
+	border-radius: 3px;
+	padding: 1px 0;
+}
+
+.ch-ln.add mark {
+	background: var(--add-strong);
+}
+
+.ch-ln.del mark {
+	background: var(--del-strong);
+}
+
+.ch-ln.conflict {
+	--row: color-mix(in srgb, var(--needs-mark) 22%, var(--surface));
+}
+
+.ch-ln.conflict .ch-txt {
+	font-weight: var(--weight-regular);
+	color: var(--needs);
+}
+
+.ch-ln.conflict .ch-gut {
+	border-left-color: var(--needs-mark);
+	color: var(--needs);
+}
+
+.ch-ln.note .ch-txt {
+	font-family: var(--font-sans);
+	font-size: var(--fs-2xs);
+	font-style: italic;
+	color: var(--ink-3);
+}
+
+.ch-hunk {
+	margin: var(--s2) 0 2px;
+	background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+	border-top: var(--seam) solid color-mix(in srgb, var(--accent) 14%, var(--surface));
+	border-bottom: var(--seam) solid color-mix(in srgb, var(--accent) 14%, var(--surface));
+}
+
+.ch-hunk:first-child {
+	margin-top: 0;
+	border-top: 0;
+}
+
+.ch-code.scroll .ch-hunk {
+	width: max-content;
+	min-width: 100%;
+}
+
+.ch-hunk-in {
+	position: sticky;
+	/* safe-area: sticks to the left edge of the diff, inside its scroller */
+	left: 0;
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	max-width: min(100vw, 100%);
+	padding: 3px var(--s4) 3px 9px;
+	color: var(--accent-text);
+	font-size: var(--fs-2xs);
+	line-height: 18px;
+	overflow: hidden;
+}
+
+.ch-hunk-in svg {
+	flex: none;
+}
+
+.ch-skipped {
+	flex: none;
+	font-family: var(--font-sans);
+	font-weight: var(--weight-regular);
+}
+
+.ch-hunk-in code {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--ink-2);
+	font: inherit;
+	font-family: var(--font-mono);
+}
+
+.ch-more-rows {
+	padding: var(--s3) var(--s4);
+	color: var(--ink-3);
+	font: var(--weight-regular) var(--fs-2xs)/18px var(--font-sans);
+}
+
+.ch-code-skel {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: var(--s5) var(--s4);
+}
+
+.ch-code-skel .ch-skel {
+	height: 12px;
+	border-radius: 4px;
+}
+
+/* Previous, a picker, next: in thumb reach on a phone. */
+.ch-switch {
+	position: fixed;
+	z-index: 20;
+	left: 50%;
+	bottom: calc(var(--s4) + var(--safe-b));
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	width: min(360px, calc(100% - 2 * var(--gutter)));
+	padding: 4px;
+	border-radius: var(--r-panel);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong), var(--shadow-3);
+	animation: ch-rise var(--t-slow) var(--ease) both;
+}
+
+@keyframes ch-rise {
+	from {
+		opacity: 0;
+		transform: translate(-50%, 8px);
+	}
+}
+
+.ch-sw-btn {
+	display: grid;
+	place-items: center;
+	width: var(--tap);
+	height: var(--tap);
+	flex: none;
+	border: 0;
+	border-radius: var(--r-control);
+	background: transparent;
+	color: var(--ink);
+	transition: background var(--t-fast), color var(--t-fast);
+}
+
+.ch-sw-btn:hover:not(:disabled) {
+	background: var(--surface-2);
+}
+
+.ch-sw-btn:active:not(:disabled) {
+	background: var(--ink);
+	color: var(--canvas);
+}
+
+.ch-sw-btn:disabled {
+	color: var(--ink-4);
+	cursor: default;
+}
+
+.cbx-trigger.ch-sw-mid {
+	position: relative;
+	width: auto;
+	gap: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ink);
+	text-align: center;
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	min-height: var(--tap);
+	justify-content: center;
+	border-radius: var(--r-control);
+	padding: 2px var(--s2) 0;
+	transition: background var(--t-fast);
+}
+
+.ch-sw-mid:hover {
+	background: var(--surface-2);
+}
+
+.ch-sw-count {
+	font-size: var(--fs-2xs);
+	line-height: 16px;
+	font-weight: var(--weight-regular);
+	font-variant-numeric: tabular-nums;
+	color: var(--ink-3);
+}
+
+.ch-sw-name {
+	max-width: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font: var(--weight-regular) var(--fs-xs)/19px var(--font-mono);
+	color: var(--ink);
+}
+
+/* With nothing above it, the code meets the bar directly. */
+@media (max-width: 719px) {
+	.ch-diff-main > .ch-code:first-child {
+		margin-top: 0;
+		border-top: 0;
+	}
+}
+
+@media (min-width: 720px) {
+	.ch-code {
+		margin: var(--s4) var(--s4) 0;
+		border: var(--seam) solid var(--line);
+		border-radius: var(--r-panel);
+			overflow: hidden;
+		--gut: calc(var(--d, 3) * 2ch + 34px);
+	}
+	.ch-code.scroll {
+		overflow-x: auto;
+	}
+	.ch-gut .o,
+	.ch-ln.del .ch-gut .n {
+		display: inline;
+	}
+	.ch-gut .o,
+	.ch-gut .n {
+		min-width: calc(var(--d, 3) * 1ch);
+	}
+	.ch-notices {
+		padding: var(--s4) var(--s4) 0;
+	}
+}
+
+/* Wide screens: the file list beside the diff, like a review tool. */
+@media (min-width: 1000px) {
+	.ch-diff-layout {
+		max-width: 1280px;
+		margin: 0 auto;
+		padding: 0 var(--gutter);
+		gap: var(--s4);
+	}
+	.ch-side {
+		display: block;
+		flex: none;
+		width: 264px;
+		position: sticky;
+		top: calc(var(--bar) + var(--safe-t));
+		align-self: flex-start;
+		max-height: calc(100dvh - var(--bar) - var(--safe-t));
+		overflow-y: auto;
+		padding: var(--s4) 0;
+	}
+	.ch-side ul {
+		list-style: none;
+		margin: 0;
+		padding: 0;
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+	}
+	.ch-side-file {
+		display: grid;
+		grid-template-columns: 22px minmax(0, 1fr);
+		align-items: center;
+		column-gap: var(--s2);
+		width: 100%;
+		padding: 6px var(--s2);
+		border: 0;
+		border-radius: var(--r-control);
+		background: transparent;
+		color: inherit;
+		text-align: left;
+		transition: background var(--t-fast);
+	}
+	.ch-side-file:hover {
+		background: var(--surface-2);
+	}
+	.ch-side-file:active {
+		background: var(--ink);
+	}
+	.ch-side-file:active :is(.ch-base, .ch-sub) {
+		color: var(--canvas);
+	}
+	.ch-side-file.current {
+		background: var(--surface);
+		box-shadow: inset 0 0 0 var(--seam) var(--line);
+	}
+	.ch-side-file .ch-base {
+		font-size: var(--fs-xs);
+		line-height: 18px;
+	}
+	.ch-side-file .ch-sub {
+		font-size: var(--fs-2xs);
+		line-height: 15px;
+	}
+	.ch-diff-main {
+		padding-bottom: calc(var(--s10) + var(--safe-b));
+	}
+	.ch-diff-layout.has-side .ch-diff-main {
+		padding-bottom: calc(var(--s10) + var(--safe-b));
+	}
+	.ch-code,
+	.ch-notices,
+	.ch-cut {
+		margin-left: 0;
+		margin-right: 0;
+		padding-left: 0;
+		padding-right: 0;
+	}
+	.ch-cut {
+		padding: var(--s2) var(--s3);
+	}
+	.ch-switch {
+		display: none;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ch-refresh.spinning svg,
+	.ch-files > li,
+	.ch-stale,
+	.ch-state,
+	.ch-skel,
+	.ch-diff-screen,
+	.ch-code,
+	.ch-switch {
+		animation: none;
+	}
+	.ch-switch {
+		transform: translateX(-50%);
+	}
+}

@@ -1,0 +1,84 @@
+/* The mic's controls while it records (mic.tsx): round buttons, the live waves and the time. The host sets the
+   colours: --mic-ink, --mic-ink-3, --mic-ground (Send's ink), --mic-line (the still level bar's track), --mic-hover. */
+
+.pill-btn {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--mic-ink);
+	cursor: pointer;
+	transition: transform var(--m-fast, 150ms) var(--m-out, ease-out), background var(--t-fast);
+}
+
+.pill-btn:disabled {
+	color: var(--mic-ink-3);
+	cursor: default;
+}
+
+.pill-btn:active:not(:disabled) {
+	transform: scale(0.94);
+}
+
+.pill-send {
+	background: var(--mic-ink);
+	color: var(--mic-ground);
+}
+
+.pill-wave {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	height: 40px;
+	padding: 0 var(--s1);
+}
+
+.pill-wave .voice-wave {
+	flex: 1;
+	width: auto;
+	min-width: 0;
+	height: 30px;
+	--ink: var(--mic-ink);
+}
+
+.pill-wave .voice-level {
+	flex: 1;
+	width: auto;
+	background: var(--mic-line);
+}
+
+.pill-wave .voice-level > span {
+	background: var(--mic-ink);
+}
+
+.pill-time {
+	flex: none;
+	color: var(--mic-ink-3);
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+	.pill-btn:hover:not(:disabled) {
+		background: var(--mic-hover);
+	}
+
+	.pill-send:hover {
+		background: var(--mic-ink);
+	}
+}
+
+/* How the controls come in when recording starts. */
+@keyframes pill-morph {
+	from {
+		opacity: 0;
+		transform: scale(0.9);
+	}
+}

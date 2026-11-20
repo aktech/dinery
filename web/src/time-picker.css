@@ -1,0 +1,167 @@
+/* The time and date-and-time pickers (time-picker.tsx), on the dropdown's
+   panel (.cbx-pop): two scrolling number columns, and a month calendar. */
+
+.tp-trigger > svg {
+	flex: none;
+	color: var(--ink-3);
+}
+
+.tp-value {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: left;
+	font-variant-numeric: tabular-nums;
+}
+
+.tp-pop {
+	padding: 8px;
+}
+
+.tp-clock {
+	display: flex;
+	align-items: stretch;
+	gap: 4px;
+	height: 280px;
+}
+
+.tp-colon {
+	align-self: center;
+	color: var(--ink-4);
+	font-size: var(--fs-lg);
+}
+
+.tp-col {
+	width: 72px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 2px;
+	border-radius: 10px;
+	outline: none;
+	scrollbar-width: none;
+}
+
+.tp-col::-webkit-scrollbar {
+	display: none;
+}
+
+.tp-col:focus-visible {
+	box-shadow: inset 0 0 0 1.5px var(--focus);
+}
+
+.tp-cell {
+	display: grid;
+	place-items: center;
+	height: 36px;
+	border-radius: 8px;
+	color: var(--ink-2);
+	font-size: var(--fs-md);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	transition: background-color var(--m-fast, 150ms) var(--m-out, ease-out), color var(--m-fast, 150ms) var(--m-out, ease-out);
+}
+
+.tp-cell:hover {
+	background: color-mix(in srgb, var(--ink) 7%, transparent);
+	color: var(--ink);
+}
+
+.tp-cell[aria-selected="true"] {
+	background: var(--action);
+	color: var(--action-ink);
+}
+
+.tp-date {
+	display: flex;
+	gap: 12px;
+}
+
+.tp-cal {
+	width: 260px;
+}
+
+.tp-cal-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	height: 36px;
+	margin-bottom: 6px;
+}
+
+.tp-cal-head strong {
+	font-size: var(--fs-sm);
+	font-weight: var(--weight-medium);
+}
+
+.tp-grid {
+	display: grid;
+	grid-template-columns: repeat(7, 1fr);
+	gap: 2px;
+}
+
+.tp-wd {
+	display: grid;
+	place-items: center;
+	height: 28px;
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+}
+
+.tp-day {
+	height: 34px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+	transition: background-color var(--m-fast, 150ms) var(--m-out, ease-out);
+}
+
+.tp-day:hover {
+	background: color-mix(in srgb, var(--ink) 7%, transparent);
+}
+
+.tp-day.out {
+	color: var(--ink-4);
+}
+
+.tp-day.today {
+	box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+.tp-day[aria-selected="true"] {
+	background: var(--action);
+	color: var(--action-ink);
+	box-shadow: none;
+}
+
+.tp-day:focus-visible {
+	outline: 1.5px solid var(--focus);
+	outline-offset: -1.5px;
+}
+
+.tp-date .tp-clock {
+	height: 300px;
+	padding-left: 12px;
+	border-left: var(--seam) solid var(--line);
+}
+
+/* Phone: calendar over the clock. */
+@media (max-width: 520px) {
+	.tp-date {
+		flex-direction: column;
+	}
+
+	.tp-date .tp-clock {
+		height: 200px;
+		padding: 12px 0 0;
+		border-left: 0;
+		border-top: var(--seam) solid var(--line);
+		justify-content: center;
+	}
+}

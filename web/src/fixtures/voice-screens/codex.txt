@@ -1,0 +1,22 @@
+╭──────────────────────────────────────────────────────────╮
+│ >_ OpenAI Codex (v0.118.0)                               │
+│                                                          │
+│ model:     gpt-5.4 high   /model to change               │
+│ directory: /workspace/dine                               │
+╰──────────────────────────────────────────────────────────╯
+
+  To get started, describe a task or try one of these commands:
+
+› what does the build script do
+
+• Explored
+  └ Read package.sh
+
+• It builds a release into dist/ and writes an install script next to it.
+  The script checks the download's SHA-256 before installing.
+
+• Working (14s • esc to interrupt)
+
+› Find and fix a bug in @filename
+
+  ? for shortcuts                                    83% context left

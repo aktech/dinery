@@ -1,0 +1,8 @@
+{{- /* Fira Sans and Fira Code (SIL OFL, static/fonts) are served from the
+   site itself: no font request leaves for a third party. */ -}}
+<link rel="preload" href="{{ "fonts/FiraSans-Regular.woff2" | relURL }}" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Fira Sans";font-style:normal;font-weight:400;font-display:swap;src:url({{ "fonts/FiraSans-Regular.woff2" | relURL }}) format("woff2")}
+@font-face{font-family:"Fira Sans";font-style:normal;font-weight:500 700;font-display:swap;src:url({{ "fonts/FiraSans-Medium.woff2" | relURL }}) format("woff2")}
+@font-face{font-family:"Fira Code";font-style:normal;font-weight:300 700;font-display:swap;src:url({{ "fonts/FiraCode-VF.woff2" | relURL }}) format("woff2")}
+</style>

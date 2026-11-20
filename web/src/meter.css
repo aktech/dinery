@@ -1,0 +1,42 @@
+/* The one meter (meter.tsx): a 6px, fully rounded track and its fill, from the theme's tokens, so both themes follow.
+   A small value still shows as a short bar, never a dot. On the terminal's ground (the agent's vitals) the track
+   takes the terminal's ink. */
+.meter {
+	--meter-track: color-mix(in srgb, var(--ink) 12%, transparent);
+	--meter-fill: var(--accent);
+	position: relative;
+	display: block;
+	flex: none;
+	height: 6px;
+	overflow: hidden;
+	border-radius: 999px;
+	background: var(--meter-track);
+}
+
+.meter-fill {
+	position: absolute;
+	inset: 0 auto 0 0;
+	min-width: 6px;
+	border-radius: inherit;
+	background: var(--meter-fill);
+	transition: width 0.6s ease;
+}
+
+.meter-fill.warn,
+.meter-fill.over {
+	background: var(--needs-mark);
+}
+
+.meter-fill.danger {
+	background: var(--danger-mark);
+}
+
+.meter-fill.promised {
+	background: var(--ink-4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.meter-fill {
+		transition: none;
+	}
+}

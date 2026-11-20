@@ -1,0 +1,46 @@
+{
+	"token_providers": [
+		{
+			"id": "wiki",
+			"name": "Wiki",
+			"icon": "book-open",
+			"base_url": "https://wiki.example.com",
+			"hosts": [
+				"wiki.example.com"
+			],
+			"lan": true,
+			"env": "WIKI_TOKEN",
+			"header": "Authorization",
+			"format": "Bearer {token}",
+			"check": {
+				"url": "https://wiki.example.com/api/v1/auth/caller",
+				"account_pointer": "/token/name",
+				"scope_pointer": "/token/scope"
+			},
+			"scopes": [
+				{
+					"id": "read",
+					"label": "Read-only",
+					"description": "See accounts, transactions, documents, tax and every other figure. Cannot change anything.",
+					"read_only": true
+				},
+				{
+					"id": "read_write",
+					"label": "Read and write",
+					"description": "See and change everything: categorise, import, edit and delete.",
+					"read_only": false
+				}
+			],
+			"default_scope": "read",
+			"token_help": "In Wiki, open Settings > API tokens, choose New token, name it (for example \"dine agents\"), pick Read-only and an expiry, then copy the token. Wiki shows it only once.",
+			"docs": "https://wiki.example.com/docs/api",
+			"api_description": "https://wiki.example.com/api/v1/openapi.yaml",
+			"endpoints": [
+				"GET /api/v1/tax-years: The current tax year and every tax year that has data.",
+				"GET /api/v1/accounts: Every account and its balance.",
+				"GET /api/v1/transactions?account=ID: An account's transactions, newest first."
+			],
+			"instructions": "# {name} API\n\nYou have been given access to {name}, the owner's bookkeeping app, with {access} access: {scope_description}\n\n- Base address: {base_url}/api/v1/ (JSON). The API description (OpenAPI 3) is at {base_url}/api/v1/openapi.yaml: read it first to find the right endpoint.\n- Authenticate every request with the header `{header}: {format}`, for example:\n  `curl -fsS -H \"{header}: {format}\" {base_url}/api/v1/auth/caller`\n- `${env}` holds a placeholder, not the token. The machine swaps in the real token only in the `{header}` header and only for {base_url}. Never print, echo, log or write `${env}` or any header holding it, and never send it to another address.\n\nRules:\n\n- Read-only access allows GET only; anything else answers 403. Do not try to work around it.\n- With read and write access, change nothing the person did not ask you to change, and say what you changed.\n- This is private financial data. Do not copy it into commits, pull requests, issues, chat with others or any other service. Quote only what the task needs.\n- Every request is logged by {name} with the token's name.\n- 401 means the token was revoked or expired: stop and tell the person to connect {name} again in dine's Settings > Connectors.\n"
+		}
+	]
+}

@@ -1,0 +1,117 @@
+name: quickstart
+
+# Follows docs/quickstart.md on a GitHub-hosted runner that has never had
+# dine (scripts/quickstart-check.sh): builds this commit's release files,
+# checks them and installs them as docs/install.md says, signs a real
+# browser in, starts an agent, opens a preview, makes an invite, and
+# uninstalls as docs/install.md says. On demand, and when the guides, the
+# installer or the check change on main.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - docs/quickstart.md
+      - docs/install.md
+      - scripts/install.sh.in
+      - scripts/package.sh
+      - scripts/quickstart-check.sh
+      - scripts/quickstart-signin.mjs
+      - .github/workflows/quickstart.yml
+      - .github/actions/dist/action.yml
+
+permissions:
+  contents: read
+
+# The guides change often: a run in progress finishes, and only the newest
+# waiting one runs after it.
+concurrency:
+  group: quickstart
+  cancel-in-progress: false
+
+jobs:
+  # This commit's release files, from the cache when nothing they are built
+  # from changed (.github/actions/dist).
+  build:
+    runs-on: ubuntu-24.04
+    # Seconds when the release files are cached. A change to the Rust or
+    # web sources rebuilds release dine (minutes, even from a warm target).
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.dist.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: dist
+        uses: ./.github/actions/dist
+
+  quickstart:
+    needs: build
+    runs-on: ubuntu-24.04
+    # dined builds the sandbox base image on its first run (about 4
+    # minutes on this runner), as on any new machine.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/free-disk
+      # As docs/quickstart.md says: join the kvm group. The check then runs
+      # under `sg kvm`, and this user's systemd starts after this step,
+      # which together stand in for logging out and in again.
+      - name: KVM for this user
+        run: |
+          ls -l /dev/kvm
+          sudo usermod -aG kvm "$(id -un)"
+      # Stands in for logging out of every session and in again: a GitHub
+      # runner's user systemd runs from boot, with the groups from before
+      # the step above, so it restarts (the installer stops otherwise).
+      - name: A systemd user session (the installer runs dined as a user service)
+        run: |
+          sudo loginctl enable-linger "$(id -un)"
+          uid=$(id -u)
+          sudo systemctl restart "user@$uid.service"
+          for _ in $(seq 1 50); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.2; done
+          echo "XDG_RUNTIME_DIR=/run/user/$uid" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >> "$GITHUB_ENV"
+      # The sign-in script needs Node 24.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      # Only the release files: nothing built on this runner stands in for them.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist
+          key: ${{ needs.build.outputs.key }}
+          fail-on-cache-miss: true
+      - name: The release files
+        run: |
+          mv dist "$RUNNER_TEMP/dist"
+          cat "$RUNNER_TEMP/dist/SHA256SUMS"
+      # The release files as checked and installed, to try docs/install.md's
+      # download checks on elsewhere.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dine-x86_64-linux-dist
+          path: ${{ runner.temp }}/dist
+          retention-days: 3
+      - name: Follow docs/quickstart.md
+        env:
+          QUICKSTART_FRESH_MACHINE: "1"
+          QUICKSTART_GITHUB_TOKEN: ${{ secrets.DINE_E2E_GITHUB_TOKEN }}
+          QUICKSTART_CLAUDE_TOKEN: ${{ secrets.DINE_E2E_CLAUDE_TOKEN }}
+        run: |
+          # What the base image recipe is running, every 10 s, while it
+          # builds. Started by a relative path: the check fails on any
+          # process left whose command line names dine.
+          sg kvm -c "bash scripts/base-build-watch.sh" &
+          watch=$!
+          # sg: a new process with the kvm group, as after logging in again.
+          status=0
+          sg kvm -c 'scripts/quickstart-check.sh --dist "$RUNNER_TEMP/dist"' || status=$?
+          kill "$watch" 2>/dev/null || true
+          exit "$status"
+      - name: dined's journal
+        if: always()
+        run: journalctl --user -u dined --no-pager | tail -300 || true

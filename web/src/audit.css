@@ -1,0 +1,204 @@
+.audit-pane {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+	min-width: 0;
+}
+
+.audit-refused {
+	color: var(--danger-mark);
+	font-size: var(--fs-xs);
+}
+
+.audit-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.audit-list li {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-height: 36px;
+	padding: 6px 8px;
+	border-radius: 8px;
+	color: var(--term-ink);
+	font-size: var(--fs-sm);
+}
+
+.audit-mark {
+	display: inline-flex;
+	flex: none;
+}
+
+/* The pane is dark on both themes: every mark sits on white, a one-colour one in dark ink. */
+.audit-list .audit-mark > .cred-icon {
+	width: 20px;
+	height: 20px;
+	border-radius: 5px;
+	background: #ffffff;
+	box-shadow: none;
+	color: var(--term-3);
+}
+
+.audit-what {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.audit-what small {
+	color: var(--term-ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.audit-list li.is-refused .audit-what {
+	color: var(--danger-mark);
+}
+
+/* ---------- Network tab (net-pane.tsx) ---------- */
+
+/* The pane is dark on both themes, so the control takes the terminal's colours. */
+.net-pane .net-views {
+	--seg-track: #101217;
+	--seg-edge: #2c3240;
+	--seg-plate: #262b36;
+	--seg-plate-edge: #3a4150;
+	--ink: var(--term-ink);
+	--ink-3: var(--term-ink-3);
+}
+
+.net-sum {
+	flex-wrap: wrap;
+	justify-content: flex-start;
+	gap: 4px 12px;
+	color: var(--term-ink);
+}
+
+/* One grid for the header and every row, so the columns line up: the detail runs under host and address. */
+.net-head,
+.net-list li {
+	display: grid;
+	grid-template-columns: 5.25rem 3.75rem minmax(0, 1fr) auto;
+	column-gap: 8px;
+	align-items: baseline;
+	padding: 0 8px;
+}
+
+.net-head {
+	color: var(--term-ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.net-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.net-list li {
+	row-gap: 2px;
+	padding-block: 6px;
+	border-radius: 8px;
+	color: var(--term-ink);
+	font-size: var(--fs-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.net-list li + li {
+	box-shadow: inset 0 1px 0 var(--term-line);
+}
+
+.net-time,
+.net-kind,
+.net-dest {
+	color: var(--term-ink-3);
+	white-space: nowrap;
+}
+
+.net-dest {
+	font-size: var(--fs-2xs);
+}
+
+.net-host {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.net-host.none {
+	color: var(--term-ink-3);
+}
+
+.net-detail {
+	grid-column: 3 / -1;
+	min-width: 0;
+	color: var(--term-ink-2);
+	font-size: var(--fs-2xs);
+	overflow-wrap: anywhere;
+}
+
+.net-list li.is-refused .net-kind,
+.net-list li.is-refused .net-detail {
+	color: var(--danger-mark);
+}
+
+.net-hosts {
+	overflow-x: auto;
+}
+
+.net-hosts table {
+	width: 100%;
+	border-collapse: collapse;
+	color: var(--term-ink);
+	font-size: var(--fs-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.net-hosts th {
+	padding: 0 0 6px 10px;
+	color: var(--term-ink-3);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+	text-align: right;
+	white-space: nowrap;
+}
+
+.net-hosts td {
+	padding: 6px 0 6px 10px;
+	text-align: right;
+	vertical-align: baseline;
+	white-space: nowrap;
+	box-shadow: inset 0 1px 0 var(--term-line);
+}
+
+.net-hosts th:first-child,
+.net-hosts td:first-child {
+	padding-left: 8px;
+	text-align: left;
+}
+
+.net-hosts th:last-child,
+.net-hosts td:last-child {
+	padding-right: 8px;
+}
+
+/* The host gives way first: a long name ends in an ellipsis, its title holds the whole. */
+.net-hosts td.net-host {
+	max-width: 8rem;
+}
+
+.net-hosts td.net-host small {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--term-ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.net-hosts tr.is-refused .net-blocked {
+	color: var(--danger-mark);
+}

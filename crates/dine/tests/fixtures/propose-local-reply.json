@@ -1,0 +1,15 @@
+{
+ "_note": "A recorded reply of a local OpenAI-compatible model (local/model-a) to the command bar's request for \"start a new agent to triage my inbox, it should only access Google services\", with a catalog of example names. Only the reasoning trace is left out.",
+ "object": "chat.completion",
+ "model": "model-a.gguf",
+ "choices": [
+  {
+   "index": 0,
+   "finish_reason": "stop",
+   "message": {
+    "role": "assistant",
+    "content": "{\"kind\":\"start_agent\",\"prompt\":\"triage my inbox\",\"repos\":[],\"agent\":null,\"model\":null,\"credentials\":[\"google-alice\"],\"network\":{\"kind\":\"connector\",\"hosts\":[],\"connector\":\"google\"},\"machine\":null,\"delegate\":null,\"workflow\":null,\"page\":null}"
+   }
+  }
+ ]
+}

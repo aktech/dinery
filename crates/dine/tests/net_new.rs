@@ -1,0 +1,144 @@
+//! A new sandbox boots with its network already set, from `dine new`'s
+//! flags or the starter's default (`dine net default`): no restart. A
+//! stand-in `msb` (tests/fake-msb.sh) logs the flags each boot gets.
+
+use crate::common;
+use common::{Dine, SHELL};
+use std::path::{Path, PathBuf};
+
+struct World {
+    d: Dine,
+    msb: PathBuf,
+}
+
+impl World {
+    fn start() -> World {
+        let msb = std::env::temp_dir().join(format!(
+            "dine-net-msb-{}-{}",
+            std::process::id(),
+            common::unique()
+        ));
+        std::fs::create_dir_all(&msb).unwrap();
+        let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fake-msb.sh");
+        let env = vec![
+            ("DINE_BACKEND".into(), "msb".into()),
+            ("DINE_MSB".into(), script.display().to_string()),
+            ("DINE_GUEST".into(), script.display().to_string()),
+            ("FAKE_MSB".into(), msb.display().to_string()),
+            ("MSB_HOME".into(), msb.display().to_string()),
+            // Small, so several fit on the test machine.
+            ("DINE_SANDBOX_MEMORY".into(), "256M".into()),
+        ];
+        let d = Dine::start_with(env, offline_fleet);
+        World { d, msb }
+    }
+
+    /// The flags of every `msb restore`, one line each.
+    fn boots(&self) -> Vec<String> {
+        std::fs::read_to_string(self.msb.join("calls"))
+            .unwrap_or_default()
+            .lines()
+            .filter(|l| l.starts_with("restore "))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn cli_ok(&self, args: &[&str]) -> String {
+        String::from_utf8_lossy(&self.d.cli(args).stdout).into_owned()
+    }
+
+    /// `dine args`, expected to fail; what it said.
+    fn cli_err(&self, args: &[&str]) -> String {
+        let o = std::process::Command::new(common::BIN)
+            .args(args)
+            .env("DINE_HOME", &self.d.home)
+            .stdin(std::process::Stdio::null())
+            .output()
+            .unwrap();
+        assert!(!o.status.success(), "dine {args:?} succeeded");
+        String::from_utf8_lossy(&o.stderr).into_owned()
+    }
+
+    /// Starts a shell agent with `flags` and returns its first boot's flags.
+    async fn boot_with(&self, flags: &[&str]) -> String {
+        let before = self.boots().len();
+        let mut args = vec!["--agent", SHELL];
+        args.extend(flags);
+        let id = self.d.new_agent(&args);
+        self.d.wait_started(&id).await;
+        let boots = self.boots();
+        assert_eq!(boots.len(), before + 1, "one boot, no restart: {boots:?}");
+        boots.last().unwrap().clone()
+    }
+}
+
+fn offline_fleet(home: &Path) {
+    let data = home.join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let key = dine::net::load_or_create_identity(&data.join("identity")).unwrap();
+    let fleet = dine::fleet::Fleet::genesis(&key, "test", "https://relay.example.invalid./", 1);
+    std::fs::write(data.join("fleet.json"), serde_json::to_vec(&fleet).unwrap()).unwrap();
+}
+
+#[tokio::test]
+async fn the_network_is_set_when_the_sandbox_is_created() {
+    let w = World::start();
+    let boot = w
+        .boot_with(&["--net", "only", "--allow", "example.com"])
+        .await;
+    assert!(boot.contains("--net-default deny"), "{boot}");
+    assert!(boot.contains("--net-rule allow@example.com"), "{boot}");
+    assert!(
+        !boot.contains("allow@public"),
+        "only the listed host: {boot}"
+    );
+}
+
+#[tokio::test]
+async fn the_starters_default_network_applies_unless_flags_choose_another() {
+    let w = World::start();
+    w.cli_ok(&["net", "default", "--net", "none"]);
+    assert_eq!(
+        w.cli_ok(&["net", "default"]).trim(),
+        "no network: only the hosts of the agent's credentials"
+    );
+
+    let boot = w.boot_with(&[]).await;
+    assert!(boot.contains("--net-default deny"), "{boot}");
+    assert!(
+        !boot.contains("allow@public"),
+        "the default is no network: {boot}"
+    );
+
+    let boot = w.boot_with(&["--net", "open"]).await;
+    assert!(
+        !boot.contains("--net-default"),
+        "flags win over the default: {boot}"
+    );
+
+    w.cli_ok(&["net", "default", "--reset"]);
+    let boot = w.boot_with(&[]).await;
+    assert!(
+        !boot.contains("--net-default"),
+        "back to the public internet: {boot}"
+    );
+}
+
+#[tokio::test]
+async fn a_bad_host_is_refused_before_anything_boots() {
+    let w = World::start();
+    let said = w.cli_err(&[
+        "new",
+        "--agent",
+        SHELL,
+        "--no-attach",
+        "--net",
+        "only",
+        "--allow",
+        "a,b.example.com",
+    ]);
+    assert!(said.contains("is not a host"), "{said}");
+    let said = w.cli_err(&["net", "default", "--allow", "exa mple.com"]);
+    assert!(said.contains("is not a host"), "{said}");
+    assert!(w.boots().is_empty());
+}

@@ -1,0 +1,22 @@
+{
+	"dev": [
+		"github.com",
+		"*.github.com",
+		"*.githubusercontent.com",
+		"ghcr.io",
+		"registry.npmjs.org",
+		"registry.yarnpkg.com",
+		"pypi.org",
+		"files.pythonhosted.org",
+		"crates.io",
+		"*.crates.io",
+		"proxy.golang.org",
+		"sum.golang.org",
+		"rubygems.org",
+		"api.anthropic.com",
+		"api.openai.com",
+		"chatgpt.com",
+		"generativelanguage.googleapis.com",
+		"openrouter.ai"
+	]
+}

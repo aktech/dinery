@@ -1,0 +1,352 @@
+/* The sidebar: one row (.side-item) per section (side-sections.ts), each
+   a 16px icon column then a 14px label, opening the section's page. Counts
+   sit on the right in small dim text. Scoped to #side-nav so these win over
+   the older per-section rules. */
+
+#side-nav {
+	--side-pad: 8px;
+	--side-icon: 16px;
+	--side-gap: 8px;
+	--side-row: 30px;
+}
+
+#side-nav .nav {
+	gap: 1px;
+}
+
+/* 2. Item */
+#side-nav .side-item {
+	display: flex;
+	align-items: center;
+	gap: var(--side-gap);
+	height: var(--side-row);
+	min-height: 0;
+	padding: 0 var(--side-pad);
+	border-radius: 6px;
+	color: var(--sb-text);
+	font-size: var(--fs-sm);
+	line-height: 20px;
+	font-weight: var(--weight-regular);
+}
+
+#side-nav .host-avatar {
+	border-radius: 4px;
+}
+
+#side-nav .side-item > :is(svg, img:not(.user-avatar), .host-avatar) {
+	flex: none;
+	width: var(--side-icon);
+	height: var(--side-icon);
+	color: var(--sb-icon);
+}
+
+/* Row states, as in Linear: a hovered row takes a faint tint of the ink, the
+   current row a step stronger with its text at full ink. Focus is a thin ring inside the row. */
+#side-nav .side-item:hover {
+	color: var(--sb-strong);
+}
+
+#side-nav .side-item.active {
+	background: var(--sb-active);
+	color: var(--sb-active-ink);
+	box-shadow: none;
+}
+
+#side-nav .side-item.active > svg {
+	color: var(--sb-active-icon);
+}
+
+#side-nav .side-item:focus-visible {
+	outline: 1.5px solid var(--focus);
+	outline-offset: -1.5px;
+}
+
+/* Counts and times: right-aligned, small and dim. */
+#side-nav .side-item > :is(b, small) {
+	flex: none;
+	margin-left: auto;
+	padding: 0;
+	background: transparent;
+	color: var(--sb-label);
+	font: var(--weight-regular) var(--fs-2xs) / 16px var(--font-sans);
+	font-variant-numeric: tabular-nums;
+}
+
+#side-nav .side-item > b.amber {
+	color: var(--needs);
+}
+
+/* Phone drawer: rows a finger can hit. */
+@media (max-width: 760px) {
+	#side-nav {
+		--side-row: 36px;
+	}
+}
+
+/* Desktop icon rail: icons only, centred. */
+@media (min-width: 761px) {
+	.app.collapsed #side-nav .side-item {
+		justify-content: center;
+		padding: 0;
+	}
+
+	.app.collapsed #side-nav .side-item > :is(b, small) {
+		display: none;
+	}
+}
+
+/* Settings and Profile stay at the bottom; rows scrolled past them must not show in the padding below. */
+#side-nav .side-foot {
+	box-shadow: 0 16px 0 0 var(--sb-bg);
+}
+
+
+/* Desktop icon rail: no group names (the rule between groups stays), the
+   fleet summary folds away, and Profile and Settings stack as two icons. */
+@media (min-width: 761px) {
+	.app.collapsed #side-nav .side-label,
+	.app.collapsed #side-nav .fleet-card,
+	.app.collapsed #side-nav .side-profile .lbl {
+		display: none;
+	}
+
+	.app.collapsed #side-nav .side-rule {
+		margin: 10px 8px;
+	}
+
+	.app.collapsed #side-nav .side-me {
+		flex-direction: column;
+		gap: 4px;
+	}
+
+	.app.collapsed #side-nav .side-me .side-profile {
+		width: 100%;
+		justify-content: center;
+		padding: 0;
+	}
+}
+
+/* A short window: the fleet summary folds away so every section stays in
+   view (Hosts has the same figures). */
+@media (min-width: 761px) and (max-height: 760px) {
+	#side-nav .fleet-card {
+		display: none;
+	}
+}
+
+/* Hover: one soft plate glides from row to row after the pointer (250 ms),
+   rather than each row lighting on its own (motion.ts hoverFollow). */
+/* The sidebar is sticky (styles.css), which also anchors the plate. */
+#side-nav .side-hover {
+	position: absolute;
+	z-index: 0;
+	top: 0;
+	left: 0;
+	width: var(--hov-w, 0px);
+	height: var(--hov-h, 0px);
+	border-radius: 12px;
+	background: var(--sb-row);
+	opacity: var(--hov-on, 0);
+	transform: translate(var(--hov-x, 0px), var(--hov-y, 0px));
+	transition: transform var(--m-med, 250ms) var(--m-out, ease-out), width var(--m-med, 250ms) var(--m-out, ease-out), height var(--m-med, 250ms) var(--m-out, ease-out), opacity var(--m-fast, 150ms) var(--m-out, ease-out);
+	pointer-events: none;
+}
+
+#side-nav .side-item {
+	position: relative;
+	z-index: 1;
+}
+
+/* The footer (Profile, Settings) paints over the plate: it keeps its own hover. */
+#side-nav:has(.side-foot :hover) .side-hover {
+	opacity: 0;
+}
+
+/* Phone drawer: no pointer to follow. */
+@media (hover: none) {
+	#side-nav .side-hover {
+		display: none;
+	}
+}
+
+/* ---------- The shell as in the designs: 34px rows in quiet grey, sentence-case group names, a plain fleet
+   card; a flat top bar with the trail as text, search, theme, bell and an outlined New agent. ---------- */
+
+#side-nav .side-main .side-item {
+	color: var(--sb-text);
+}
+
+#side-nav .side-main .side-item:hover {
+	background: var(--sb-row);
+	color: var(--sb-strong);
+}
+
+#side-nav .side-main .side-item.active {
+	background: var(--sb-active);
+	color: var(--sb-active-ink);
+}
+
+#side-nav .side-main .side-item > :is(b, small) {
+	color: var(--sb-label);
+	font: var(--weight-regular) var(--fs-2xs) / 16px var(--font-mono);
+}
+
+#side-nav .side-label {
+	margin: 0;
+	padding: 0 10px 6px;
+	color: var(--sb-label);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-medium);
+	letter-spacing: 0;
+	text-transform: none;
+}
+
+#side-nav .side-group-sec + .side-group-sec .side-label {
+	padding-top: 14px;
+}
+
+#side-nav .side-rule {
+	display: none;
+}
+
+#side-nav .fleet-card {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 10px;
+	margin: 0 4px 8px;
+	padding: 14px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--surface-2);
+	text-align: left;
+}
+
+#side-nav .fleet-card:hover {
+	border-color: var(--line-strong);
+}
+
+#side-nav .fleet-top {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+#side-nav .fleet-title {
+	color: var(--ink);
+	font-size: var(--fs-md);
+	font-weight: var(--weight-medium);
+}
+
+#side-nav .fleet-dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--ok);
+}
+
+#side-nav .fleet-dot.off {
+	background: var(--danger);
+}
+
+#side-nav .fleet-bar {
+	margin: 0;
+}
+
+#side-nav .fleet-sub {
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+#side-nav .fleet-away {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--danger);
+	font-size: var(--fs-xs);
+}
+
+#side-nav .fleet-away i {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--danger);
+}
+
+/* The top bar. */
+.shell-body .page-bar {
+	min-height: 60px;
+	padding: 0 32px;
+	border-bottom: 1px solid var(--line);
+	border-radius: 0;
+	background: var(--canvas);
+}
+
+.shell-body .page-crumbs ol {
+	height: auto;
+	padding: 0;
+	border: 0;
+	background: transparent;
+}
+
+.shell-body .crumb {
+	color: var(--ink-4);
+	font-size: var(--fs-sm);
+}
+
+.shell-body .crumb.current {
+	color: var(--ink);
+}
+
+.shell-body .crumb-sep {
+	color: var(--line-strong);
+}
+
+.bar-search {
+	width: 260px;
+	height: 36px;
+	padding: 0 10px 0 12px;
+	border: 1px solid var(--seg-edge);
+	border-radius: 9px;
+	background: var(--field);
+	font-size: var(--fs-sm);
+}
+
+.btn.btn-primary.bar-new {
+	height: 36px;
+	min-height: 36px;
+	border: 1px solid var(--line-strong);
+	border-radius: 9px;
+	background: transparent;
+	color: var(--ink);
+	font-size: var(--fs-sm);
+}
+
+.btn.btn-primary.bar-new:hover {
+	background: var(--sb-row);
+}
+
+/* Counts sit as plain figures at the row's end; GitHub's "needs you" count keeps an amber chip. */
+#side-nav .side-main .side-item > b {
+	min-width: 0;
+	height: auto;
+	margin-left: auto;
+	padding: 0;
+	background: transparent;
+	color: var(--sb-label);
+	font: var(--weight-regular) var(--fs-2xs) / 16px var(--font-mono);
+}
+
+#side-nav .side-main .side-item > b.amber {
+	padding: 1px 6px;
+	border-radius: 6px;
+	background: color-mix(in srgb, var(--needs) 14%, transparent);
+	color: var(--needs);
+}
+
+/* Page bodies start well under the bar, as in the designs. */
+.shell-body :is(.main, .content) {
+	padding-top: 48px;
+}

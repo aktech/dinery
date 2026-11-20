@@ -1,0 +1,15 @@
+{
+ "_note": "A recorded reply of a local OpenAI-compatible model (local/model-a) to the command bar's request for \"every weekday at 8:30 run the tests in svc-1 with claude\", with a catalog of example names. Only the reasoning trace is left out.",
+ "object": "chat.completion",
+ "model": "model-a.gguf",
+ "choices": [
+  {
+   "index": 0,
+   "finish_reason": "stop",
+   "message": {
+    "role": "assistant",
+    "content": "{\"kind\":\"create_schedule\",\"name\":\"svc-1 tests\",\"prompt\":\"run the tests in svc-1\",\"repos\":[\"https://github.com/example/svc-1\"],\"agent\":\"claude\",\"model\":null,\"credentials\":null,\"network\":{\"kind\":\"unspecified\",\"hosts\":[],\"connector\":null},\"machine\":null,\"delegate\":null,\"workflow\":null,\"when\":{\"kind\":\"cron\",\"cron\":\"30 8 * * 1-5\",\"at\":null},\"page\":null}"
+   }
+  }
+ ]
+}

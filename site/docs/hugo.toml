@@ -1,0 +1,103 @@
+# The documentation site. Content is docs/ (Markdown that also reads well on
+# GitHub); the mounts below place each page in its section of the site.
+# A page of docs/ that no mount names is not published (internal notes live
+# in docs/notes/). Build with scripts/docs-site.sh.
+baseURL = "https://dinery.aktech.app/docs/"
+title = "dinery docs"
+theme = "darby"
+enableGitInfo = false
+disableKinds = ["taxonomy", "term", "RSS"]
+
+[module]
+  [[module.mounts]]
+    source = "content"
+    target = "content"
+  [[module.mounts]]
+    source = "../../docs"
+    target = "content/start"
+    files = ["what-is-dinery.md", "quickstart.md", "install.md"]
+  [[module.mounts]]
+    source = "../../docs/concepts"
+    target = "content/concepts"
+  [[module.mounts]]
+    source = "../../docs"
+    target = "content/guides"
+    files = ["ios.md", "desktop.md", "macos.md", "previews.md", "schedules.md", "workflows.md", "connectors.md", "cloud.md", "kubernetes.md", "ssh-keys.md", "browser-profiles.md", "second-machine.md", "relay.md", "self-hosting.md", "voice.md", "speech-services.md", "delegation.md", "bare.md", "files.md", "artifacts.md", "notifications.md", "calls.md", "pause.md", "resize.md", "usage.md", "users.md", "databases.md"]
+  [[module.mounts]]
+    source = "../../docs"
+    target = "content/architecture"
+    files = ["architecture.md", "security-model.md", "control-plane.md", "recovery.md", "internals.md"]
+  [[module.mounts]]
+    source = "../../docs/reference"
+    target = "content/reference"
+  [[module.mounts]]
+    source = "../../docs"
+    target = "content/reference"
+    files = ["api.md", "agents.md"]
+  [[module.mounts]]
+    source = "../../docs"
+    target = "content/help"
+    files = ["security.md", "faq.md", "troubleshooting.md"]
+  [[module.mounts]]
+    source = "../../docs/images"
+    target = "static/images"
+  [[module.mounts]]
+    source = "static"
+    target = "static"
+  [[module.mounts]]
+    source = "layouts"
+    target = "layouts"
+
+[params]
+  description = "Run coding agents safely on your own machines."
+  repo = "https://github.com/aktech/dinery"
+  # Pages link to their source on GitHub (layouts/_default/single.html).
+  sourceURL = "https://github.com/aktech/dinery/blob/main/"
+  editURL = "https://github.com/aktech/dinery/edit/main/"
+  # Social cards need a raster image; the landing page serves it.
+  ogImage = "https://dinery.aktech.app/assets/img/og.png"
+  logo = "/img/dine-logo.svg"
+  logoDark = "/img/dine-logo-white.svg"
+  logoOnly = true
+  logoHeight = "1.5rem"
+  favicon = "/img/favicon.svg"
+  # The brand's signal blue, darkened for text on white and lightened for
+  # text on black so both pass WCAG AA.
+  accent = "#2d4fc0"
+  accentDark = "#8aa2ff"
+  [params.fonts]
+    body = "Fira Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    heading = "Fira Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
+    mono = "Fira Code, ui-monospace, Menlo, monospace"
+  [params.search]
+    enable = true
+    backend = "fuse"
+  [params.assistant]
+    enable = false
+  [[params.navLinks]]
+    name = "Home"
+    url = "../"
+  [[params.navLinks]]
+    name = "GitHub"
+    url = "https://github.com/aktech/dinery"
+  [params.footer]
+    copyright = "dinery is licensed under Apache-2.0."
+    hidePoweredBy = true
+
+[outputs]
+  home = ["HTML", "JSON"]
+
+[markup]
+  [markup.highlight]
+    noClasses = false
+    lineNos = false
+    codeFences = true
+    guessSyntax = false
+  [markup.goldmark.parser.attribute]
+    block = true
+    title = true
+  [markup.goldmark.renderer]
+    unsafe = true
+  [markup.tableOfContents]
+    startLevel = 2
+    endLevel = 3

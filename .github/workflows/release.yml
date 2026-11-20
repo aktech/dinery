@@ -1,0 +1,321 @@
+name: release
+
+# A tag v<version> builds and publishes release <version>: dine for x86_64
+# Linux and Apple-silicon Macs with one install.sh for both, the web app (as
+# a tarball and an image), and the Mac app as a .dmg. docs/deploy.md says
+# how to release.
+#
+# Provenance: every crate of this repository (dine, dine-proto, dine-guest,
+# dine-web, dine-desktop) and the web app are compiled from the tag in this
+# run; no compiled first-party output comes from a cache. Third-party
+# crates may: the Mac jobs restore (never save) the ones the nightly macos
+# workflow compiled on main (.github/actions/cargo-deps removes this
+# repository's crates before it saves), and the Linux binaries take them
+# from sccache through a wrapper that compiles this repository's crates
+# directly. Other caches hold downloads only: the pinned
+# toolchain as rustup installed it, and npm packages, which npm checks
+# against package-lock.json.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+  id-token: write
+  attestations: write
+  packages: write
+
+jobs:
+  # The web app the other jobs ship, and the commit's serial (main's commit
+  # count) that self-update orders builds by.
+  web:
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    # Not 2: the wasm client and its dependencies compile from scratch
+    # (Provenance, above).
+    timeout-minutes: 10
+    outputs:
+      serial: ${{ steps.serial.outputs.serial }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Version matches the tag
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          test "$version" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          test "$version" = "$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml | head -1)"
+      - uses: ./.github/actions/rustup
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Serial
+        id: serial
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          command -v gh >/dev/null || sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq gh
+          n=$(gh api graphql -f owner="${GITHUB_REPOSITORY%/*}" -f name="${GITHUB_REPOSITORY#*/}" -f oid="$GITHUB_SHA" \
+            -f query='query($owner:String!,$name:String!,$oid:GitObjectID!){repository(owner:$owner,name:$name){object(oid:$oid){... on Commit{history{totalCount}}}}}' \
+            --jq '.data.repository.object.history.totalCount')
+          [[ $n =~ ^[0-9]+$ ]]
+          echo "serial=$n" | tee -a "$GITHUB_OUTPUT"
+      - name: Web app
+        env:
+          # The same pin as .github/actions/web-pkg.
+          WASM_BINDGEN_VERSION: 0.2.130
+          WASM_BINDGEN_SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
+        run: |
+          set -euo pipefail
+          # npm ci downloads while cargo compiles.
+          (cd web && npm ci --ignore-scripts --no-audit --no-fund) > "$RUNNER_TEMP/npm-ci.log" 2>&1 &
+          npm_ci=$!
+          # wasm-bindgen from its own release workflow, not `cargo install`.
+          tmp=$(mktemp -d)
+          name=wasm-bindgen-$WASM_BINDGEN_VERSION-x86_64-unknown-linux-musl
+          curl -fsSL --retry 3 -o "$tmp/wb.tar.gz" "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WASM_BINDGEN_VERSION/$name.tar.gz"
+          echo "$WASM_BINDGEN_SHA256  $tmp/wb.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/wb.tar.gz" -C "$tmp" "$name/wasm-bindgen"
+          cargo build --locked --release -p dine-web --target wasm32-unknown-unknown
+          "$tmp/$name/wasm-bindgen" --target web --out-dir web/pkg target/wasm32-unknown-unknown/release/dine_web.wasm
+          status=0
+          wait "$npm_ci" || status=$?
+          cat "$RUNNER_TEMP/npm-ci.log"
+          [ "$status" = 0 ]
+          cd web && npm run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dine-web-dist
+          path: web/dist
+          retention-days: 3
+
+  # dine for x86_64 Linux, the web app tarball, and the web app's image.
+  release:
+    needs: web
+    # Built on Ubuntu 24.04, so dine needs glibc 2.39 or newer
+    # (docs/notes/launch.md, "which glibc the Linux release supports").
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    # Not 2: dine and dine-guest compile from scratch (Provenance, above);
+    # the dine crate alone takes minutes in a release build.
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rustup
+      # Third-party crates from sccache, as ci's release-dine and guest jobs
+      # compiled them on main; this repository's crates bypass it.
+      - uses: ./.github/actions/sccache
+      - name: sccache for dependencies only
+        run: |
+          set -euo pipefail
+          # Named sccache so the cc crate also routes dependencies' C
+          # compiles through it (it looks for that name in RUSTC_WRAPPER).
+          mkdir -p "$RUNNER_TEMP/deps-only"
+          cat > "$RUNNER_TEMP/deps-only/sccache" <<'EOF'
+          #!/bin/sh
+          case ${CARGO_PKG_NAME:-} in dine*) exec "$@" ;; esac
+          exec "$SCCACHE_PATH" "$@"
+          EOF
+          chmod +x "$RUNNER_TEMP/deps-only/sccache"
+          echo "RUSTC_WRAPPER=$RUNNER_TEMP/deps-only/sccache" >> "$GITHUB_ENV"
+      - name: Toolchain
+        run: |
+          need="musl-tools"
+          command -v docker >/dev/null || need="$need docker.io"
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq $need
+          docker --version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dine-web-dist
+          path: web/dist
+      # The static web app as a files-only image, for any static host to
+      # serve from a pinned digest.
+      - name: Web app image
+        id: web-image
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dine-web
+          tag="$image:${GITHUB_REF_NAME#v}"
+          printf 'FROM scratch\nCOPY . /\n' > web/dist.Dockerfile
+          sudo docker build -f web/dist.Dockerfile -t "$tag" web/dist
+          echo "$GH_TOKEN" | sudo docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          sudo docker push "$tag"
+          digest=$(sudo docker inspect --format '{{index .RepoDigests 0}}' "$tag" | cut -d@ -f2)
+          echo "name=$image" >> "$GITHUB_OUTPUT"
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "dine-web image: $tag@$digest" >> "$GITHUB_STEP_SUMMARY"
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.web-image.outputs.name }}
+          subject-digest: ${{ steps.web-image.outputs.digest }}
+          push-to-registry: true
+      - name: Binaries
+        env:
+          DINE_BUILD_COMMIT: ${{ github.sha }}
+          DINE_BUILD_SERIAL: ${{ needs.web.outputs.serial }}
+        run: |
+          cargo build --locked --release -p dine
+          cargo build --locked --release --target x86_64-unknown-linux-musl -p dine-guest
+          cp target/x86_64-unknown-linux-musl/release/dine-guest target/release/dine-guest
+          version=${GITHUB_REF_NAME#v}
+          mkdir -p dist/stage && cp target/release/dine target/release/dine-guest dist/stage/
+          tar -C dist/stage -czf "dist/dine-$version-x86_64-linux.tar.gz" --owner=0 --group=0 --mtime=@0 dine dine-guest
+          tar -C web/dist -czf "dist/dine-web-$version.tar.gz" --owner=0 --group=0 --mtime=@0 .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dine-x86_64-linux
+          path: dist/*.tar.gz
+          retention-days: 3
+
+  # dine for Apple-silicon Macs (docs/macos.md), built as macos.yml builds it.
+  macos:
+    needs: web
+    # macos-15 is arm64 (M-series).
+    runs-on: macos-15
+    # Not 2: the dine crate alone takes minutes in a release build, and on a
+    # cache miss every dependency compiles too.
+    timeout-minutes: 60
+    # It restores caches saved on main, so its token reads only.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rustup-macos
+        with:
+          targets: aarch64-unknown-linux-musl
+      # Third-party crates only, as macos.yml's dine and guest jobs saved them.
+      - uses: ./.github/actions/cargo-deps
+        with:
+          name: macos-dine
+      - uses: ./.github/actions/cargo-deps
+        with:
+          name: macos-guest
+      - name: Build
+        env:
+          DINE_BUILD_COMMIT: ${{ github.sha }}
+          DINE_BUILD_SERIAL: ${{ needs.web.outputs.serial }}
+        run: |
+          set -euo pipefail
+          cargo build --locked --release -p dine
+          # The guest is static arm64 Linux; rust-lld links it without a
+          # cross C toolchain (dine-guest has no C code).
+          RUSTFLAGS="-C linker=rust-lld" cargo build --locked --release --target aarch64-unknown-linux-musl -p dine-guest
+          file target/release/dine target/aarch64-unknown-linux-musl/release/dine-guest
+          codesign -dv target/release/dine 2>&1 | head -3
+          target/release/dine --version
+      - name: Package
+        run: |
+          set -euo pipefail
+          version=${GITHUB_REF_NAME#v}
+          mkdir -p dist/stage
+          cp target/release/dine target/aarch64-unknown-linux-musl/release/dine-guest dist/stage/
+          tar -C dist/stage -czf "dist/dine-$version-aarch64-macos.tar.gz" dine dine-guest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dine-aarch64-macos
+          path: dist/*.tar.gz
+          retention-days: 3
+
+  # The Mac app (docs/desktop.md), ad hoc signed (no Developer ID secret is
+  # configured), with the web app built above.
+  macos-app:
+    needs: web
+    runs-on: macos-15
+    # Not 2: on a cache miss Tauri and its dependencies compile too.
+    timeout-minutes: 45
+    # It restores caches saved on main, so its token reads only.
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dine-web-dist
+          path: ${{ runner.temp }}/web-dist
+      - uses: ./.github/actions/rustup-macos
+      # Third-party crates only, as macos.yml's app job saved them.
+      - uses: ./.github/actions/cargo-deps
+        with:
+          name: macos-app
+          target-dir: target/desktop-macos/cargo
+          lockfile: desktop/Cargo.lock
+      - name: Build the app
+        env:
+          DINE_WEB_DIST: ${{ runner.temp }}/web-dist
+        run: scripts/build-macos-app.sh
+      - name: Check the bundle
+        run: scripts/macos-app-check.sh target/desktop/dine.app
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dine-macos-app
+          path: target/desktop/*.dmg
+          retention-days: 3
+
+  # One install.sh for both platforms, checksums, the signed manifest and
+  # attestations, then the release itself.
+  publish:
+    needs: [web, release, macos, macos-app]
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dine-x86_64-linux
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dine-aarch64-macos
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dine-macos-app
+          path: dist
+      - name: Installer and checksums
+        run: |
+          version=${GITHUB_REF_NAME#v}
+          cd dist
+          linux="dine-$version-x86_64-linux.tar.gz"
+          mac="dine-$version-aarch64-macos.tar.gz"
+          web="dine-web-$version.tar.gz"
+          dmg="dine-$version-arm64.dmg"
+          ls -l "$linux" "$mac" "$web" "$dmg"
+          sum=$(sha256sum "$linux" | cut -d' ' -f1)
+          mac_sum=$(sha256sum "$mac" | cut -d' ' -f1)
+          sed -e "s/@VERSION@/$version/g" -e "s/@DINE_SHA256@/$sum/" -e "s/@DINE_MACOS_SHA256@/$mac_sum/" ../scripts/install.sh.in > install.sh
+          if grep -n '@[A-Z0-9_]*@' install.sh; then echo "install.sh has an unfilled placeholder"; exit 1; fi
+          sha256sum "$linux" "$mac" "$web" "$dmg" install.sh > SHA256SUMS
+          cat SHA256SUMS
+      # The stable channel of self-update reads the newest release's
+      # dine-update.json (docs/deploy.md). Self-update is for Linux only
+      # (a Mac runs install.sh again), so it names the Linux build and the
+      # web app.
+      - name: Sign for self-update
+        env:
+          DINE_RELEASE_SIGNING_KEY: ${{ secrets.DINE_RELEASE_SIGNING_KEY }}
+          SERIAL: ${{ needs.web.outputs.serial }}
+        run: |
+          if [ -z "$DINE_RELEASE_SIGNING_KEY" ]; then
+            echo "::notice::No dine-update.json: the DINE_RELEASE_SIGNING_KEY secret is not set (scripts/release-key.sh)"
+            exit 0
+          fi
+          version=${GITHUB_REF_NAME#v}
+          scripts/release-manifest.sh stable "$GITHUB_SHA" "$SERIAL" "$version" "dist/dine-$version-x86_64-linux.tar.gz" "dist/dine-web-$version.tar.gz" > dist/dine-update.json
+      - if: ${{ !github.event.repository.private }}
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.dmg
+            dist/install.sh
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          command -v gh >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq gh; }
+          notes="Install on Linux (x86_64) or an Apple-silicon Mac: curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/install.sh | sh"
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.dmg dist/install.sh dist/SHA256SUMS $(ls dist/dine-update.json 2>/dev/null) --title "dine $GITHUB_REF_NAME" --notes "$notes"

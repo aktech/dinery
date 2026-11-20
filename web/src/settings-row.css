@@ -1,0 +1,893 @@
+/* Settings rows (settings-row.tsx): mark | name and details | switch | actions.
+   The switch and actions columns have fixed widths, so their controls form
+   columns down a list and across pages; everything centres vertically. */
+
+.srows,
+.scard {
+	--srow-mark: 32px;
+}
+
+.srows {
+	/* One action button's width; the actions column holds two. */
+	--srow-action: 7.5rem;
+	--srow-actions: calc(2 * var(--srow-action) + var(--s2));
+	--srow-toggle: 0px;
+	container-type: inline-size;
+	border-radius: var(--radius);
+	background: var(--surface);
+	box-shadow: var(--shadow-1), inset 0 0 0 var(--seam) var(--line);
+}
+
+.srows.has-toggle {
+	--srow-toggle: 5rem;
+}
+
+.srow-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.srow {
+	display: grid;
+	grid-template-columns: var(--srow-mark) minmax(0, 1fr) var(--srow-toggle) var(--srow-actions);
+	grid-template-areas: "mark main toggle actions";
+	align-items: center;
+	column-gap: var(--s4);
+	row-gap: var(--s3);
+	min-height: 64px;
+	padding: var(--s3) var(--s4);
+}
+
+.srows:not(.has-toggle) .srow {
+	/* No switch column: its track is empty and takes no gap. */
+	grid-template-columns: var(--srow-mark) minmax(0, 1fr) var(--srow-actions);
+	grid-template-areas: "mark main actions";
+}
+
+.srow + .srow,
+.srow-head + .srow-list > .srow:first-child {
+	box-shadow: 0 calc(-1 * var(--seam)) 0 var(--line);
+}
+
+.srow-head {
+	min-height: 0;
+	padding-block: var(--s2);
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+	line-height: 18px;
+}
+
+.srow-mark {
+	grid-area: mark;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: var(--srow-mark);
+	height: var(--srow-mark);
+}
+
+.srow-main {
+	grid-area: main;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.srow-title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s1) var(--s2);
+	color: var(--ink);
+	font-weight: var(--weight-regular);
+	line-height: 22px;
+}
+
+.srow-name {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.srow-title > .badge {
+	margin-left: 0;
+	vertical-align: baseline;
+}
+
+.srow-main .row-sub,
+.srow-main .row-note {
+	overflow-wrap: anywhere;
+}
+
+.srow-toggle {
+	grid-area: toggle;
+	display: flex;
+	justify-content: center;
+	text-align: center;
+	white-space: nowrap;
+}
+
+.srow-actions {
+	grid-area: actions;
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--s2);
+}
+
+.srow-actions > .btn,
+.srow-actions > * > .btn {
+	justify-content: center;
+	width: var(--srow-action);
+	padding-inline: var(--s3);
+}
+
+/* Narrow: the switch stays beside the name; the buttons go under the details, still at the right edge. */
+@container (max-width: 560px) {
+	.srow {
+		grid-template-columns: var(--srow-mark) minmax(0, 1fr) var(--srow-toggle);
+		grid-template-areas: "mark main toggle" ". actions actions";
+		column-gap: var(--s3);
+		padding-inline: var(--s3);
+	}
+
+	.srows:not(.has-toggle) .srow {
+		grid-template-columns: var(--srow-mark) minmax(0, 1fr);
+		grid-template-areas: "mark main" ". actions";
+	}
+}
+
+.srow-actions:empty {
+	display: none;
+}
+
+/* Action buttons: equal widths in a grid, so they never wrap into a ragged line. */
+.btn-group {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr));
+	gap: var(--s2);
+}
+
+.btn-group > .btn,
+.btn-group > * > .btn {
+	justify-content: flex-start;
+	width: 100%;
+	min-width: 0;
+}
+
+.btn-group > .btn {
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+/* Settings cards (SettingsCard): a provider or group as one folding card.
+   The header lines up with the rows inside: same mark column, same padding,
+   and the chevron in a fixed column at the right edge. */
+.scard-list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+}
+
+.scard {
+	container-type: inline-size;
+	border-radius: var(--radius);
+	background: var(--surface);
+	box-shadow: var(--shadow-1), inset 0 0 0 var(--seam) var(--line);
+}
+
+.scard-heading {
+	margin: 0;
+	font: inherit;
+	letter-spacing: 0;
+}
+
+.scard-head {
+	display: grid;
+	grid-template-columns: var(--srow-mark) minmax(0, 1fr) auto 20px;
+	align-items: center;
+	column-gap: var(--s4);
+	width: 100%;
+	min-height: 64px;
+	padding: var(--s3) var(--s4);
+	border: 0;
+	border-radius: var(--radius);
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-weight: var(--weight-regular);
+	text-align: left;
+	cursor: pointer;
+}
+
+.scard.open > .scard-heading > .scard-head {
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+}
+
+@media (hover: hover) {
+	.scard-head:hover {
+		background: var(--surface-2);
+	}
+}
+
+.scard-head:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: -2px;
+}
+
+.scard-head > .srow-mark {
+	grid-area: auto;
+}
+
+.scard-text {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.scard-title {
+	font-size: var(--fs-md);
+	line-height: 22px;
+	overflow-wrap: anywhere;
+}
+
+.scard-summary {
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+	line-height: 20px;
+	overflow-wrap: anywhere;
+}
+
+.scard-status {
+	grid-column: 3;
+	display: inline-flex;
+	justify-content: flex-end;
+	min-width: 0;
+}
+
+.scard-chevron {
+	grid-column: 4;
+	display: inline-flex;
+	justify-content: center;
+	color: var(--ink-3);
+	transition: transform var(--t-fast) var(--ease);
+}
+
+.scard.open > .scard-heading .scard-chevron {
+	transform: rotate(90deg);
+}
+
+/* The body: sections divided by seams, rows flush with the card. */
+.scard-body > * + * {
+	box-shadow: 0 calc(-1 * var(--seam)) 0 var(--line);
+}
+
+.scard-body {
+	box-shadow: 0 calc(-1 * var(--seam)) 0 var(--line);
+}
+
+.scard-body > .srows {
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.scard-body > .srows + *,
+.scard-body > .scard-pad + * {
+	box-shadow: 0 calc(-1 * var(--seam)) 0 var(--line);
+}
+
+.scard-pad {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+	padding: var(--s4);
+}
+
+.scard-pad > .panel {
+	margin: 0;
+}
+
+/* A card inside a card: a plain row with a seam above it. */
+.scard-nested {
+	border-radius: 0;
+	background: transparent;
+	box-shadow: 0 calc(-1 * var(--seam)) 0 var(--line);
+}
+
+.scard-nested > .scard-heading > .scard-head {
+	border-radius: 0;
+}
+
+.scard-body > .scard-nested:last-child > .scard-heading > .scard-head:not([aria-expanded="true"]) {
+	border-bottom-left-radius: var(--radius);
+	border-bottom-right-radius: var(--radius);
+}
+
+.scard-nested > .fold .scard-body {
+	box-shadow: none;
+}
+
+.scard-nested > .fold .scard-body > .scard-pad {
+	padding-top: 0;
+	padding-left: calc(var(--s4) + var(--srow-mark) + var(--s4));
+}
+
+/* A state: a dot in its tone, then quiet words. */
+.status-dot {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--s2);
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+	line-height: 20px;
+	white-space: nowrap;
+}
+
+.status-dot::before {
+	content: "";
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--ink-4);
+}
+
+.status-dot.is-ok::before {
+	background: var(--ok);
+}
+
+.status-dot.is-bad {
+	color: var(--danger);
+}
+
+.status-dot.is-bad::before {
+	background: var(--danger);
+}
+
+.status-dot.is-needs {
+	color: var(--needs);
+}
+
+.status-dot.is-needs::before {
+	background: var(--amber);
+}
+
+/* A narrow card: the state goes under the name, so the name keeps its width. */
+@container (max-width: 520px) {
+	.scard-nested > .fold .scard-body > .scard-pad {
+		padding-left: var(--s4);
+	}
+
+	.scard-head {
+		grid-template-columns: var(--srow-mark) minmax(0, 1fr) 20px;
+		column-gap: var(--s3);
+		padding-inline: var(--s3);
+	}
+
+	.scard-status {
+		grid-column: 2;
+		grid-row: 2;
+		justify-content: flex-start;
+	}
+
+	.scard-chevron {
+		grid-column: 3;
+		grid-row: 1 / span 2;
+	}
+}
+
+/* Every mark tile has the same edge, so a plain icon tile reads as boxed as a logo on white. */
+.srow-mark > .cred-icon {
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+/* A card's name, then its badges (the tags its rows carry). */
+.scard-name {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s1) var(--s2);
+	min-width: 0;
+}
+
+/* A card's rows as its children (tree.css): a line down from the card's
+   mark, a branch to each row's mark, no seams between rows. The mark sits
+   level with the name and its line, so the branch meets it on every row. */
+.scard-head > .tree-from::after {
+	display: none;
+}
+
+.scard.open:has(> .fold > .fold-in > .scard-body > .srows > .tree-children) > .scard-heading > .scard-head {
+	overflow: clip;
+}
+
+.scard.open:has(> .fold > .fold-in > .scard-body > .srows > .tree-children) > .scard-heading > .scard-head > .tree-from::after {
+	display: block;
+}
+
+/* The line joins the header to its rows: no seam between them. */
+.scard-body:has(> .srows > .tree-children) {
+	box-shadow: none;
+}
+
+.scard-body .tree-children {
+	--tree-x: calc(var(--srow-pad) + var(--srow-mark) / 2 - 1px);
+	--tree-y: calc(var(--s3) + 22px);
+	--tree-w: 15px;
+	--srow-pad: var(--s4);
+	--srow-indent: calc(var(--srow-pad) + var(--srow-mark) / 2 + 20px);
+	padding-bottom: var(--s2);
+}
+
+.scard-body .tree-children > .srow {
+	padding-left: var(--srow-indent);
+	box-shadow: none;
+}
+
+.scard-body .tree-children > .srow > .srow-mark {
+	align-self: start;
+	margin-top: calc(22px - var(--srow-mark) / 2);
+}
+
+/* The switch and buttons keep to the mark's line, however many lines the row runs to. */
+.scard-body .tree-children > .srow > :is(.srow-toggle, .srow-actions) {
+	align-self: start;
+	align-items: center;
+	height: 44px;
+}
+
+.scard-body .tree-children > .srow:last-child {
+	border-radius: 0 0 var(--radius) var(--radius);
+}
+
+/* Narrow: the buttons, under the details, may use the width under the mark too. */
+@container (max-width: 560px) {
+	.scard-body .tree-children > .srow {
+		grid-template-areas: "mark main toggle" "actions actions actions";
+	}
+
+	.srows:not(.has-toggle) > .tree-children > .srow {
+		grid-template-areas: "mark main" "actions actions";
+	}
+
+	.scard-body .tree-children > .srow.open {
+		grid-template-areas: "mark main toggle" "actions actions actions" "details details details";
+	}
+
+	.srows:not(.has-toggle) > .tree-children > .srow.open {
+		grid-template-areas: "mark main" "actions actions" "details details";
+	}
+
+	.scard-body .tree-children > .srow > .srow-actions {
+		height: auto;
+	}
+}
+
+@container (max-width: 520px) {
+	.scard-body .tree-children {
+		--srow-pad: var(--s3);
+	}
+}
+
+/* A long value in a card's summary (an ID): one line, cut with an ellipsis. */
+.scard-clip {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* A row that opens its details: the whole row presses (its switch and buttons
+   aside), the name and its line are the button, and the chevron sits at the
+   right edge of the name's column, so it lines up from row to row. */
+.srow.has-more {
+	cursor: pointer;
+}
+
+.srow.has-more > .srow-toggle,
+.srow.has-more > .srow-actions,
+.srow-details {
+	cursor: auto;
+}
+
+@media (hover: hover) {
+	.srow.has-more:hover:not(:has(.srow-toggle:hover, .srow-actions:hover, .srow-details:hover)) {
+		background: var(--srow-hover, var(--surface-2));
+	}
+
+	.srow.has-more:hover:not(:has(.srow-toggle:hover, .srow-actions:hover, .srow-details:hover)) .srow-chevron {
+		color: var(--ink-2);
+	}
+}
+
+.srow-more {
+	flex-direction: row;
+	align-items: center;
+	gap: var(--s3);
+	align-self: stretch;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.srow-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.srow-more:focus-visible {
+	border-radius: var(--r-control);
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.srow-chevron {
+	display: inline-flex;
+	flex: none;
+	color: var(--ink-3);
+	transition: transform var(--t-fast) var(--ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.srow-chevron {
+		transition: none;
+	}
+}
+
+.srow.open .srow-chevron {
+	transform: rotate(90deg);
+}
+
+.srow.open {
+	grid-template-areas: "mark main toggle actions" ". details details details";
+}
+
+.srows:not(.has-toggle) .srow.open {
+	grid-template-areas: "mark main actions" ". details details";
+}
+
+.srow-details {
+	grid-area: details;
+	min-width: 0;
+	padding: var(--s3) var(--s4);
+	border-radius: var(--r-control);
+	background: var(--surface-2);
+	font-size: var(--fs-sm);
+	line-height: 20px;
+}
+
+.srow-details dl {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--s1) var(--s4);
+	margin: 0;
+}
+
+.srow-details dt {
+	color: var(--ink-3);
+}
+
+.srow-details dd {
+	margin: 0;
+	min-width: 0;
+	color: var(--ink-2);
+	overflow-wrap: anywhere;
+}
+
+/* A row whose actions live elsewhere: a quiet link where the buttons would be. */
+.srow-managed {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--s2);
+	min-height: var(--btn-h);
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+	white-space: nowrap;
+}
+
+/* A short menu under its button. */
+.pop {
+	position: relative;
+	display: inline-flex;
+}
+
+.pop-menu {
+	position: absolute;
+	top: calc(100% + var(--s1));
+	right: 0;
+	z-index: 30;
+	display: flex;
+	flex-direction: column;
+	width: min(320px, calc(100vw - 2 * var(--s4)));
+	max-height: min(420px, 70vh);
+	padding: var(--s1);
+	overflow-y: auto;
+	border-radius: var(--radius);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line), 0 4px 10px rgb(20 24 29 / 0.08), 0 28px 60px -20px rgb(20 24 29 / 0.38);
+	animation: menu-in 160ms var(--ease);
+}
+
+.pop-item {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--s3);
+	min-height: var(--tap);
+	padding: var(--s2);
+	border: 0;
+	border-radius: var(--r-control);
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.pop-item:hover,
+.pop-item:focus-visible {
+	background: var(--surface-2);
+	outline: none;
+}
+
+/* A phone: the button sits at the left, so the menu opens rightwards from it. */
+@media (max-width: 559px) {
+	.pop-menu {
+		right: auto;
+		left: 0;
+	}
+}
+
+.pop-mark {
+	display: inline-flex;
+	flex: none;
+}
+
+.pop-mark > .cred-icon {
+	width: 28px;
+	height: 28px;
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+.pop-text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.pop-text small {
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+	line-height: 18px;
+	overflow-wrap: anywhere;
+}
+
+/* A list's header line: what it is, then its main action at the right. */
+.list-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s3);
+}
+
+.list-head > .hint {
+	flex: 1 1 18rem;
+	margin: 0;
+}
+
+@container (max-width: 560px) {
+	.srow.open {
+		grid-template-areas: "mark main toggle" ". actions actions" "details details details";
+	}
+
+	.srows:not(.has-toggle) .srow.open {
+		grid-template-areas: "mark main" ". actions" "details details";
+	}
+
+	.srow-details dl {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 0;
+	}
+
+	.srow-details dd + dt {
+		margin-top: var(--s2);
+	}
+}
+
+/* A switch column with no header to fit: as wide as the switch. */
+.srows.has-toggle.no-head {
+	--srow-toggle: 44px;
+}
+
+/* A select in the actions column fills it, so selects down a list share one width. */
+.srow-actions > .account-pick {
+	width: 100%;
+	max-width: none;
+}
+
+.srow-actions > .account-pick.is-off {
+	opacity: 0.55;
+}
+
+/* Locked on (an agent's own sign-in): still reads as on, just not pressable. */
+.srow-toggle > .switch:disabled:checked {
+	opacity: 0.7;
+}
+
+/* A select as the first action (a role): one button's width, so the button after it stays in its column. */
+.srow-actions > .srow-pick {
+	width: var(--srow-action);
+	min-height: var(--btn-h);
+	height: var(--btn-h);
+	padding-block: 0;
+}
+
+/* Where an action is missing in a row, its slot keeps the others in their columns. */
+.srow-slot {
+	flex: none;
+	width: var(--srow-action);
+}
+
+/* Edit: a quiet pencil at the start of a row's actions, shown on hover or
+   focus where there is a pointer, always on touch. */
+.srow-actions > .cred-edit-btn {
+	width: 32px;
+	height: 32px;
+	align-self: center;
+	color: var(--ink-3);
+}
+
+@media (hover: hover) {
+	.srow-actions > .cred-edit-btn {
+		opacity: 0;
+		transition: opacity var(--t-fast);
+	}
+
+	.srow:hover .srow-actions > .cred-edit-btn,
+	.srow:focus-within .srow-actions > .cred-edit-btn {
+		opacity: 1;
+	}
+}
+
+/* The name and tags editor, under the row's name, across to its right edge. */
+.srow-editor {
+	grid-column: 2 / -1;
+	min-width: 0;
+}
+
+.cred-edit {
+	display: grid;
+	gap: var(--s3);
+	padding: var(--s3) var(--s4);
+	border-radius: var(--r-control);
+	background: var(--surface-2);
+	font-size: var(--fs-sm);
+}
+
+.cred-edit-field {
+	display: grid;
+	grid-template-columns: 56px minmax(0, 1fr);
+	align-items: start;
+	gap: var(--s1) var(--s3);
+}
+
+.cred-edit-label {
+	padding-top: 11px;
+	color: var(--ink-3);
+}
+
+.cred-edit-field > .input,
+.cred-edit-tags {
+	width: 100%;
+	max-width: 420px;
+}
+
+.cred-edit-tags {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s1);
+	min-height: var(--tap);
+	padding: 6px var(--s3);
+	cursor: text;
+}
+
+.cred-edit-chip {
+	display: inline-flex;
+	align-items: center;
+}
+
+.cred-edit-chip .cred-tags {
+	display: inline-flex;
+}
+
+.cred-edit-chip-x {
+	display: inline-flex;
+	margin-left: -2px;
+	padding: 3px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: var(--ink-3);
+	cursor: pointer;
+}
+
+.cred-edit-chip-x:hover {
+	color: var(--ink);
+}
+
+.cred-edit-tag-input {
+	flex: 1;
+	min-width: 90px;
+	padding: 2px 0;
+	border: 0;
+	outline: 0;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+}
+
+.cred-edit-offer {
+	grid-column: 2;
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s1);
+}
+
+.cred-edit-offer-btn {
+	display: inline-flex;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	cursor: pointer;
+}
+
+.cred-edit-offer-btn:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 1px;
+}
+
+.cred-edit > .error-text {
+	margin: 0;
+	padding-left: calc(56px + var(--s3));
+}
+
+.cred-edit-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--s2);
+}
+
+@container (max-width: 560px) {
+	.srow-editor {
+		grid-column: 1 / -1;
+	}
+
+	.cred-edit-field {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.cred-edit-label {
+		padding-top: 0;
+	}
+
+	.cred-edit-offer {
+		grid-column: 1;
+	}
+
+	.cred-edit > .error-text {
+		padding-left: 0;
+	}
+}

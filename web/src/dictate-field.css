@@ -1,0 +1,138 @@
+/* A text field with the mic (dictate-field.tsx), as ChatGPT's and Claude's composer: one box, the text on top, growing
+   with it (no resize grip), and a footer row inside the box: the field's own tools on the left, the mic on the right,
+   level with them. While it records, Cancel, the waves with the time, Stop and Send fill that row. */
+
+.dictate {
+	--mic-ink: var(--ink-2);
+	--mic-ink-3: var(--ink-3);
+	--mic-ground: var(--field);
+	--mic-line: var(--line);
+	--mic-hover: color-mix(in srgb, var(--ink) 8%, transparent);
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	border: 1px solid var(--control-edge);
+	border-radius: var(--r-control);
+	background: var(--field);
+	transition: box-shadow var(--t-fast);
+}
+
+/* Focused: the box's border in ink, as a lone field's. */
+.dictate:focus-within {
+	box-shadow: inset 0 0 0 var(--seam) var(--ink);
+}
+
+.dictate.off {
+	background: var(--surface-2);
+}
+
+.dictate > textarea.textarea {
+	min-height: 72px;
+	max-height: 50vh;
+	padding-bottom: 4px;
+	border: 0;
+	border-radius: inherit;
+	background: transparent;
+	box-shadow: none;
+	resize: none;
+	overflow-y: auto;
+}
+
+.dictate > .attached {
+	margin: 0;
+	padding: 0 var(--s3) var(--s2);
+}
+
+.dictate-foot {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s2);
+	padding: 0 6px 6px var(--s3);
+}
+
+.dictate-tools {
+	flex: 1;
+	min-width: 0;
+}
+
+.dictate-tools > .attach-row {
+	margin: 0;
+}
+
+/* The tools are as tall as the mic, so its top-aligned row puts both on one centre line, even when a hint wraps. */
+.dictate-tools .attach-row .btn {
+	height: 32px;
+	min-height: 32px;
+}
+
+.dictate-mic {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	margin-left: auto;
+}
+
+.dictate-mic .pill-btn {
+	width: 32px;
+	height: 32px;
+}
+
+.dictate-mic .pill-wave {
+	height: 32px;
+}
+
+.dictate-mic .pill-wave .voice-wave {
+	height: 24px;
+}
+
+.dictate.recording .dictate-tools {
+	display: none;
+}
+
+.dictate.recording .dictate-mic {
+	flex: 1;
+	min-width: 0;
+	animation: pill-morph 200ms var(--m-out, ease-out) both;
+}
+
+/* The command bar's one-line sentence: the bar is the box, the mic level with the line at its right; recording, the
+   strip takes the line (the sentence stays focused underneath, out of sight). */
+.pal-input .dictate {
+	flex: 1;
+	flex-direction: row;
+	align-items: flex-start;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+}
+
+.pal-input .dictate > textarea {
+	flex: 1;
+	min-width: 0;
+}
+
+.pal-input .dictate-foot {
+	padding: 0;
+}
+
+/* Out of the row but its full width, so it keeps its height (a squeezed sentence would wrap tall). */
+.pal-input .dictate.recording > textarea {
+	position: absolute;
+	inset: 0 0 auto;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.pal-input .dictate.recording .dictate-foot {
+	flex: 1;
+	min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dictate.recording .dictate-mic {
+		animation: none;
+	}
+}

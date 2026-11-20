@@ -1,0 +1,19 @@
+{{- /* On-page contents: the page's ## and ### headings. The page's own
+   "# Title" is not listed (the site shows the title above it). Heading
+   titles keep their inline code. */ -}}
+{{ if ne .Params.toc false }}
+{{ $top := .Fragments.Headings }}
+{{ range seq 3 }}{{ if and (eq (len $top) 1) (le (index $top 0).Level 1) }}{{ $top = (index $top 0).Headings }}{{ end }}{{ end }}
+{{ if gt (len $top) 0 }}
+<nav class="toc" aria-label="{{ i18n "on_this_page" }}">
+  <span class="toc-title">{{ i18n "on_this_page" }}</span>
+  <ul>
+    {{ range $top }}
+      {{ if .ID }}<li><a href="#{{ .ID }}" data-toc-link>{{ .Title | safeHTML }}</a>
+        {{ with .Headings }}<ul>{{ range . }}{{ if .ID }}<li><a href="#{{ .ID }}" data-toc-link>{{ .Title | safeHTML }}</a></li>{{ end }}{{ end }}</ul>{{ end }}
+      </li>{{ end }}
+    {{ end }}
+  </ul>
+</nav>
+{{ end }}
+{{ end }}

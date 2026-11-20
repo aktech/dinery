@@ -1,0 +1,9 @@
+{{- /* Images written for GitHub ("images/x.webp", "../images/x.webp") are
+   served from the site's /images/ (docs/images is mounted there). */ -}}
+{{- $src := .Destination -}}
+{{- if and (not (strings.Contains $src "://")) (strings.Contains $src "images/") (not (hasPrefix $src "/")) -}}
+  {{- $src = printf "images/%s" (index (split $src "images/") 1) | relURL -}}
+{{- else -}}
+  {{- $src = partial "internal-url.html" $src -}}
+{{- end -}}
+<img src="{{ $src | safeURL }}" alt="{{ .Text }}"{{ with .Title }} title="{{ . }}"{{ end }} loading="lazy">

@@ -1,0 +1,46 @@
+name: rustup-macos
+description: A checksummed rustup on an Apple-silicon macOS runner and the toolchain rust-toolchain.toml names, restored from the Actions cache when it holds that toolchain
+inputs:
+  targets:
+    description: Extra rustup targets, space separated
+    default: ""
+runs:
+  using: composite
+  steps:
+    - id: rustup
+      shell: bash
+      env:
+        RUSTUP_VERSION: 1.29.3
+        RUSTUP_SHA256: 63752a1919a3a4793173ec70f8f212621a7ce38ba6a246095984482f4de20f9f
+      run: |
+        set -euo pipefail
+        if ! command -v rustup >/dev/null; then
+          curl -sSfL -o "$RUNNER_TEMP/rustup-init" "https://static.rust-lang.org/rustup/archive/${RUSTUP_VERSION}/aarch64-apple-darwin/rustup-init"
+          echo "${RUSTUP_SHA256}  $RUNNER_TEMP/rustup-init" | shasum -a 256 -c -
+          chmod +x "$RUNNER_TEMP/rustup-init"
+          "$RUNNER_TEMP/rustup-init" -y --no-modify-path --profile minimal --default-toolchain none
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.cargo/bin:$PATH"
+        fi
+        channel=$(sed -n 's/^channel *= *"\(.*\)"/\1/p' rust-toolchain.toml)
+        [ -n "$channel" ]
+        echo "home=$(rustup show home)" >> "$GITHUB_OUTPUT"
+        echo "name=$channel-aarch64-apple-darwin" >> "$GITHUB_OUTPUT"
+    # The toolchain with its components and targets, keyed on the file that
+    # names them and the extra targets, instead of a download every run.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        # update-hashes: without it, rustup downloads the toolchain again.
+        path: |
+          ${{ steps.rustup.outputs.home }}/toolchains/${{ steps.rustup.outputs.name }}
+          ${{ steps.rustup.outputs.home }}/update-hashes/${{ steps.rustup.outputs.name }}
+        key: rustup-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-${{ inputs.targets }}
+    - shell: bash
+      env:
+        TARGETS: ${{ inputs.targets }}
+      run: |
+        set -euo pipefail
+        rustup toolchain install
+        # shellcheck disable=SC2086 # a list of targets
+        [ -z "$TARGETS" ] || rustup target add $TARGETS
+        rustc -vV

@@ -1,0 +1,230 @@
+/* Notifications: the bell and its panel, and the Settings section's rows. */
+
+.bell {
+	position: relative;
+	flex: none;
+}
+
+.bell-btn {
+	position: relative;
+}
+
+.bell-count {
+	position: absolute;
+	top: 1px;
+	right: 0;
+	min-width: 17px;
+	height: 17px;
+	padding: 0 4px;
+	border-radius: var(--r-pill);
+	background: var(--ink);
+	color: var(--canvas);
+	box-shadow: 0 0 0 2px var(--surface);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-medium);
+	line-height: 17px;
+	text-align: center;
+}
+
+.bell-panel {
+	position: absolute;
+	z-index: 40;
+	top: calc(100% + 6px);
+	left: 0;
+	display: flex;
+	flex-direction: column;
+	width: 360px;
+	max-height: min(70dvh, 560px);
+	border-radius: var(--r-panel);
+	background: var(--surface);
+	box-shadow: var(--shadow-3), inset 0 0 0 var(--seam) var(--line);
+	overflow: hidden;
+}
+
+.bell-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s3);
+	padding: var(--s2) var(--s4);
+	border-bottom: var(--seam) solid var(--line);
+}
+
+.bell-head strong {
+	font-weight: var(--weight-regular);
+}
+
+.bell-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-y: auto;
+}
+
+.bell-list li + li {
+	border-top: var(--seam) solid var(--line);
+}
+
+/* A folded kind, opened: its notices, indented under it. */
+.bell-group {
+	overflow: visible;
+	border-top: var(--seam) solid var(--line);
+}
+
+.bell-group .bell-item {
+	padding-left: calc(var(--s4) + var(--s5));
+}
+
+.bell-item {
+	display: flex;
+	gap: var(--s3);
+	width: 100%;
+	min-height: var(--tap);
+	padding: var(--s3) var(--s4);
+	border: 0;
+	background: transparent;
+	color: var(--ink);
+	text-align: left;
+}
+
+@media (hover: hover) {
+	.bell-item:hover {
+		background: var(--surface-2);
+	}
+}
+
+.bell-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	margin-top: 7px;
+	border-radius: var(--r-pill);
+}
+
+.bell-item.unread .bell-dot {
+	background: var(--accent);
+}
+
+.bell-main {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.bell-title {
+	overflow-wrap: anywhere;
+}
+
+.bell-item.unread .bell-title {
+	font-weight: var(--weight-regular);
+}
+
+.bell-text {
+	overflow: hidden;
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bell-meta {
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.bell-empty {
+	display: flex;
+	gap: var(--s2);
+	margin: 0;
+	padding: var(--s4);
+}
+
+.bell-settings {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	padding: var(--s3) var(--s4);
+	border-top: var(--seam) solid var(--line);
+	font-size: var(--fs-xs);
+}
+
+.top-tools {
+	display: flex;
+	align-items: center;
+	gap: var(--s1);
+}
+
+/* Phones: the sidebar is a drawer, so the bell lives in the top bar and its panel takes the width. */
+@media (max-width: 760px) {
+	.bell-panel {
+		position: fixed;
+		top: calc(var(--safe-t) + var(--bar) + 8px);
+		left: calc(var(--s2) + var(--safe-l));
+		right: calc(var(--s2) + var(--safe-r));
+		max-height: calc(100dvh - var(--safe-t) - var(--bar) - var(--safe-b) - 16px);
+		width: auto;
+	}
+}
+
+/* Settings: one row per kind, its channels on the right; stacked on a phone. */
+.notify-event {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s2) var(--s4);
+	padding: var(--s3) var(--s4);
+}
+
+.notify-label {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.notify-event .notify-channels {
+	align-self: center;
+}
+
+.notify-channels button {
+	min-width: 76px;
+}
+
+@media (max-width: 559px) {
+	.notify-event {
+		flex-direction: column;
+		align-items: stretch;
+	}
+
+	/* The three channels share the row. */
+	.notify-event .notify-channels {
+		align-self: stretch;
+		grid-auto-columns: minmax(0, 1fr);
+		width: 100%;
+	}
+
+	.notify-channels button {
+		min-width: 0;
+	}
+}
+
+.notify-off .panel-actions {
+	margin-top: var(--s2);
+}
+
+.notify-actions {
+	justify-content: flex-start;
+}
+
+/* In the page header, at its far right: the panel opens leftward from it. */
+.bar-bell .bell-panel {
+	left: auto;
+	right: 0;
+}
+
+/* Phones: the top bar has the bell; the page header does not repeat it. */
+@media (max-width: 760px) {
+	.bar-bell {
+		display: none;
+	}
+}

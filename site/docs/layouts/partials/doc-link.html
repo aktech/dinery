@@ -1,0 +1,25 @@
+{{- /* Resolves a Markdown link written for GitHub ("install.md#upgrade",
+   "../SECURITY.md") to its page on this site, or to the file on GitHub when
+   the site does not publish it. Takes dict "page" "dest"; outputs a URL. */ -}}
+{{- $dest := .dest -}}
+{{- $page := .page -}}
+{{- $out := $dest -}}
+{{- $parts := split $dest "#" -}}
+{{- $target := index $parts 0 -}}
+{{- $frag := "" -}}
+{{- if gt (len $parts) 1 }}{{ $frag = printf "#%s" (index $parts 1) }}{{ end -}}
+{{- if and $page.File (strings.HasSuffix $target ".md") (not (strings.Contains $target "://")) -}}
+  {{- $abs := path.Join (path.Dir (replace $page.File.Filename "\\" "/")) $target -}}
+  {{- $found := "" -}}
+  {{- range site.Pages -}}
+    {{- if and .File (eq (replace .File.Filename "\\" "/") $abs) }}{{ $found = .RelPermalink }}{{ end -}}
+  {{- end -}}
+  {{- if $found -}}
+    {{- $out = printf "%s%s" $found $frag -}}
+  {{- else -}}
+    {{- $out = printf "%s%s%s" site.Params.sourceURL (partial "repo-path.html" $abs) $frag -}}
+  {{- end -}}
+{{- else -}}
+  {{- $out = partial "internal-url.html" $dest -}}
+{{- end -}}
+{{- $out -}}

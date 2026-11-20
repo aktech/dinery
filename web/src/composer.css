@@ -1,0 +1,118 @@
+/* Under the agent's terminal (composer.tsx), as Claude Code's own remote view: a small floating pill of round
+   buttons, + and the microphone, at the right. The agent's prompt in the terminal is the input. While recording the
+   same pill turns, in about 200 ms, into Cancel, the waves with the time, Stop and Send; only the waves move after that,
+   and only while recording. */
+
+.term-dock-row {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--s2);
+	padding: var(--s1) calc(var(--s3) + var(--safe-r, 0px)) calc(var(--s2) + var(--safe-b, 0px)) calc(var(--s3) + var(--safe-l, 0px));
+	background: var(--term);
+}
+
+/* On the keyboard the home bar is under it: no inset below. */
+html.kb-up .term-dock-row {
+	padding-bottom: var(--s1);
+}
+
+.term-dock-row > .keys {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+}
+
+.action-pill {
+	/* The mic's controls (mic.css) in the terminal's colours. */
+	--mic-ink: var(--term-ink);
+	--mic-ink-3: var(--term-ink-3);
+	--mic-ground: var(--term);
+	--mic-line: var(--term-line);
+	--mic-hover: rgb(255 255 255 / 0.06);
+	position: relative;
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	height: 44px;
+	padding: 2px;
+	border-radius: 22px;
+	background: var(--term-3);
+}
+
+.action-pill.recording {
+	flex: 1;
+	min-width: 0;
+}
+
+.action-pill.recording > * {
+	animation: pill-morph 200ms var(--m-out, ease-out) both;
+}
+
+/* What + offers, over the pill. */
+.pill-actions {
+	position: absolute;
+	right: 0;
+	bottom: calc(100% + 6px);
+	z-index: 10;
+	display: flex;
+	flex-direction: column;
+	min-width: 220px;
+	padding: 4px;
+	border-radius: var(--r-panel);
+	background: var(--term-3);
+	box-shadow: var(--shadow-2), inset 0 0 0 var(--seam) var(--term-line);
+}
+
+.pill-actions button {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 40px;
+	padding: 0 12px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--term-ink);
+	font: inherit;
+	font-size: var(--fs-sm);
+	text-align: left;
+}
+
+.pill-actions button > svg {
+	color: var(--term-ink-2);
+}
+
+@media (hover: hover) {
+	.pill-actions button:hover {
+		background: rgb(255 255 255 / 0.06);
+	}
+}
+
+/* Without motion: the pill changes at once, and the waves are a still level bar (voice-wave.tsx). */
+@media (prefers-reduced-motion: reduce) {
+	.action-pill.recording > * {
+		animation: none;
+	}
+}
+
+/* xterm's typing field sits offscreen and see-through; iOS still draws a focused field's caret, where it blinks in
+   empty space. It draws none. */
+.term-host .xterm-helper-textarea {
+	caret-color: transparent;
+	color: transparent;
+	background: transparent;
+}
+
+/* While typed in, the agent's screen is pinned to what shows above the keyboard (terminal.tsx useFollowKeyboard):
+   nothing pushed off the top, nothing under the keyboard. */
+html.term-pinned .shell-body .page-frame.term {
+	position: fixed;
+	/* safe-area: the visual viewport's box; its header and bottom row pad by the insets */
+	inset: auto 0;
+	top: var(--full-top, 0px);
+	z-index: 45;
+	height: var(--full-h, 100dvh);
+}

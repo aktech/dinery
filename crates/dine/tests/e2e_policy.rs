@@ -1,0 +1,226 @@
+//! Changing a running sandbox from outside: credentials, network, mounts.
+
+use crate::common;
+use common::{Dine, SHELL};
+use dine_proto::{PolicyChange, Request, Response};
+
+fn secret() -> String {
+    let mut b = [0u8; 8];
+    getrandom::fill(&mut b).unwrap();
+    format!(
+        "real-secret-{}",
+        b.iter().map(|x| format!("{x:02x}")).collect::<String>()
+    )
+}
+
+#[tokio::test]
+#[ignore = "boots real sandboxes: run scripts/e2e.sh"]
+async fn a_credential_reaches_only_its_hosts_and_never_enters_the_sandbox() {
+    let d = Dine::start();
+    let value = secret();
+    let add = Request::CredAdd {
+        name: "echo".into(),
+        env: "ECHO_TOKEN".into(),
+        hosts: vec!["httpbin.org".into()],
+        value: Some(value.clone()),
+        headers: vec![],
+    };
+    assert_eq!(d.request(add).await, Response::Ok);
+    let keyed = secret();
+    let add = Request::CredAdd {
+        name: "keyed".into(),
+        env: "KEYED_API_KEY".into(),
+        hosts: vec!["httpbin.org".into()],
+        value: Some(keyed.clone()),
+        headers: vec!["X-Dine-Key".into()],
+    };
+    assert_eq!(d.request(add).await, Response::Ok);
+    let off = Request::CredAdd {
+        name: "unused".into(),
+        env: "UNUSED_TOKEN".into(),
+        hosts: vec!["httpbin.org".into()],
+        value: Some(secret()),
+        headers: vec![],
+    };
+    assert_eq!(d.request(off).await, Response::Ok);
+    for name in ["echo", "keyed"] {
+        let on = Request::CredDefault {
+            name: name.into(),
+            on: true,
+        };
+        assert_eq!(d.request(on).await, Response::Ok);
+    }
+    // No --cred: a new sandbox gets only the credentials set on by default.
+    let agent = d.new_agent(&["--agent", SHELL]);
+    d.wait_started(&agent).await;
+    let mut t = d.attach(&agent).await;
+    t.until("ready").await;
+    let unused = t.run("echo unused=[$UNUSED_TOKEN]").await;
+    assert!(
+        unused.contains("unused=[]"),
+        "a credential left off gets no placeholder: {unused}"
+    );
+
+    let env = t.run("echo token=$ECHO_TOKEN").await;
+    assert!(
+        env.contains("token=$MSB_ECHO_TOKEN"),
+        "the sandbox holds a placeholder: {env}"
+    );
+    let sent = t.run(r#"curl -s -m 20 -H "Authorization: Bearer $ECHO_TOKEN" https://httpbin.org/headers | grep -o 'Bearer [a-z0-9-]*'"#).await;
+    assert!(
+        sent.contains(&format!("Bearer {value}")),
+        "the allowed host gets the real value: {sent}"
+    );
+    let in_its_header = t
+        .run(r#"curl -s -m 20 -H "X-Dine-Key: $KEYED_API_KEY" https://httpbin.org/headers | grep -io 'x-dine-key": "[a-z0-9-]*'"#)
+        .await;
+    assert!(
+        in_its_header.contains(&keyed),
+        "a header-bound credential is swapped in its header: {in_its_header}"
+    );
+    let other_header = t
+        .run(r#"curl -s -m 20 -H "Authorization: Bearer $KEYED_API_KEY" https://httpbin.org/headers; echo"#)
+        .await;
+    assert!(
+        !other_header.contains(&keyed),
+        "and in no other header: {other_header}"
+    );
+    let elsewhere = t.run(r#"curl -s -m 20 -o /dev/null -w 'code=%{http_code}' -H "Authorization: Bearer $ECHO_TOKEN" https://postman-echo.com/headers"#).await;
+    assert!(
+        elsewhere.contains("code=403"),
+        "another host is refused: {elsewhere}"
+    );
+    let leaked = t
+        .run(&format!(
+            "grep -rs {value} /home /etc /tmp /workspace /run | wc -l; env | grep -c {value}"
+        ))
+        .await;
+    assert!(
+        leaked.contains("\r\n0\r\n0\r\n"),
+        "the real value appears nowhere in the guest: {leaked}"
+    );
+
+    let list = d.request(Request::CredList).await;
+    assert!(
+        !format!("{list:?}").contains(&value),
+        "listing never shows values"
+    );
+}
+
+#[tokio::test]
+#[ignore = "boots real sandboxes: run scripts/e2e.sh"]
+async fn a_network_rule_applies_to_a_running_sandbox_and_the_agent_resumes() {
+    let d = Dine::start();
+    let agent = d.new_agent(&["--agent", SHELL]);
+    d.wait_started(&agent).await;
+    let mut t = d.attach(&agent).await;
+    t.until("ready").await;
+    let probe = "curl -s -m 10 -o /dev/null -w 'code=%{http_code}' https://example.com; echo; curl -s -m 10 -o /dev/null -w 'gh=%{http_code}' https://github.com";
+    assert!(t.run(probe).await.contains("code=200"));
+    t.type_str("touch /home/dine/kept-across-restart\r").await;
+    drop(t);
+
+    let deny = Request::UpdatePolicy {
+        workspace: agent.workspace.clone(),
+        change: PolicyChange::NetDeny {
+            host: "example.com".into(),
+        },
+    };
+    assert_eq!(d.request(deny).await, Response::Ok);
+    d.wait_restarted(&agent).await;
+
+    let mut t = d.attach(&agent).await;
+    t.until("ready").await;
+    let after = t.run(probe).await;
+    assert!(
+        !after.contains("code=200"),
+        "example.com is blocked now: {after}"
+    );
+    assert!(
+        after.contains("gh=200"),
+        "the rest of the internet still works: {after}"
+    );
+    assert!(
+        t.run("ls /home/dine/kept-across-restart")
+            .await
+            .contains("/home/dine/kept-across-restart"),
+        "the disk survives"
+    );
+}
+
+#[tokio::test]
+#[ignore = "boots real sandboxes: run scripts/e2e.sh"]
+async fn a_host_directory_mounts_read_only_into_a_running_sandbox() {
+    let d = Dine::start();
+    let dir = std::env::temp_dir().join(format!("dine-mount-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("hello.txt"), "from-the-host").unwrap();
+    let host = std::fs::canonicalize(&dir)
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+
+    let agent = d.new_agent(&["--agent", SHELL]);
+    d.wait_started(&agent).await;
+    let mount = PolicyChange::Mount {
+        host: host.clone(),
+        guest: "/mnt/data".into(),
+        read_only: true,
+    };
+    assert_eq!(
+        d.request(Request::UpdatePolicy {
+            workspace: agent.workspace.clone(),
+            change: mount
+        })
+        .await,
+        Response::Ok
+    );
+    d.wait_restarted(&agent).await;
+
+    let mut t = d.attach(&agent).await;
+    t.until("ready").await;
+    assert!(
+        t.run("cat /mnt/data/hello.txt")
+            .await
+            .contains("from-the-host")
+    );
+    assert!(
+        t.run("touch /mnt/data/new 2>/dev/null || echo read-only")
+            .await
+            .contains("read-only")
+    );
+    assert!(!dir.join("new").exists());
+
+    let state = d.home.join("data").to_string_lossy().into_owned();
+    let bad = Request::UpdatePolicy {
+        workspace: agent.workspace.clone(),
+        change: PolicyChange::Mount {
+            host: state,
+            guest: "/mnt/x".into(),
+            read_only: true,
+        },
+    };
+    assert!(
+        matches!(d.request(bad).await, Response::Error { .. }),
+        "dine's own state can never be mounted"
+    );
+    std::fs::create_dir_all(dir.join("repo/.git")).unwrap();
+    let repo = std::fs::canonicalize(dir.join("repo"))
+        .unwrap()
+        .to_string_lossy()
+        .into_owned();
+    let rw_git = Request::UpdatePolicy {
+        workspace: agent.workspace.clone(),
+        change: PolicyChange::Mount {
+            host: repo,
+            guest: "/mnt/repo".into(),
+            read_only: false,
+        },
+    };
+    let refused = d.request(rw_git).await;
+    assert!(
+        matches!(&refused, Response::Error { message } if message.contains("git")),
+        "a writable git repo would let the agent plant hooks: {refused:?}"
+    );
+    let _ = std::fs::remove_dir_all(dir);
+}

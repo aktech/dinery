@@ -1,0 +1,565 @@
+/* ---------- Terminal text size, in the agent's More menu ---------- */
+
+/* A row laid out as the menu's items: icon, words, then its steps. */
+.menu-size {
+	color: var(--term-ink);
+}
+
+.menu-size > span:not(.menu-size-steps) {
+	flex: 1;
+	min-width: 0;
+}
+
+.menu-size-steps {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.menu-size-value {
+	min-width: 40px;
+	color: var(--term-ink-3);
+	font-size: var(--fs-xs);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.menu .menu-size-steps button {
+	min-height: 24px;
+	min-width: 24px;
+	padding: 0;
+	justify-content: center;
+	border-radius: 6px;
+	box-shadow: inset 0 0 0 var(--seam) var(--term-seam);
+}
+
+.menu .menu-size-steps button > svg {
+	width: 14px;
+	height: 14px;
+}
+
+.menu .menu-size-steps .menu-size-reset {
+	padding: 0 6px;
+	box-shadow: none;
+	color: var(--term-ink-3);
+	font-size: var(--fs-xs);
+}
+
+@media (pointer: coarse) {
+	.menu .menu-size-steps button {
+		min-height: 36px;
+		min-width: 36px;
+	}
+}
+
+/* ---------- Full screen: the agent's terminal over the whole window ---------- */
+
+/* The page frame lifts out of the shell and covers the window, under the
+   notch and over the sidebar; a phone's keyboard shortens it (--full-h,
+   the visual viewport, set while it is on). */
+html.term-full .page-frame.term {
+	position: fixed;
+	inset: auto 0;
+	top: var(--full-top, 0px);
+	z-index: 45;
+	height: var(--full-h, 100dvh);
+	padding-top: var(--safe-t);
+	border-radius: 0;
+}
+
+html.term-full .page-frame.term > .page-bar,
+html.term-full .term-foot,
+html.term-full .dock,
+html.term-full .port-rail-box {
+	display: none;
+}
+
+/* Nothing behind it scrolls under a finger. */
+html.term-full,
+html.term-full body {
+	overflow: hidden;
+	overscroll-behavior: none;
+}
+
+.full-bar {
+	position: absolute;
+	top: var(--s2);
+	right: calc(var(--s3) + var(--safe-r));
+	z-index: 5;
+	display: flex;
+	gap: 2px;
+	padding: 2px;
+	border-radius: var(--r-control);
+	background: color-mix(in srgb, var(--term-2) 88%, transparent);
+	box-shadow: inset 0 0 0 var(--seam) var(--term-line);
+	opacity: 0.35;
+	transition: opacity var(--t-fast);
+}
+
+.full-bar:hover,
+.full-bar:focus-within {
+	opacity: 1;
+}
+
+.full-bar .icon-btn {
+	width: 28px;
+	height: 28px;
+}
+
+/* On touch the controls join the keys row at its start, so they cover no
+   cells of the terminal; the overlay stays only when there is no keys row
+   (the agent ended). On a desktop the keys row is hidden and the overlay shows. */
+.keys .full-bar {
+	position: sticky;
+	/* safe-area: sticks to the start of the key row */
+	left: 0;
+	top: auto;
+	right: auto;
+	flex: none;
+	opacity: 1;
+	padding: 0 6px 0 0;
+	border-radius: 0;
+	background: var(--term-2);
+	box-shadow: var(--seam) 0 0 var(--term-line);
+	gap: 6px;
+}
+
+.keys .full-bar .icon-btn {
+	width: 44px;
+	height: 44px;
+	border-radius: var(--r-control);
+	border: var(--seam) solid var(--line-strong);
+	color: var(--term-ink);
+}
+
+@media (hover: none), (pointer: coarse) {
+	.term-main:has(.keys) .term-stage .full-bar {
+		display: none;
+	}
+	.term-stage .full-bar {
+		opacity: 0.85;
+	}
+	.term-stage .full-bar .icon-btn {
+		width: 40px;
+		height: 40px;
+	}
+}
+
+/* ---------- The agent screen on a phone: the terminal takes the screen ---------- */
+
+/* A count or reading at the end of a More item. */
+.menu button > span.menu-count,
+.menu button > span.vt-menu-val {
+	flex: none;
+	flex-direction: row;
+	align-items: center;
+	gap: 6px;
+	color: var(--term-ink-3);
+	font-size: var(--fs-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.menu button > span.vt-menu-val.tone-warn {
+	color: var(--amber);
+}
+
+.menu button > span.vt-menu-val.tone-danger {
+	color: var(--danger-mark);
+}
+
+/* ---------- The agent screen's header, at every width: one row of the agent's mark, its title with a status dot
+   over its repo, branch and machine, then what needs a look (chips) and the few controls used all the time. As tall
+   as the other pages' headers (60px), its two lines clear of its edges and of each other, and on a desk it starts
+   where the terminal's text does. The breadcrumb's segments are in the line under the title; the sidebar and Back
+   lead up. ---------- */
+
+.page-frame.term:has(> .term-screen) > .page-bar {
+	min-height: 60px;
+	/* Its 44px buttons set the row; the title and repo lines, 40px together, get 10px above and below. */
+	padding-top: 8px;
+	padding-bottom: 8px;
+	padding-left: calc(var(--s4) + var(--safe-l, 0px));
+}
+
+.page-frame.term:has(> .term-screen) > .page-bar .page-crumbs {
+	display: none;
+}
+
+.page-bar-sub:has(> .term-head) {
+	display: block;
+	min-width: 0;
+}
+
+.term-head {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.term-head .term-sub {
+	margin-top: 4px;
+}
+
+.term-title {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+	color: var(--ink);
+	font-size: var(--fs-sm);
+	line-height: 20px;
+}
+
+.term-title-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.term-title .glyph {
+	flex: none;
+}
+
+.term-sub {
+	display: flex;
+	align-items: center;
+	gap: var(--s3);
+	min-width: 0;
+	overflow: hidden;
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+	line-height: 16px;
+	white-space: nowrap;
+}
+
+.term-sub-item {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+
+.term-sub-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The machine goes first when the header is narrow, then the branch and the repo shorten. */
+.term-machine {
+	flex: none;
+}
+
+@container page-bar (max-width: 700px) {
+	.term-machine {
+		display: none;
+	}
+}
+
+.term-sub-item > svg,
+.term-sub-item > .user-avatar {
+	flex: none;
+}
+
+/* The warning chip and its list in the header: the list opens under it, at the header's right. */
+.page-bar .notice-wrap {
+	position: relative;
+	flex: 0 1 auto;
+}
+
+.page-bar .notice-chip {
+	max-width: 280px;
+}
+
+.page-bar .notice-bar.notice-pop {
+	left: auto;
+	right: 0;
+	width: min(480px, 90vw);
+}
+
+.page-bar .port-chip {
+	margin-left: 0;
+}
+
+@media (max-width: 760px) {
+	/* A phone: Back, the mark, the title over its repo, More, under the status bar and clear of a notch on the side
+	   (the iOS app and a Home Screen web app lay the page edge to edge). */
+	.page-frame.term:has(> .term-screen) > .page-bar {
+		padding: calc(8px + var(--safe-t, 0px)) calc(var(--s1) + var(--safe-r, 0px)) 8px var(--safe-l, 0px);
+		gap: 2px;
+	}
+
+	.page-frame.term:has(> .term-screen) > .page-bar .bar-bell {
+		display: none;
+	}
+
+	.page-frame.term:has(> .term-screen) > .page-bar .page-bar-lead {
+		margin-right: 2px;
+	}
+
+	.term-sub {
+		gap: var(--s2);
+	}
+
+	/* The title alone on its line: the state is in the agent list and More. */
+	.term-title .glyph {
+		display: none;
+	}
+
+	/* Back and More are round, as an iOS app's bar buttons. */
+	.page-frame.term:has(> .term-screen) > .page-bar :is(.page-back, .page-bar-actions > .icon-btn) {
+		width: 36px;
+		height: 36px;
+		margin: 4px;
+		border-radius: 50%;
+		background: var(--term-3);
+		color: var(--term-ink);
+	}
+}
+
+/* A phone's warnings, opened from More: their full text and actions over the top of the screen. */
+.notice-sheet {
+	position: fixed;
+	/* safe-area: a backdrop; its list is placed by the insets (.notice-sheet > .notice-bar) */
+	inset: 0;
+	z-index: 60;
+}
+
+.notice-sheet .notice-scrim {
+	background: rgb(0 0 0 / 0.4);
+}
+
+.notice-sheet > .notice-bar {
+	position: absolute;
+	top: calc(var(--safe-t, 0px) + 56px);
+	left: calc(var(--s2) + var(--safe-l, 0px));
+	right: calc(var(--s2) + var(--safe-r, 0px));
+	z-index: 2;
+	max-height: 70vh;
+	overflow-y: auto;
+	border-radius: var(--r-panel);
+	box-shadow: var(--shadow-2), inset 0 0 0 var(--seam) var(--line);
+}
+
+/* The phone's key row: one slim pill under the terminal, keys sharing its width. Ctrl lights while it holds. Over
+   the home bar it keeps clear of it; on the keyboard it sits right on it. */
+.keys.keys-phone {
+	gap: 2px;
+	margin: 4px calc(var(--s2) + var(--safe-r)) 4px calc(var(--s2) + var(--safe-l));
+	padding: 2px;
+	overflow: hidden;
+	border-radius: var(--r-pill);
+	background: var(--term-3);
+	box-shadow: inset 0 0 0 var(--seam) var(--term-line);
+}
+
+.keys.keys-phone {
+	margin-bottom: 4px;
+}
+
+/* The key row is there only while the terminal has the keyboard (pressing a key keeps it there), beside the + and
+   microphone pill (composer.css). */
+.term-main:not(:has(.xterm-helper-textarea:focus)) .keys-phone {
+	display: none;
+}
+
+.keys.keys-phone button {
+	flex: 1 1 0;
+	min-width: 0;
+	min-height: 32px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--r-pill);
+	color: var(--term-ink-2);
+	font-size: var(--fs-xs);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+}
+
+.keys.keys-phone button > svg {
+	width: 16px;
+	height: 16px;
+}
+
+.keys.keys-phone .key-mod[aria-pressed="true"],
+.keys.keys-phone .key-compose[aria-pressed="true"] {
+	background: var(--term-ink);
+	color: var(--term);
+}
+
+.term-main:has(.keys-phone) {
+	background: var(--term);
+}
+
+/* The bell's panel opens over the pinned agent screen. */
+html.term-pinned .bell-panel {
+	z-index: 46;
+}
+
+/* ---------- A phone's one line above the terminal: the newest warning and the open ports, as chips ---------- */
+
+.term-strip {
+	position: relative;
+	z-index: 6;
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	min-height: 32px;
+	padding: 2px calc(var(--s2) + var(--safe-r)) 2px calc(var(--s2) + var(--safe-l));
+	background: var(--term-2);
+	box-shadow: 0 var(--seam) 0 var(--term-line);
+}
+
+.term-strip:empty {
+	display: none;
+}
+
+.notice-wrap {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+}
+
+.notice-chip,
+.port-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	height: 28px;
+	padding: 0 10px 0 8px;
+	border: 0;
+	border-radius: var(--r-pill);
+	background: var(--term-3);
+	box-shadow: inset 0 0 0 var(--seam) var(--term-line);
+	color: var(--term-ink);
+	font: inherit;
+	font-size: var(--fs-xs);
+	white-space: nowrap;
+}
+
+.notice-chip {
+	max-width: 100%;
+}
+
+.notice-chip .notice-icon {
+	margin: 0;
+	color: var(--amber);
+}
+
+.notice-chip:is(.notice-oom, .notice-cut_short, .notice-stalled) .notice-icon {
+	color: var(--danger-mark);
+}
+
+.notice-chip-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.notice-chip-more,
+.port-chip-more {
+	flex: none;
+	color: var(--term-ink-3);
+	font-variant-numeric: tabular-nums;
+}
+
+.port-chip {
+	flex: none;
+	margin-left: auto;
+	padding-left: 3px;
+}
+
+/* The full list, opened from the chip, floats over the terminal: the terminal never moves for it. */
+.notice-scrim {
+	position: fixed;
+	/* safe-area: a backdrop under everything */
+	inset: 0;
+	z-index: 1;
+}
+
+.notice-bar.notice-pop {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: var(--s2);
+	right: var(--s2);
+	z-index: 2;
+	max-height: 60vh;
+	overflow-y: auto;
+	border: 0;
+	border-radius: var(--r-panel);
+	box-shadow: var(--shadow-2), inset 0 0 0 var(--seam) var(--line);
+}
+
+/* A selection made by touch (term-touch-view.ts): a handle at each end to drag, as on iOS, and the Copy toolbar. The
+   long press is the terminal's, so the browser's own callout and text selection stay off it. */
+@media (hover: none) {
+	.term-host {
+		-webkit-touch-callout: none;
+		-webkit-user-select: none;
+		user-select: none;
+	}
+}
+.tsel-handle {
+	position: fixed;
+	/* safe-area: placed on a cell of the terminal by script, inside it */
+	z-index: 25;
+	width: 2px;
+	margin-left: -1px;
+	background: var(--blue);
+	touch-action: none;
+}
+/* The knob, and round it a target a finger can take. */
+.tsel-handle::before {
+	content: "";
+	position: absolute;
+	left: -5px;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: var(--blue);
+}
+.tsel-start::before {
+	top: -11px;
+}
+.tsel-end::before {
+	bottom: -11px;
+}
+.tsel-handle::after {
+	content: "";
+	position: absolute;
+	left: -20px;
+	width: 42px;
+	top: -22px;
+	bottom: -22px;
+}
+.tsel-bar {
+	position: fixed;
+	/* safe-area: placed over the selection by script, kept below the page bar */
+	z-index: 31;
+	display: flex;
+	transform: translateX(-50%);
+	border: var(--seam) solid var(--term-seam);
+	border-radius: var(--r-control);
+	background: var(--term-3);
+	box-shadow: 0 16px 36px -12px rgb(0 0 0 / 0.7);
+	overflow: hidden;
+}
+.tsel-bar button {
+	min-height: 40px;
+	padding: 0 var(--s4);
+	border: 0;
+	background: none;
+	color: var(--term-ink);
+	font: var(--weight-medium, 500) var(--fs-sm)/1 var(--font-sans);
+}
+.tsel-bar button + button {
+	border-left: var(--seam) solid var(--term-seam);
+}
+.tsel-bar button:active {
+	background: var(--term-seam);
+}

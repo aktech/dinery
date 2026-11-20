@@ -1,0 +1,121 @@
+/* /device (device-page.tsx): the code field, then what asks, with the
+   warning above Approve and Deny, laid out like a call's approval. */
+
+.device-page .run-head .sub {
+	margin: 0;
+	color: var(--ink-3);
+}
+
+.device-look {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+}
+
+/* The field and Look up share a row; on a phone Look up drops under the field. */
+.device-look-row {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s2);
+}
+
+.device-look-row .input {
+	flex: 1 1 12rem;
+	min-width: 0;
+	max-width: 20rem;
+	font-size: var(--fs-input);
+}
+
+.device-ask {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s4);
+}
+
+.device-ask .call-number,
+.device-ask .call-actions {
+	margin: 0;
+}
+
+.device-label {
+	font-size: var(--fs-xs);
+	line-height: 18px;
+	color: var(--ink-2);
+}
+
+/* What approving means, on the needs tint: the one thing to read before the buttons. */
+.device-warn {
+	display: flex;
+	gap: var(--s3);
+	padding: var(--s3);
+	border-radius: var(--r-control);
+	background: var(--needs-soft);
+	color: var(--ink);
+	font-size: var(--fs-sm);
+	line-height: 21px;
+}
+
+.device-warn > svg {
+	flex: none;
+	margin-top: 1px;
+	color: var(--needs);
+}
+
+.device-warn p {
+	margin: 0;
+}
+
+.device-warn p + p {
+	margin-top: var(--s1);
+}
+
+.device-done {
+	flex-direction: row;
+	align-items: center;
+	gap: var(--s3);
+}
+
+.device-done p {
+	margin: 0;
+	font-size: var(--fs-md);
+}
+
+.device-done.ok {
+	box-shadow: inset 0 0 0 var(--seam) var(--ok);
+}
+
+.device-done.ok > svg {
+	color: var(--ok);
+}
+
+.device-prompt {
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+
+/* The credentials switch: a 44px row as wide as its words. The switch draws no focus of its own
+   (styles.css), so keyboard focus rings the whole row, as on a settings toggle. */
+.device-creds {
+	display: flex;
+	align-self: flex-start;
+	align-items: center;
+	gap: var(--s3);
+	min-height: var(--tap);
+	padding-right: var(--s2);
+	border-radius: var(--r-control);
+	font-size: var(--fs-sm);
+	cursor: pointer;
+}
+
+.device-creds:has(.switch:focus-visible) {
+	position: relative;
+}
+
+.device-creds:has(.switch:focus-visible)::after {
+	content: "";
+	position: absolute;
+	inset: -5px;
+	border: 2px solid var(--focus);
+	border-radius: calc(var(--r-control) + 5px);
+	pointer-events: none;
+}

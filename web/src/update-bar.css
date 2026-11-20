@@ -1,0 +1,17 @@
+/* A newer build is waiting: one small bar at the bottom, on the surface, out of the way of the work. */
+.update-bar {
+	position: fixed;
+	right: var(--s4);
+	bottom: calc(var(--s4) + var(--safe-b));
+	z-index: 49;
+	display: flex;
+	align-items: center;
+	gap: var(--s3);
+	max-width: calc(100% - 2 * var(--s4));
+	padding: var(--s1) var(--s1) var(--s1) var(--s4);
+	border-radius: var(--r-control);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong), var(--shadow-3);
+	color: var(--ink);
+	font-size: var(--fs-sm);
+}

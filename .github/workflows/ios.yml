@@ -1,0 +1,18 @@
+# Compiles the iPhone app (ios/) for the Simulator, unsigned. Started by
+# hand (Actions, ios, Run workflow): macOS runners bill at ten times the
+# Linux rate on a private repository, so it does not run on every push.
+name: ios
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: macos-15
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: scripts/build-ios.sh check

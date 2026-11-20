@@ -1,0 +1,249 @@
+/* A schedule's run on its own page: the facts, then the agent's answer as
+   formatted text at a readable line length. */
+
+.run-page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s4);
+	max-width: 72ch;
+}
+
+.run-head h1 {
+	margin: 0 0 var(--s3);
+	font-size: var(--fs-2xl);
+	line-height: 34px;
+	font-weight: var(--weight-medium);
+	overflow-wrap: anywhere;
+}
+
+/* Title, facts and actions, with the rule under all three. */
+.run-head {
+	padding-bottom: var(--s4);
+	border-bottom: 1px solid var(--line);
+}
+
+.run-facts {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s2) var(--s6);
+	margin: 0;
+}
+
+.run-facts dt {
+	font-size: var(--fs-2xs);
+	line-height: 16px;
+	color: var(--ink-3);
+}
+
+.run-facts dd {
+	margin: 0;
+	font-size: var(--fs-sm);
+	line-height: 20px;
+	overflow-wrap: anywhere;
+}
+
+.run-facts a {
+	color: var(--ink);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.run-error {
+	margin: 0;
+}
+
+/* The answer: the agent's Markdown, already made safe (markdown.ts). */
+:is(.run-answer, .gh-md) {
+	font-size: var(--fs-md);
+	line-height: 1.6;
+	overflow-wrap: anywhere;
+}
+
+:is(.run-answer, .gh-md) > :first-child {
+	margin-top: 0;
+}
+
+:is(.run-answer, .gh-md) :is(h1, h2, h3, h4, h5, h6) {
+	margin: 1.6em 0 0.5em;
+	line-height: 1.3;
+	font-weight: var(--weight-medium);
+}
+
+:is(.run-answer, .gh-md) h1 {
+	font-size: var(--fs-xl);
+}
+
+:is(.run-answer, .gh-md) h2 {
+	font-size: var(--fs-lg);
+}
+
+:is(.run-answer, .gh-md) :is(h3, h4, h5, h6) {
+	font-size: var(--fs-md);
+}
+
+:is(.run-answer, .gh-md) :is(p, ul, ol, pre, table, blockquote) {
+	margin: 0 0 1em;
+}
+
+:is(.run-answer, .gh-md) :is(ul, ol) {
+	padding-left: var(--s6);
+}
+
+:is(.run-answer, .gh-md) li + li {
+	margin-top: var(--s1);
+}
+
+:is(.run-answer, .gh-md) a {
+	color: var(--accent-text);
+	text-underline-offset: 2px;
+}
+
+:is(.run-answer, .gh-md) code {
+	font-family: var(--font-mono);
+	font-size: var(--fs-xs);
+	padding: 1px var(--s1);
+	border-radius: var(--r-badge);
+	background: var(--surface-2);
+}
+
+:is(.run-answer, .gh-md) pre {
+	padding: var(--s3);
+	overflow-x: auto;
+	border: 1px solid var(--line);
+	border-radius: var(--r-control);
+	background: var(--surface);
+	line-height: 1.5;
+}
+
+:is(.run-answer, .gh-md) pre code {
+	padding: 0;
+	background: none;
+}
+
+/* Wide tables scroll inside the column, never the page. */
+:is(.run-answer, .gh-md) table {
+	display: block;
+	max-width: 100%;
+	overflow-x: auto;
+	border-collapse: collapse;
+	font-size: var(--fs-sm);
+}
+
+:is(.run-answer, .gh-md) :is(th, td) {
+	padding: var(--s1) var(--s3);
+	border: 1px solid var(--line);
+	text-align: left;
+	vertical-align: top;
+}
+
+:is(.run-answer, .gh-md) th {
+	font-weight: var(--weight-medium);
+	background: var(--surface-2);
+}
+
+:is(.run-answer, .gh-md) blockquote {
+	padding-left: var(--s3);
+	border-left: 3px solid var(--line);
+	color: var(--ink-2);
+}
+
+:is(.run-answer, .gh-md) hr {
+	border: 0;
+	border-top: 1px solid var(--line);
+}
+
+:is(.run-answer, .gh-md) img {
+	max-width: 100%;
+}
+
+.run-terminal pre {
+	margin: var(--s2) 0 0;
+	padding: var(--s3);
+	overflow: auto;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	font: var(--fs-2xs)/18px var(--font-mono);
+	background: var(--surface-2);
+	border-radius: var(--r-control);
+}
+
+/* The page's own actions, under its title and facts: the header above stays the same on every page. */
+.run-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s2);
+	margin-top: var(--s4);
+}
+
+/* A published document (artifact-page.tsx): laid out like a run. */
+.artifact-from {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s3);
+}
+
+/* An HTML document is the agent's own markup, already sanitised: it stays
+   inside its column and never sets the app's colours. */
+.artifact-body.is-html {
+	contain: content;
+	overflow-x: auto;
+}
+
+.artifact-body.is-html :is(div, section, article, header, footer, nav, aside, figure) {
+	max-width: 100%;
+}
+
+.artifact-body img {
+	height: auto;
+}
+
+/* An image document, shown whole within the column. */
+.artifact-image {
+	margin: 0;
+}
+
+.artifact-image img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	border: 1px solid var(--line);
+	border-radius: 8px;
+}
+
+.artifact-title {
+	overflow-wrap: anywhere;
+}
+
+/* An agent's documents, under its header. */
+.agent-artifacts {
+	display: inline-flex;
+	flex: 0 1 auto;
+	align-items: center;
+	gap: var(--s3);
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+.agent-artifact {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 24ch;
+	color: var(--accent-text);
+	text-decoration: none;
+}
+
+.agent-artifact span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (hover: hover) {
+	.agent-artifact:hover span {
+		color: var(--ink);
+	}
+}

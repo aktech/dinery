@@ -1,0 +1,88 @@
+.share-dialog .share-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+.share-dialog .share-list li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+}
+.share-dialog .share-who {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.share-row {
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+	margin-bottom: 0.5rem;
+}
+.row-with-share {
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+}
+.row-with-share > .file-btn {
+	flex: 1;
+	min-width: 0;
+}
+.item-pick {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.5rem;
+	flex: none;
+	padding-right: 0.5rem;
+}
+.pick-box {
+	width: 16px;
+	height: 16px;
+	accent-color: var(--accent, currentColor);
+}
+.pick-bar {
+	position: sticky;
+	bottom: calc(var(--safe-b, 0px) + 12px);
+	display: flex;
+	align-items: center;
+	gap: 0.75rem;
+	flex-wrap: wrap;
+	padding: 0.5rem 0.75rem;
+	margin-top: 1rem;
+	border: 1px solid var(--border, rgba(127, 127, 127, 0.3));
+	border-radius: 10px;
+	background: var(--surface, Canvas);
+	box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+	z-index: 5;
+}
+.pick-bar > span {
+	flex: 1;
+	font-weight: 500;
+}
+.shared-placed {
+	display: block;
+}
+
+/* A narrow screen: the row's pick box and Share go under its name, so the name and its path keep the width. */
+@media (max-width: 560px) {
+	.row.row-with-share {
+		flex-wrap: wrap;
+	}
+
+	.row.row-with-share > .file-btn {
+		flex: 1 1 100%;
+		min-width: 0;
+	}
+
+	.row.row-with-share > .item-pick {
+		margin: 0 0 10px auto;
+	}
+}

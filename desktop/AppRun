@@ -1,0 +1,11 @@
+#!/bin/sh
+# Starts dine-desktop inside its AppImage, with the bundled libraries.
+here=$(dirname "$(readlink -f "$0")")
+# The app hands the user's own value back to the browser it opens.
+export DINE_ORIG_XDG_DATA_DIRS="${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+export XDG_DATA_DIRS="$here/usr/share:$DINE_ORIG_XDG_DATA_DIRS"
+export LD_LIBRARY_PATH="$here/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export GIO_MODULE_DIR="$here/usr/lib/gio/modules"
+# WebKitGTK finds its helper processes relative to usr/ (see package.sh).
+cd "$here/usr" || exit 1
+exec "$here/usr/bin/dine-desktop" "$@"

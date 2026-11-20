@@ -1,0 +1,23 @@
+/* The Mac app (desktop/): no title bar. The window's traffic lights sit on
+   the page, 20px in from the left and centred on the page header's 60px row
+   (desktop/src/macos.rs); the sidebar and, on a narrow window, the page
+   header leave room for them. Mouse-downs on these bars move the window
+   (desktop/macos/shell.js). */
+
+/* The sidebar's first 60px are the lights' row, level with the page header. */
+html.mac-app #side-nav {
+	padding-top: 60px;
+}
+
+/* The folded sidebar is wide enough to hold the lights. */
+html.mac-app .app.collapsed {
+	grid-template-columns: 84px minmax(0, 1fr);
+}
+
+/* A narrow window has no sidebar: the page header starts after the lights.
+   It must win over every page's own header padding. */
+@media (max-width: 760px) {
+	html.mac-app .page-bar {
+		padding-left: 78px !important;
+	}
+}

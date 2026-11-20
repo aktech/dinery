@@ -1,0 +1,653 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# On a pull request a newer push cancels the run it supersedes. On main a
+# run in progress finishes and only the newest waiting run follows it:
+# with several people pushing, cancelling meant no run of main finished
+# for hours, so nothing was published and the build caches stayed cold.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Which suites this change needs, and the commit's serial (main's
+  # commit count) that self-update orders builds by. A few API calls,
+  # with curl and python3 only, so the runner is free again in seconds.
+  changes:
+    # Every Linux job runs on GitHub's hosted Ubuntu 24.04 runner, here and
+    # in a fork; the LINUX_RUNNER repository variable names another runner
+    # label instead (docs/deploy.md).
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    # actions: read, to find the newest commit of main whose run passed.
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      rust: ${{ steps.paths.outputs.rust }}
+      web: ${{ steps.paths.outputs.web }}
+      serial: ${{ steps.serial.outputs.serial }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Changed paths
+        id: paths
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          all() { echo "rust=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"; echo "$1"; exit 0; }
+          # On main, compare with the newest commit whose run passed, not the
+          # previous push: a run a newer push cancelled tested nothing.
+          if [ "${{ github.event_name }}" = push ]; then
+            passed=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+              "https://api.github.com/repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" |
+              python3 -I -c 'import json, sys; r = json.load(sys.stdin).get("workflow_runs", []); print(r[0]["head_sha"] if r else "")') || passed=
+            [ -n "$passed" ] || all "no run of main passed yet: running everything"
+            BASE=$passed
+          fi
+          [[ -n $BASE && ! $BASE =~ ^0+$ ]] || all "no base commit: running everything"
+          files=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/compare/$BASE...$HEAD" |
+            python3 -I -c 'import json, sys; [print(f["filename"]) for f in json.load(sys.stdin).get("files", [])]') ||
+            all "compare failed: running everything"
+          [ "$(printf '%s\n' "$files" | grep -c .)" -lt 300 ] || all "300 or more files: running everything"
+          rust=false web=false
+          while read -r f; do
+            [ -n "$f" ] || continue
+            case "$f" in
+              docs/*|*.md) ;;
+              # The Rust tests read these web files too.
+              web/src/*.json|web/public/*) rust=true; web=true ;;
+              web/*) web=true ;;
+              crates/dine-web/*|crates/dine-proto/*|Cargo.lock|rust-toolchain.toml|.github/*) rust=true; web=true ;;
+              *) rust=true ;;
+            esac
+          done <<< "$files"
+          echo "rust=$rust web=$web"
+          echo "rust=$rust" >> "$GITHUB_OUTPUT"
+          echo "web=$web" >> "$GITHUB_OUTPUT"
+      - name: Serial
+        id: serial
+        if: github.event_name == 'push'
+        run: |
+          set -euo pipefail
+          query='query($o:String!,$n:String!,$c:GitObjectID!){repository(owner:$o,name:$n){object(oid:$c){... on Commit{history{totalCount}}}}}'
+          body=$(python3 -I -c 'import json, sys; print(json.dumps({"query": sys.argv[1], "variables": {"o": sys.argv[2], "n": sys.argv[3], "c": sys.argv[4]}}))' \
+            "$query" "${GITHUB_REPOSITORY%/*}" "${GITHUB_REPOSITORY#*/}" "$GITHUB_SHA")
+          n=$(curl -fsSL -X POST -H "Authorization: Bearer $GH_TOKEN" -d "$body" https://api.github.com/graphql |
+            python3 -I -c 'import json, sys; print(json.load(sys.stdin)["data"]["repository"]["object"]["history"]["totalCount"])')
+          [[ $n =~ ^[0-9]+$ ]]
+          echo "serial=$n" | tee -a "$GITHUB_OUTPUT"
+
+  # The Rust checks, split into jobs that run side by side, each under a
+  # couple of minutes: formatting, clippy, the tests (built once per crate
+  # group, then run in shards), the desktop app's logic, the release guest,
+  # the dependency audit and the script tests. `rust` at the end is the one
+  # result the rest of the workflow (and branch protection) looks at.
+  #
+  # Build caches: target/ is restored from the newest build of main (keys
+  # end in the commit) with incremental compilation on, so a change
+  # rebuilds only what it touched; it is saved right after the build, so a
+  # run that a newer push cancels still leaves it for the next. sccache
+  # holds compiled dependencies for when target/ misses.
+  fmt:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rustup
+      - name: Format
+        run: |
+          cargo fmt --all --check
+          (cd desktop && cargo fmt --check)
+
+  clippy:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        # dine-web builds its shared dependencies with other features, so
+        # it has a target of its own.
+        include:
+          - name: workspace
+            args: --all-targets
+          - name: dine-web
+            args: -p dine-web --all-targets
+    env:
+      CARGO_INCREMENTAL: "1"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      # The build steps stop here, leaving time to save the cache before
+      # the job's 2-minute limit (scripts/ci/in-time.sh).
+      - name: Deadline
+        run: echo "JOB_DEADLINE=$(( $(date +%s) + 95 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rustup
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: clippy-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            clippy-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+            clippy-${{ matrix.name }}-
+      - name: Lint
+        run: scripts/ci/in-time.sh cargo clippy ${{ matrix.args }} --locked -- -D warnings
+      - if: always() && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  # The test binaries, built once per crate group and archived with
+  # nextest; the shards below run them. dine is one big crate (its lib and
+  # its `it` test binary); the others are dine-proto and dine-guest, plus
+  # the debug dine-guest the tests run (tests/common/mod.rs, guest_bin).
+  test-build:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    # dine's unit tests and its `it` binary each compile the 162,000-line
+    # dine crate (as a test harness, and as the library `it` links), so
+    # they build side by side. Compiling that crate from a cold cache
+    # takes several minutes on the 4-CPU runner, and a build stopped part
+    # way keeps none of it (incremental state is saved per finished
+    # crate), so these two get 10 minutes rather than a deadline that
+    # would cut every cold build at the same point.
+    timeout-minutes: ${{ matrix.timeout }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: dine-unit
+            pkgs: -p dine --lib --bins
+            doc: -p dine
+            timeout: 10
+          - group: dine-it
+            pkgs: -p dine --test it
+            timeout: 10
+          - group: others
+            pkgs: -p dine-proto -p dine-guest
+            doc: -p dine-proto -p dine-guest
+            timeout: 2
+            deadline: 95
+    env:
+      CARGO_INCREMENTAL: "1"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      # The build steps stop here, leaving time to save the cache before
+      # the job's 2-minute limit (scripts/ci/in-time.sh).
+      - name: Deadline
+        if: matrix.deadline
+        run: echo "JOB_DEADLINE=$(( $(date +%s) + ${{ matrix.deadline }} ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/rustup
+      - uses: ./.github/actions/nextest
+      - uses: ./.github/actions/sccache
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: test-${{ matrix.group }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            test-${{ matrix.group }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+            test-${{ matrix.group }}-
+            test-dine-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+      - name: Build the tests
+        env:
+          GROUP: ${{ matrix.group }}
+          PKGS: ${{ matrix.pkgs }}
+          DOC: ${{ matrix.doc }}
+        run: |
+          set -euo pipefail
+          # shellcheck disable=SC2086
+          scripts/ci/in-time.sh cargo nextest archive --locked $PKGS --archive-file "tests-$GROUP.tar.zst"
+          # Doc tests are not nextest's; cargo test runs them as before.
+          # shellcheck disable=SC2086
+          [ -z "$DOC" ] || scripts/ci/in-time.sh cargo test --locked --doc $DOC
+          if [ "$GROUP" = others ]; then
+            # Built as guest_bin does, without the wrapper, so the shards'
+            # cargo finds it up to date.
+            RUSTC_WRAPPER= scripts/ci/in-time.sh cargo build -q --locked -p dine-guest --bin dine-guest --target-dir target/guest-for-tests
+            tar -I 'zstd -T0' --exclude=target/guest-for-tests/debug/incremental -cf guest-for-tests.tar.zst target/guest-for-tests
+          fi
+      - if: always() && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - if: matrix.group == 'others' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: registry-${{ hashFiles('Cargo.lock') }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tests-${{ matrix.group }}
+          path: |
+            tests-${{ matrix.group }}.tar.zst
+            guest-for-tests.tar.zst
+          if-no-files-found: ignore
+          retention-days: 1
+          compression-level: 0
+
+  # Every test, in shards of the archived binaries (nextest's count
+  # partition), each on its own runner.
+  test:
+    needs: [changes, test-build]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    env:
+      CARGO_INCREMENTAL: "1"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rustup
+      - uses: ./.github/actions/nextest
+      - uses: ./.github/actions/test-env
+      # The crates the tests' own build of dine-guest reads (guest_bin).
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+          key: registry-${{ hashFiles('Cargo.lock') }}
+          restore-keys: registry-
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: tests-*
+          merge-multiple: true
+      - name: Test
+        env:
+          SHARD: ${{ matrix.shard }}
+          SHARDS: "8"
+        run: |
+          set -euo pipefail
+          tar -I zstd -xf guest-for-tests.tar.zst
+          # The binaries were built from this commit; files fresh from the
+          # checkout are older than them, so the tests' own cargo build of
+          # dine-guest (guest_bin) finds it up to date instead of rebuilding.
+          git ls-files -z | xargs -0 touch -d '2000-01-01T00:00:00Z'
+          # Extracted where they were built: the tests name paths compiled in
+          # (CARGO_MANIFEST_DIR, CARGO_BIN_EXE_dine).
+          for group in dine-unit dine-it others; do
+            cargo nextest run --archive-file "tests-$group.tar.zst" --workspace-remap . \
+              --extract-to . --extract-overwrite \
+              --partition "count:$SHARD/$SHARDS" --no-fail-fast --no-tests=pass
+          done
+
+  guest:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' || (github.event_name == 'push' && needs.changes.outputs.web == 'true')
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      # The build steps stop here, leaving time to save the cache before
+      # the job's 2-minute limit (scripts/ci/in-time.sh).
+      - name: Deadline
+        run: echo "JOB_DEADLINE=$(( $(date +%s) + 95 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rustup
+      - uses: ./.github/actions/sccache
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: guest-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            guest-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+            guest-
+      - name: Guest binary
+        run: scripts/ci/in-time.sh cargo build --locked --release --target x86_64-unknown-linux-musl -p dine-guest
+      - if: always() && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      # The same binary the edge release ships (publish below).
+      - if: github.event_name == 'push'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guest
+          path: target/x86_64-unknown-linux-musl/release/dine-guest
+          retention-days: 3
+
+  desktop:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    env:
+      CARGO_INCREMENTAL: "1"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      # The build steps stop here, leaving time to save the cache before
+      # the job's 2-minute limit (scripts/ci/in-time.sh).
+      - name: Deadline
+        run: echo "JOB_DEADLINE=$(( $(date +%s) + 95 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rustup
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            desktop/target
+          key: desktop-${{ hashFiles('desktop/Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            desktop-${{ hashFiles('desktop/Cargo.lock', 'rust-toolchain.toml') }}-
+            desktop-
+      - name: Desktop app logic (its own workspace; the shell itself needs WebKitGTK)
+        working-directory: desktop
+        run: |
+          ../scripts/ci/in-time.sh cargo clippy --no-default-features --lib --tests --locked -- -D warnings
+          ../scripts/ci/in-time.sh cargo test --no-default-features --lib --locked
+      - if: always() && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            desktop/target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+  audit:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/rustup
+      - name: Audit dependencies (the workspace and the desktop app)
+        env:
+          CARGO_AUDIT_VERSION: 0.23.0
+          CARGO_AUDIT_SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+        run: |
+          set -euo pipefail
+          # The release build, not `cargo install` (minutes of compiling).
+          tmp=$(mktemp -d)
+          name=cargo-audit-x86_64-unknown-linux-musl-v$CARGO_AUDIT_VERSION
+          curl -fsSL --retry 3 -o "$tmp/a.tgz" "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv$CARGO_AUDIT_VERSION/$name.tgz"
+          echo "$CARGO_AUDIT_SHA256  $tmp/a.tgz" | sha256sum -c -
+          tar -xzf "$tmp/a.tgz" -C "$tmp" "$name/cargo-audit"
+          mv "$tmp/$name/cargo-audit" "$HOME/.cargo/bin/"
+          cargo audit
+          (cd desktop && cargo audit)
+
+  scripts:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/test-env
+      - name: Deploy script tests
+        run: scripts/deploy.test.sh
+      - name: Installer tests (the Apple-silicon Mac branch, with stand-ins for macOS)
+        run: scripts/install-macos.test.sh
+      - name: iPhone app web check tests
+        run: ios/check-web.test.sh
+      - name: iPhone app assets are generated from the brand
+        run: python3 -I scripts/ios_assets_test.py
+      - name: Antigravity pin script tests
+        run: python3 -I scripts/agy_pin_test.py
+
+  rust:
+    needs: [changes, fmt, clippy, test-build, test, guest, desktop, audit, scripts]
+    if: always() && needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - name: Every Rust check passed
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | python3 -I -c '
+          import json, sys
+          bad = {k: v["result"] for k, v in json.load(sys.stdin).items() if v["result"] != "success"}
+          print("\n".join(f"{k}: {v}" for k, v in bad.items()) or "all passed")
+          sys.exit(1 if bad else 0)'
+
+  # The web app's tests and bundle. On a push it also runs for a Rust-only
+  # change, since the edge release ships the bundle.
+  web:
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || (github.event_name == 'push' && needs.changes.outputs.rust == 'true')
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    # The tests in two halves (node's --test-shard; 57 s in one job on
+    # the 4-CPU runner); the first half also audits and bundles.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
+    steps:
+      # The build steps stop here, leaving time to save the cache before
+      # the job's 2-minute limit (scripts/ci/in-time.sh).
+      - name: Deadline
+        run: echo "JOB_DEADLINE=$(( $(date +%s) + 95 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/web-pkg
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Tests
+        working-directory: web
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          # npm test's own command, split in two; fails if that changes.
+          grep -qF '"test": "node --test '"'"'src/**/*.test.ts'"'"'"' package.json
+          node --test --test-shard="$SHARD/2" 'src/**/*.test.ts'
+      - name: App bundle
+        if: matrix.shard == 1
+        working-directory: web
+        run: |
+          npm audit --audit-level=low
+          npm run build
+      - if: github.event_name == 'push' && matrix.shard == 1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist
+          retention-days: 3
+
+  # Fails when the tree or a new commit holds something shaped like a
+  # secret (gitleaks' default rules; known test values are listed in
+  # .github/gitleaks.toml and .github/.gitleaksignore). The
+  # release archive is checked against its pinned SHA-256 before it runs.
+  secrets:
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      # The forbidden patterns are not in the repository: the optional
+      # DINE_PRIVATE_PATTERNS secret holds them (scripts/owner-check.py);
+      # without it the check says so and passes.
+      - name: Private patterns
+        env:
+          PATTERNS: ${{ secrets.DINE_PRIVATE_PATTERNS }}
+        run: |
+          python3 -I scripts/owner_check_test.py
+          if [ -n "$PATTERNS" ]; then
+            printf '%s\n' "$PATTERNS" > "$RUNNER_TEMP/private-patterns"
+            export DINE_PRIVATE_PATTERNS="$RUNNER_TEMP/private-patterns"
+          fi
+          python3 -I scripts/owner-check.py
+      - name: Secret scan
+        env:
+          GITLEAKS_VERSION: 8.30.1
+          GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          curl -fsSL -o "$tmp/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "$GITLEAKS_SHA256  $tmp/gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf "$tmp/gitleaks.tar.gz" -C "$tmp" gitleaks
+          "$tmp/gitleaks" dir --config .github/gitleaks.toml --gitleaks-ignore-path .github/.gitleaksignore --redact --no-banner .
+          # The new commits too, so a secret added and then deleted is caught.
+          if [[ -n $BASE && ! $BASE =~ ^0+$ ]] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            "$tmp/gitleaks" git --config .github/gitleaks.toml --gitleaks-ignore-path .github/.gitleaksignore --redact --no-banner --log-opts="$BASE..$HEAD" .
+          else
+            echo "::notice::No base commit: only the tree was scanned"
+          fi
+
+  # dine for the edge release, built once; publish adds the guest and the
+  # web bundle from the jobs above.
+  release-dine:
+    needs: changes
+    if: github.event_name == 'push' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.web == 'true')
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    # The one job over 2 minutes: the release dine crate (162,000 lines,
+    # opt-level 3, thin LTO) compiles as one unit on one runner. Measured
+    # on the 4-CPU runner with every dependency cached, it had not
+    # finished after 78 s. Only the release profile itself could change
+    # that, which would change what the fleet installs. It runs beside the
+    # checks and gates only the edge publish.
+    timeout-minutes: 20
+    env:
+      DINE_BUILD_COMMIT: ${{ github.sha }}
+      DINE_BUILD_SERIAL: ${{ needs.changes.outputs.serial }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/free-disk
+      - uses: ./.github/actions/rustup
+      - uses: ./.github/actions/sccache
+      - id: cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: release-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            release-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+            release-
+      - name: Build
+        run: cargo build --locked --release -p dine
+      - if: always() && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dine
+          path: target/release/dine
+          retention-days: 3
+
+  # Signs the build and moves the `edge` release to it; every machine with
+  # self-update on installs it from there, one at a time. A web-only change
+  # does not wait for the Rust suite.
+  publish:
+    needs: [changes, rust, web, release-dine, guest]
+    if: >-
+      always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && needs.release-dine.result == 'success' && needs.guest.result == 'success'
+      && contains(fromJSON('["success","skipped"]'), needs.rust.result)
+      && needs.web.result == 'success'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    permissions:
+      contents: write
+    concurrency:
+      group: publish-edge
+      cancel-in-progress: false
+    steps:
+      - name: Configured?
+        id: configured
+        env:
+          DINE_RELEASE_SIGNING_KEY: ${{ secrets.DINE_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -n "$DINE_RELEASE_SIGNING_KEY" ]; then
+            echo "yes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Not published: the DINE_RELEASE_SIGNING_KEY secret is not set (scripts/release-key.sh, docs/deploy.md)"
+          fi
+      - if: steps.configured.outputs.yes == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.configured.outputs.yes == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dine
+          path: stage/release
+      - if: steps.configured.outputs.yes == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: guest
+          path: stage/release
+      - if: steps.configured.outputs.yes == 'true'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-dist
+          path: stage/dist
+      # Artifacts do not keep the executable bit.
+      - if: steps.configured.outputs.yes == 'true'
+        run: chmod +x stage/release/dine stage/release/dine-guest
+      - if: steps.configured.outputs.yes == 'true'
+        name: GitHub CLI
+        run: command -v gh >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq gh; }
+      - if: steps.configured.outputs.yes == 'true'
+        name: Sign and publish to the edge release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DINE_RELEASE_SIGNING_KEY: ${{ secrets.DINE_RELEASE_SIGNING_KEY }}
+          SERIAL: ${{ needs.changes.outputs.serial }}
+        run: scripts/publish-edge.sh stage "$GITHUB_SHA" "$SERIAL"

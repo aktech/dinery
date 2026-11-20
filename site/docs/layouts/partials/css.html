@@ -1,0 +1,46 @@
+{{ $p := .Site.Params }}
+{{ $fonts := $p.fonts | default dict }}
+{{ $safe := `^[A-Za-z0-9 ,"'_-]+$` }}
+{{ $css := slice (resources.Get "css/tokens.css") (resources.Get "css/chroma.css") (resources.Get "css/main.css") (resources.Get "css/assistant.css") | resources.Concat "css/main.bundle.css" }}
+{{ if hugo.IsProduction }}{{ $css = $css | minify | fingerprint }}{{ else }}{{ $css = $css | fingerprint }}{{ end }}
+<link rel="stylesheet" href="{{ $css.RelPermalink }}">
+{{/* Inline :root overrides from site params, emitted AFTER the bundle so they
+     win over the matching defaults in tokens.css (same specificity, later wins).
+     Only emitted when set; tokens.css holds the defaults. */}}
+<style>
+:root{
+{{- with $p.accent }}--accent:{{ . }};{{ end }}
+{{- with $p.accentDark }}--accent-dark:{{ . }};{{ end }}
+{{- with $p.summaryColor }}--post-summary:{{ . }};{{ end }}
+{{- with $p.coverColor }}--cover-color:{{ . }};{{ end }}
+{{- $color := `^(#[0-9A-Fa-f]{3,8}|rgba?\([0-9, .%]+\)|hsla?\([0-9, .%]+\))$` }}
+{{- with $p.topbarBg }}{{ if findRE $color . }}--topbar-bg:{{ . }};{{ end }}{{ end }}
+{{- with $p.topbarFg }}{{ if findRE $color . }}--topbar-fg:{{ . }};{{ end }}{{ end }}
+{{- with $p.logoHeight }}{{ if findRE `^[0-9.]+(rem|em|px|%)$` . }}--brand-logo-height:{{ . }};{{ end }}{{ end }}
+{{- with $p.postTitleSize }}{{ if findRE `^[0-9.]+(rem|em|px|%)$` . }}--post-title-size:{{ . }};{{ end }}{{ end }}
+{{- with $p.postTitleFont }}{{ if findRE $safe . }}--post-title-font:{{ . }};{{ end }}{{ end }}
+{{- with $p.tocFont }}{{ if findRE $safe . }}--toc-font:{{ . }};{{ end }}{{ end }}
+{{- with $p.postListTitleFont }}{{ if findRE $safe . }}--post-list-title-font:{{ . }};{{ end }}{{ end }}
+{{- with $p.postListTitleSize }}{{ if findRE `^[0-9.]+(rem|em|px|%)$` . }}--post-list-title-size:{{ . }};{{ end }}{{ end }}
+{{- with index $fonts "body" }}{{ if findRE $safe . }}--font-body:{{ . }};{{ end }}{{ end }}
+{{- with index $fonts "heading" }}{{ if findRE $safe . }}--font-heading:{{ . }};{{ end }}{{ end }}
+{{- with index $fonts "mono" }}{{ if findRE $safe . }}--font-mono:{{ . }};{{ end }}{{ end }}
+}
+{{/* --accent is the one token with a distinct dark value. Re-assert the dark
+     accent here so the :root override above (light) does not leak into dark
+     mode at equal specificity. Mirrors the rule in tokens.css. */}}
+{{- if or $p.accent $p.accentDark $p.bgDark }}
+{{- $dark := "" }}
+{{- if or $p.accent $p.accentDark }}{{ $dark = "--accent:var(--accent-dark,#a78bfa);" }}{{ end }}
+{{- with $p.bgDark }}{{ if findRE $color . }}{{ $dark = printf "%s--bg:%s;--bg-subtle:color-mix(in srgb,%s,#fff 7%%);--border:color-mix(in srgb,%s,#fff 14%%);--bg-code:color-mix(in srgb,%s,#000 35%%);" $dark . . . . }}{{ end }}{{ end }}
+[data-theme="dark"]{ {{- $dark | safeCSS -}} }
+{{- end }}
+</style>
+{{- /* dinery: the brand's blue in place of the theme's purple tints. */}}
+<style>
+:root{--doodle-font:"Fira Sans",-apple-system,"Segoe UI",sans-serif;--sidebar-active-bg:#e5ebfb;--doodle-accent:#3d63dd;--doodle-node-bg:#e5ebfb;--doodle-node-text:#1d2133;--doodle-alt-bg:#eef2fd;--doodle-alt-border:#6f8dff;--doodle-cluster-bg:#f7f9fe;--doodle-cluster-border:#c3cff5;--doodle-tertiary-bg:#f7f9fe;--doodle-note-bg:#eef2fd}
+[data-theme="dark"]{--sidebar-active-bg:#141c33;--doodle-node-text:#eef0f5;--doodle-text:#dcdfe8;--doodle-tertiary-text:#cdd2e0;--doodle-edge-label-bg:#000;--doodle-accent:#6f8dff;--doodle-node-bg:#141c33;--doodle-alt-bg:#1a2340;--doodle-alt-border:#4d68c9;--doodle-cluster-bg:#0a0e1a;--doodle-cluster-border:#2a3866;--doodle-tertiary-bg:#0d1220;--doodle-note-bg:#1a2340}
+code,pre,kbd{font-variant-ligatures:none}
+.callout-note{--cl-accent:#2d4fc0;--cl-bg:rgba(61,99,221,.09)}[data-theme="dark"] .callout-note{--cl-accent:#8aa2ff;--cl-bg:rgba(111,141,255,.12)}
+.section-index{list-style:none;padding:0}.section-index li{padding:.6rem 0;border-bottom:1px solid var(--border)}.section-index span{color:var(--fg-muted)}
+</style>

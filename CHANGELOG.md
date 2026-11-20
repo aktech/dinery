@@ -1,0 +1,76 @@
+# Changelog
+
+All notable changes to dine are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow [Semantic Versioning](https://semver.org/). Every passing commit on `main` is also published as an `edge` build ([docs/deploy.md](docs/deploy.md)); this file lists tagged releases and what is on `main` since the last one.
+
+## [Unreleased]
+
+### Getting ready to open source
+
+- Docs a newcomer needs: an install guide ([docs/install.md](docs/install.md)), self-hosting a single machine or a fleet ([docs/self-hosting.md](docs/self-hosting.md)), the security model for operators ([docs/security.md](docs/security.md)), a contributing guide that works on a fresh machine, and this changelog.
+- Security reports go through GitHub's private vulnerability reporting.
+
+### Added since 0.1.3
+
+- **Fleet control plane:** one machine holds the fleet's credentials, profile, schedules and workflows in a SQLite database with every secret sealed under a key kept outside the data directory; workers fetch only what their sandboxes are granted ([docs/control-plane.md](docs/control-plane.md)).
+- **Self-update:** CI can sign every passing commit on `main` and publish it as `edge`, and machines verify the signature, install one machine at a time, check that no agent was disturbed, and roll back otherwise ([docs/deploy.md](docs/deploy.md)). It needs the project's release signing key, which has not been made yet.
+- **Moving work with nothing installed:** Resume on my computer shows one line, `curl -fsSL https://<app>/handoff/<code> | sh`, that streams the pack over HTTPS; `curl -fsSL https://<app>/handoff | sh` sends a clone's work and conversation to a new sandbox after you approve its code in the app (OAuth 2.0 device grant). Packs leave out the history the other side has: 151 MB to under 1 KB for a large repository ([docs/work-handoff.md](docs/work-handoff.md)).
+- **Fixed:** the pack the resume line runs failed on macOS with a syntax error near `;;`: macOS `sh` (bash 3.2) cannot parse a `case` pattern without its leading `(` inside `$(...)`. CI now parses every script a person's computer runs in bash 3.2.57 and dash.
+- **Fixed:** the handoff line from a clone of a private repository with an SSH remote started a sandbox that could not fetch the history, and printed success anyway. The line now asks the remote over HTTPS, with no sign-in, which branches it shows anyone; the pack leaves out only those, and sends the whole history when it shows none. It prints the sandbox's steps until the agent runs, and exits non-zero with the reason when the sandbox fails.
+- **Fixed:** an agent started from the handoff line with "default credentials" off had no model sign-in ("Not logged in"). It now always gets the sign-in `dine new` would give it, through the proxy; the switch, now worded as service credentials (GitHub, clouds and others), governs the rest.
+- **Fixed:** an agent's terminal in the app could show a broken screen (a status line drawn over the input box, words split at the edges) while the agent's own screen was fine. Every viewer of an agent shares one terminal size: a phone opening the agent resized it, and the desktop kept drawing at its own width; a reattach replayed output written at old widths at the new one. The session now tells every viewer each size in line with its output and replays history at the sizes it was written at; the viewer that types, taps, focuses or attaches last sets the size, as in tmux.
+- **Self-hosted relay** with `dine relay enable`, admitting only fleet members ([docs/relay.md](docs/relay.md)).
+- **gVisor backend** for Linux machines without KVM.
+- **Credentials without secrets in the sandbox** for more services: connectors for GitHub, Google and Cloudflare; AWS, Google Cloud and Azure; Kubernetes clusters; PostgreSQL databases; SSH keys; Chrome profiles signed in through a cookie proxy ([docs/connectors.md](docs/connectors.md), [docs/cloud.md](docs/cloud.md), [docs/kubernetes.md](docs/kubernetes.md), [docs/databases.md](docs/databases.md), [docs/ssh-keys.md](docs/ssh-keys.md), [docs/browser-profiles.md](docs/browser-profiles.md)).
+- **Schedules, workflows and delegation:** agents on a cron, saved agents with locked settings, and agents that start agents ([docs/schedules.md](docs/schedules.md), [docs/workflows.md](docs/workflows.md), [docs/delegation.md](docs/delegation.md)).
+- **More agents:** Pi, Gemini, OpenCode, Aider, Antigravity, Cursor, Amp, Copilot, Qwen and Kimi beside Claude Code and Codex, and bare agents with none of your profile ([docs/agents.md](docs/agents.md), [docs/bare.md](docs/bare.md)).
+- **Notifications** by email, Web Push and the app's bell; **people and roles** behind a sign-in proxy ([docs/notifications.md](docs/notifications.md), [docs/users.md](docs/users.md)).
+- **Linux desktop app** (Tauri) ([docs/desktop.md](docs/desktop.md)).
+- **Releases for Apple-silicon Macs:** each release carries dine for `aarch64` macOS and the Mac app as a `.dmg`, and its one `install.sh` installs on Linux and on Macs ([docs/macos.md](docs/macos.md), [docs/deploy.md](docs/deploy.md#releasing-a-version)).
+- **Artifacts**, **phone calls** an agent places after you approve them, **voice**, **pausing idle sandboxes**, file drop, live resize and host usage ([docs/artifacts.md](docs/artifacts.md), [docs/calls.md](docs/calls.md), [docs/voice.md](docs/voice.md), [docs/pause.md](docs/pause.md)).
+
+### Changed since 0.1.3
+
+- Devices sign in by being added at a machine (`dine device add`); pairing links and Google sign-in are gone.
+
+### Security since 0.1.3
+
+- Google Antigravity (`agy`) is Google's own build from Google's storage (1.5.21, checked against the SHA-512 Google's updater publishes), in the base image, instead of a GitHub release installed in each sandbox. `scripts/agy-pin.py` finds and checks the next build to pin ([docs/agents.md](docs/agents.md#google-antigravity)).
+- Findings of the November 2026 review fixed, among them: a compromised worker can no longer read every credential of the fleet, a stolen data directory no longer opens any secret, credentials are swapped only into their named header, and credential-minting calls to AWS, Google Cloud, Azure, Cloudflare and Kubernetes are refused ([docs/notes/security-review-2026-11.md](docs/notes/security-review-2026-11.md)).
+
+## [0.1.3] - 2026-11-21
+
+### Changed
+
+- Release builds attest their provenance only when the repository is public.
+
+## [0.1.2] - 2026-11-21
+
+### Changed
+
+- The release workflow installs Docker and the GitHub CLI only when the runner lacks them.
+
+## [0.1.1] - 2026-11-21
+
+### Changed
+
+- CI and releases run on self-hosted runners.
+
+## [0.1.0] - 2026-11-21
+
+First release.
+
+### Added
+
+- `dine new` runs an agent (Claude Code, Codex or any command) in a persistent terminal inside a microVM sandbox.
+- The web app signs in once over iroh and shows every agent's terminal; previews open any sandbox port from the app or the desktop.
+- Change a running sandbox's credentials, network, mounts and resources; add projects and agents to it.
+- `dine invite` and `dine join` add machines to a fleet.
+- Web Push when an agent needs input, finishes or exits.
+- Watch and click the sandbox's Chrome from any screen.
+- A one-command installer with pinned, checksummed downloads.
+
+[Unreleased]: https://github.com/aktech/dinery/compare/v0.1.3...HEAD
+[0.1.3]: https://github.com/aktech/dinery/compare/v0.1.2...v0.1.3
+[0.1.2]: https://github.com/aktech/dinery/compare/v0.1.1...v0.1.2
+[0.1.1]: https://github.com/aktech/dinery/compare/v0.1.0...v0.1.1
+[0.1.0]: https://github.com/aktech/dinery/releases/tag/v0.1.0

@@ -1,0 +1,270 @@
+/* /hosts (main.tsx HostsPage): title and totals with Add machine, a red banner for each machine that does not
+   answer, an even grid of machine cards, and a dashed link to Network under them. */
+
+.hosts-page {
+	max-width: 1024px;
+}
+
+.hosts-head {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 24px;
+	flex-wrap: wrap;
+}
+
+.hosts-head h1 {
+	margin: 0;
+	font-size: var(--fs-3xl);
+	font-weight: var(--weight-medium);
+	letter-spacing: -0.02em;
+}
+
+.hosts-head .sub {
+	margin: 8px 0 0;
+	color: var(--ink-3);
+}
+
+.hosts-away {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	margin-top: 28px;
+	padding: 16px 18px;
+	border: 1px solid color-mix(in srgb, var(--danger) 30%, var(--line));
+	border-radius: 12px;
+	background: color-mix(in srgb, var(--danger) 6%, var(--surface));
+	color: var(--danger);
+}
+
+.hosts-away-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+
+.hosts-away-text b {
+	color: var(--ink);
+	font-size: var(--fs-sm);
+	font-weight: var(--weight-medium);
+}
+
+.hosts-away-text span {
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.hosts-away .btn {
+	height: 34px;
+	min-height: 34px;
+	border: 1px solid var(--line-strong);
+	border-radius: 9px;
+	font-size: var(--fs-xs);
+}
+
+/* Even columns, as many as fit at 320px or more; a track is never wider than the page, so nothing overflows. */
+.hosts-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+	gap: 14px;
+	margin: 28px 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.host-card {
+	min-width: 0;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	background: var(--surface-2);
+	transition: border-color var(--m-fast, 150ms) var(--m-out, ease-out);
+}
+
+.host-card:hover {
+	border-color: var(--line-strong);
+}
+
+.host-card.off {
+	border-color: color-mix(in srgb, var(--danger) 25%, var(--line));
+}
+
+.host-card.off .host-card-btn {
+	opacity: 0.7;
+}
+
+.host-card-btn {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	width: 100%;
+	padding: 18px;
+	border: 0;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+	cursor: pointer;
+}
+
+.host-card-btn:focus-visible {
+	outline: 1.5px solid var(--focus);
+	outline-offset: -1.5px;
+	border-radius: 14px;
+}
+
+.host-card-top {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding-bottom: 16px;
+	border-bottom: 1px solid var(--line);
+}
+
+.host-tile {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 40px;
+	height: 40px;
+	border-radius: 10px;
+	font-size: var(--fs-md);
+	font-weight: var(--weight-medium);
+}
+
+/* A machine that names its OS: its logo's chip is the tile; Apple's mark in the text colour on a quiet plate. */
+.host-tile.os {
+	background: color-mix(in srgb, var(--ink) 6%, transparent);
+	color: var(--ink-2);
+}
+
+.host-tile.os > .os-chip {
+	border-radius: 10px;
+}
+
+.host-tile.os > svg {
+	width: 22px;
+	height: 22px;
+}
+
+.host-card-id {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+}
+
+.host-card-name {
+	overflow: hidden;
+	color: var(--ink);
+	font-size: var(--fs-md);
+	font-weight: var(--weight-medium);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.host-card-os {
+	overflow: hidden;
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.host-card-state {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.host-card-state i {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--ink-4);
+}
+
+.host-card-state i.on {
+	background: var(--ok);
+}
+
+.host-card-state i.off {
+	background: var(--danger);
+}
+
+.host-card-n {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+}
+
+.host-card-n b {
+	color: var(--ink);
+	font-size: var(--fs-2xl);
+	font-weight: var(--weight-regular);
+	line-height: 1;
+	font-variant-numeric: tabular-nums;
+}
+
+.host-card-n small {
+	margin-top: 4px;
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.host-card-use {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 16px;
+}
+
+.host-gauge {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.host-gauge-head {
+	display: flex;
+	justify-content: space-between;
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.host-gauge-n {
+	color: var(--ink-2);
+	font-family: var(--font-mono);
+}
+
+.hosts-net {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 28px;
+	padding: 16px 18px;
+	border: 1px dashed var(--line-strong);
+	border-radius: 12px;
+	color: var(--ink-2);
+	font-size: var(--fs-sm);
+	text-decoration: none;
+}
+
+.hosts-net:hover {
+	border-color: var(--ink-4);
+	color: var(--ink);
+}
+
+.hosts-net-go {
+	margin-left: auto;
+	color: var(--ink-3);
+}
+
+@media (max-width: 719px) {
+	.hosts-away {
+		flex-wrap: wrap;
+	}
+}

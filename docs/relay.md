@@ -1,0 +1,100 @@
+---
+title: Self-host a relay
+weight: 13
+description: Run your fleet's own relay on a machine with a public address, so no traffic goes through n0's public relays.
+---
+
+# Self-host a relay
+
+At the end of this guide every machine and device of your fleet connects through a relay you run, which lets in only your fleet's members, and no traffic goes to n0's public relays.
+
+By default, machines and devices reach each other through the public iroh relays run by n0. A relay only forwards encrypted traffic and sees public keys, never content ([relays](concepts/relays.md)). Running your own is optional.
+
+## Prerequisites
+
+- A machine of the fleet with a public IP address, dinery installed and `dined` running.
+- A DNS name for the relay, such as `relay.example.com`.
+
+## Steps
+
+1. At your DNS provider, add an `A` record (and `AAAA` for IPv6) for `relay.example.com` with the machine's public address.
+2. Open these ports to the machine (in its firewall, and the cloud's security group if it has one): TCP 443, TCP 80, UDP 7842, and TCP 7843 if you will connect AWS accounts.
+3. On that machine, install and start the relay:
+
+   ```sh
+   dine relay enable --host relay.example.com --contact admin@example.com
+   ```
+
+   The contact is the email for the Let's Encrypt account. If it stops because the relay may not use ports 80 and 443, run the `sudo ... dine relay allow-ports ...` line it prints, once, then run `dine relay enable` again.
+4. Check it, and repeat until every line says `ok`:
+
+   ```sh
+   dine relay check
+   ```
+
+5. On any machine of the fleet, move everyone to it:
+
+   ```sh
+   dine relay set https://relay.example.com
+   ```
+
+**What you should see:** `dine relay` on any machine lists every machine at the new relay, none "not moved yet". Open apps reconnect by themselves within seconds; running agents keep running.
+
+## What `dine relay enable` does
+
+- Downloads n0's iroh-relay at the version dinery uses, checks it against a SHA-256 pinned in dinery, and installs it in `~/.local/share/dine/relay/`.
+- Gets a Let's Encrypt certificate and writes the relay's config, with rate limits and access limited to the fleet.
+- Runs it as the user service `dine-relay.service`, plus `dine-connect-callback.service` for Connect AWS, and keeps them running at boot.
+- Has `dined` answer the relay's access checks on `127.0.0.1:7436`.
+
+Run it again to change the name or contact, or to repair. It restarts the relay only when something changed. No secret is involved: the relay holds no key of the fleet.
+
+## Who the relay lets in
+
+Only current members of the fleet (machines, devices), checked every time one connects. A key revoked on any machine is refused within seconds. So a new phone can ask to join, up to 16 unknown keys may connect in any 10 minutes; they can only ask to join. If someone fills those places, `dine device add` still lets a device in.
+
+> [!NOTE]
+> A preview opened from a phone through the fleet's own relay is refused for now; previews then work on the home network, or at their own HTTPS address ([previews](previews.md)).
+
+## Ports
+
+| Port | For |
+| --- | --- |
+| TCP 443 | The relay, and Let's Encrypt's certificate check |
+| TCP 80 | iroh's captive-portal probe |
+| UDP 7842 | Address discovery, so machines behind NAT can connect directly |
+| TCP 7843 | Connect AWS's callback |
+| TCP 7436 on 127.0.0.1 | `dined`'s access check. Never open it. |
+
+## Connect AWS's callback
+
+When you connect an AWS account, the CloudFormation stack reports back to `https://relay.example.com:7843/dine/aws-connect` ([cloud accounts](cloud.md#once-per-fleet)). `dine relay enable` sets this up as `dine-connect-callback.service`, a process of its own, so restarting `dined` never stops it. It accepts only one-time codes the control plane issued. Calls that arrive while `dined` is down are kept and handled when it is back.
+
+## Check that no traffic goes to n0
+
+1. `dine relay` on any machine: every machine is at the fleet relay.
+2. On each Linux machine, look for connections to n0's relays:
+
+   ```sh
+   for h in euc1-1 use1-1 usw1-1 aps1-1; do getent ahosts $h.relay.n0.iroh.link; done | awk '{print $1}' | sort -u > /tmp/n0
+   ss -tnp | grep -F -f /tmp/n0 || echo "no connection to n0"
+   ```
+
+3. In the app, the browser's network panel shows WebSockets only to your relay.
+
+A separately hosted web app or the desktop app learns the relay from `config.json`: run `dine web-config` again and replace the file.
+
+## Undo
+
+```sh
+dine relay reset
+dine relay disable
+```
+
+`dine relay reset` (on any machine) moves the fleet back to n0's relays. Then `dine relay disable` on the relay's machine stops the relay.
+
+## Related
+
+- [Relays](concepts/relays.md)
+- [Self-hosting](self-hosting.md)
+- [Add a second machine](second-machine.md)

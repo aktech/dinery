@@ -1,0 +1,52 @@
+{
+ "data": {
+  "viewer": {
+   "login": "octocat",
+   "avatarUrl": "https://avatars.githubusercontent.com/u/583231?v=4"
+  },
+  "search": {
+   "nodes": [
+    {
+     "__typename": "Issue",
+     "number": 40,
+     "title": "Flaky upload test",
+     "url": "https://github.com/acme/widget/issues/40",
+     "createdAt": "2026-11-21T09:00:00Z",
+     "updatedAt": "2026-11-21T09:00:00Z",
+     "author": {
+      "login": "hubot"
+     },
+     "repository": {
+      "nameWithOwner": "acme/widget",
+      "owner": {
+       "avatarUrl": "https://avatars.githubusercontent.com/u/9919?v=4"
+      }
+     },
+     "comments": {
+      "nodes": []
+     }
+    },
+    {
+     "__typename": "Issue",
+     "number": 41,
+     "title": "Old chore",
+     "url": "https://github.com/acme/widget/issues/41",
+     "createdAt": "2026-11-01T09:00:00Z",
+     "updatedAt": "2026-11-01T09:00:00Z",
+     "author": {
+      "login": "hubot"
+     },
+     "repository": {
+      "nameWithOwner": "acme/widget",
+      "owner": {
+       "avatarUrl": "https://avatars.githubusercontent.com/u/9919?v=4"
+      }
+     },
+     "comments": {
+      "nodes": []
+     }
+    }
+   ]
+  }
+ }
+}

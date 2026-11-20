@@ -1,0 +1,57 @@
+name: cargo-deps
+description: >-
+  Third-party crates only, compiled, in cargo's target dir: restored from the
+  Actions cache, or (save) saved with this repo's own crates removed, so a
+  restore never holds compiled first-party code and cargo always builds that
+  from the checkout. Keyed on the toolchain, then the lockfile; a miss
+  restores the newest entry for the same toolchain.
+inputs:
+  name:
+    description: Which build the target dir is for (the cache key's prefix)
+    required: true
+  target-dir:
+    description: cargo's target dir
+    default: target
+  lockfile:
+    description: The Cargo.lock the build resolves with
+    default: Cargo.lock
+  save:
+    description: "'true' saves instead of restoring; run it as the job's last step"
+    default: "false"
+  hit:
+    description: "save: the restore's cache-hit output; 'true' skips the save, the cache already holds this key"
+    default: "false"
+outputs:
+  cache-hit:
+    description: "'true' when the restore found this exact key"
+    value: ${{ steps.restore.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - if: inputs.save != 'true'
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ${{ inputs.target-dir }}
+        key: cargo-deps-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles(inputs.lockfile) }}
+        restore-keys: cargo-deps-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-
+    # The workspace's crates are all named dine*: their outputs, fingerprints
+    # and build-script dirs go, the third-party ones stay.
+    - if: inputs.save == 'true' && inputs.hit != 'true'
+      shell: bash
+      env:
+        TARGET_DIR: ${{ inputs.target-dir }}
+      run: |
+        set -euo pipefail
+        [ -d "$TARGET_DIR" ] || exit 0
+        find "$TARGET_DIR" -mindepth 1 \( -name 'dine*' -o -name 'libdine*' \) -prune -print0 | xargs -0 rm -rf
+        du -sh "$TARGET_DIR"
+    - if: inputs.save == 'true' && inputs.hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ${{ inputs.target-dir }}
+        key: cargo-deps-${{ inputs.name }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-${{ hashFiles(inputs.lockfile) }}

@@ -1,0 +1,34 @@
+# Where scripts/owner-check.py may find a private pattern's rule, and why.
+# Format: <rule> <path-glob>  # reason
+lan web/src/voice-settings-view.ts  # names 192.168/16 among the private ranges a speech engine may use
+lan web/src/voice-settings-view.test.ts  # tests that 192.168/16 counts as a private range
+pocket-tts web/src/voice-*  # Pocket TTS is a speech engine dine supports
+pocket-tts web/src/demo-connectors.ts  # the demo's speech settings use the Pocket TTS engine
+box web/src/styles.css  # the "Cascadia Box" font face for box-drawing glyphs
+box web/src/terminal-type.ts  # the "Cascadia Box" font face for box-drawing glyphs
+box web/src/terminal-type.test.ts  # the "Cascadia Box" font face for box-drawing glyphs
+box web/src/ui.tsx  # lucide's Box icon
+homelab scripts/owner-check.allow  # this file names the rules
+traefik scripts/owner-check.allow  # this file names the rules
+pocket-tts scripts/owner-check.allow  # this file names the rules
+pocket-tts docs/voice.md  # Pocket TTS is dine's default text-to-speech engine
+pocket-tts docs/speech-services.md  # documents installing Pocket TTS, an optional speech service
+pocket-tts scripts/speech/*  # installs Pocket TTS, an optional speech service
+traefik docs/users.md  # Traefik is the example proxy for the optional LAN-open setup; dine lan-proxy prints its config
+traefik docs/previews.md  # Traefik is the example proxy for optional preview domains
+traefik docs/self-hosting.md  # Traefik is the example proxy for the optional LAN-open setup
+box docs/artifacts.md  # a Mermaid class named box
+box scripts/owner-check.allow  # reasons name fonts and icons called Box
+lan docs/notes/open-source-audit.md  # says no addresses in that range were found
+box crates/dine-guest/src/artifact-guide.md  # `box` is a Mermaid class name in the diagram style, not a machine
+lan crates/dine/src/gvisor.rs  # 192.168.0.0/16 in the list of private ranges refused to sandboxes
+lan crates/dine/src/egress/tests.rs  # checks a 192.168.x address counts as private
+traefik crates/dine/src/lan_open.rs  # `dine lan-proxy` prints a Traefik file-provider config
+traefik crates/dine/tests/lan_proxy.rs  # checks the Traefik config `dine lan-proxy` prints
+pocket-tts crates/dine-proto/src/voice.rs  # Pocket TTS is a supported speech server API
+pocket-tts crates/dine-proto/tests/voice.rs  # tests the Pocket TTS speech API kind
+pocket-tts crates/dine/src/cli_voice.rs  # `dine voice speak --api pocket-tts`
+pocket-tts crates/dine/src/speech.rs  # speaks through the Pocket TTS API
+pocket-tts crates/dine/tests/voice_daemon.rs  # stands in for a Pocket TTS server
+pocket-tts crates/dine/tests/voice_live.rs  # speaks through a Pocket TTS server
+lan scripts/owner-check.allow  # reasons name the 192.168/16 range

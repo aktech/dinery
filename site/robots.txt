@@ -1,0 +1,5 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://dinery.aktech.app/sitemap.xml
+Sitemap: https://dinery.aktech.app/docs/sitemap.xml

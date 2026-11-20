@@ -1,0 +1,608 @@
+//! The grant ledger on the control plane (`crate::grants`), and what a
+//! worker does to be granted: it hands on the proof a sandbox's grants came
+//! with, and reports its sandboxes once after the upgrade.
+
+use super::Daemon;
+use crate::authz::Principal;
+use crate::grants::{Allowance, Ledger, OFFER_MS, Offer};
+use crate::vault::Credential;
+use dine_proto::control::{GrantProof, ImportedGrant, Secret};
+use dine_proto::schedule::{Run, Schedule};
+use dine_proto::{Request, Response, WorkspaceId};
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+tokio::task_local! {
+    /// The proof the request being answered came with: a device's signature.
+    pub(crate) static PROOF: Option<GrantProof>;
+}
+
+/// The proof of the request being answered, if it came signed.
+pub(super) fn current_proof() -> Option<GrantProof> {
+    PROOF.try_with(Clone::clone).ok().flatten()
+}
+
+/// Why a worker cannot grant from its own socket.
+pub(super) const NEEDS_DEVICE: &str = "credentials and Chrome profiles reach a sandbox on a worker only when the app or a device of the fleet asks (or a schedule or workflow starts it): grant them from the app, start the agent on the control plane, or sign this machine's CLI in as a device with dine device key";
+
+impl Daemon {
+    /// On a worker, a signed request's signature checked as the control
+    /// plane will check it, so a bad one is refused at once instead of
+    /// failing the sandbox later: made for this machine, recently, by a
+    /// device of the fleet. The control plane still decides.
+    pub(crate) fn check_signed(&self, proof: &GrantProof) -> Result<(), String> {
+        let GrantProof::Signed { signature, request } = proof else {
+            return Ok(());
+        };
+        if self.is_control_plane() {
+            return Ok(());
+        }
+        let me = self.identity.public().to_string();
+        let v = crate::grants::verify(signature, request, &me, super::now_ms())?;
+        if !self.is_client(&v.key) {
+            return Err(
+                "signed by a key that is no device of the fleet: admit it with dine device add"
+                    .into(),
+            );
+        }
+        Ok(())
+    }
+
+    /// Reads, changes and saves the ledger, one change at a time.
+    fn ledger_edit<T>(&self, f: impl FnOnce(&mut Ledger) -> T) -> anyhow::Result<T> {
+        let db = self
+            .db
+            .as_ref()
+            .ok_or_else(|| anyhow::anyhow!("{} is not the fleet's control plane", self.name()))?;
+        let _one = self.ledger.lock().unwrap();
+        let mut l: Ledger = db.doc_get(crate::grants::DOC)?.unwrap_or_default();
+        let before = l.clone();
+        let out = f(&mut l);
+        if l != before {
+            db.doc_put(crate::grants::DOC, &l)?;
+        }
+        Ok(out)
+    }
+
+    /// On the control plane at start: the machines of the fleet now may
+    /// each report their sandboxes' grants once.
+    pub(super) fn begin_ledger(&self) {
+        let me = self.identity.public().to_string();
+        let machines: Vec<String> = self
+            .other_machines()
+            .into_iter()
+            .map(|m| m.id)
+            .filter(|m| *m != me)
+            .collect();
+        if let Err(e) = self.ledger_edit(|l| l.begin(machines)) {
+            tracing::warn!("the grant ledger: {e:#}");
+        }
+    }
+
+    /// `Request::GrantLedger`.
+    pub(super) fn grant_ledger(&self) -> anyhow::Result<Response> {
+        let l = self.ledger_edit(|l| l.clone())?;
+        Ok(Response::GrantLedger {
+            ledger: serde_json::to_value(l)?,
+        })
+    }
+
+    /// `Request::CpGrantImport` from `machine`.
+    pub(super) fn cp_grant_import(
+        &self,
+        machine: &str,
+        grants: Vec<ImportedGrant>,
+    ) -> anyhow::Result<Response> {
+        let now = super::now_ms();
+        self.ledger_edit(|l| {
+            if !l.may_import.remove(machine) {
+                return;
+            }
+            for g in grants {
+                // Never widens what a sandbox was granted with a proof.
+                if l.row(machine, &g.workspace).is_some() {
+                    continue;
+                }
+                let row = l
+                    .rows
+                    .entry(machine.to_owned())
+                    .or_default()
+                    .entry(g.workspace.clone())
+                    .or_default();
+                row.credentials.extend(g.credentials.iter().cloned());
+                row.chrome.extend(g.chrome);
+                row.asked_by = "the worker, at the upgrade".into();
+                row.at_ms = now;
+                row.imported = true;
+                l.log(
+                    now,
+                    machine,
+                    Some(&g.workspace),
+                    "imported",
+                    &g.credentials,
+                    "reported once by the worker at the upgrade",
+                );
+            }
+        })?;
+        Ok(Response::Ok)
+    }
+
+    /// The credentials a person may grant a new sandbox without naming
+    /// them: their defaults, for the agent preset `preset` when known.
+    fn default_bound(
+        &self,
+        who: &Principal,
+        preset: Option<&str>,
+    ) -> anyhow::Result<BTreeSet<String>> {
+        let mine = self.vault_of(who)?;
+        Ok(match preset.and_then(crate::presets::find) {
+            Some(p) => crate::policy::default_credentials(&mine, &crate::presets::sign_ins(p))
+                .granted
+                .into_iter()
+                .collect(),
+            None => mine
+                .into_iter()
+                .filter(|c| c.granted_by_default() || c.connection.is_some())
+                .map(|c| c.name)
+                .collect(),
+        })
+    }
+
+    /// The credential an agent of preset `preset` started by `who` signs
+    /// in to its model with (`StartTune::sign_in`).
+    fn sign_in_bound(
+        &self,
+        who: &Principal,
+        preset: Option<&str>,
+    ) -> anyhow::Result<BTreeSet<String>> {
+        let Some(p) = preset.and_then(crate::presets::find) else {
+            return Ok(BTreeSet::new());
+        };
+        let mine = self.vault_of(who)?;
+        Ok(
+            crate::policy::sign_in_credentials(&mine, &crate::presets::sign_ins(p))
+                .into_iter()
+                .collect(),
+        )
+    }
+
+    /// The stored credentials `who` sees.
+    fn vault_of(&self, who: &Principal) -> anyhow::Result<Vec<Credential>> {
+        let scope = crate::scope::Scope::of(who);
+        Ok(self
+            .vault
+            .list()?
+            .into_iter()
+            .filter(|c| scope.sees(&c.name))
+            .collect())
+    }
+
+    /// Chrome profile ids `names` are for `who`; unknown ones none.
+    async fn chrome_ids(&self, names: &[String], who: &Principal) -> BTreeSet<String> {
+        let mut out = BTreeSet::new();
+        for n in names {
+            if let Ok(c) = self.chrome_choose_all(std::slice::from_ref(n), who).await {
+                out.extend(c.into_iter().map(|c| c.profile));
+            }
+        }
+        out
+    }
+
+    /// What a device's signed request lets a sandbox on `machine` hold,
+    /// checked with the signer's own rights; and the signature's nonce.
+    async fn signed_allowance(
+        &self,
+        machine: &str,
+        signature: &dine_proto::control::Signature,
+        request: &str,
+    ) -> Result<(Allowance, String), String> {
+        let v = crate::grants::verify(signature, request, machine, super::now_ms())?;
+        if !self.is_client(&v.key) {
+            return Err("signed by a key that is no device of the fleet".into());
+        }
+        let p = match &v.as_user {
+            None => Principal::Client(v.key),
+            Some(email) => match self.profile().users.get(email) {
+                Some(role) => Principal::User {
+                    email: email.clone(),
+                    role: *role,
+                },
+                None => return Err(format!("{email} may not sign in to this fleet")),
+            },
+        };
+        if !crate::authz::authorize(&p, &v.request, super::now()) {
+            return Err("the signer may not ask that".into());
+        }
+        let scope = crate::scope::Scope::of(&p);
+        match &v.request {
+            // The sandbox is on `machine`: the control plane has only its
+            // ledger row, which says whose it is.
+            Request::UpdatePolicy { workspace, change } => {
+                let owner = self
+                    .ledger_edit(|l| l.row(machine, workspace).map(|r| r.person.clone()))
+                    .map_err(|e| format!("{e:#}"))?
+                    .ok_or_else(|| format!("{workspace} on that machine holds no grant"))?;
+                if !p.sees_owner(&self.profile().users, owner.as_deref()) {
+                    return Err("that agent belongs to someone else".into());
+                }
+                if let dine_proto::PolicyChange::Grant { credential } = change {
+                    Self::may_lend(owner.as_deref(), credential, &scope.shown(credential))?;
+                }
+            }
+            r => self.member_scope(&p, r)?,
+        }
+        let mut a = Allowance {
+            person: p.email(),
+            asked_by: match &v.as_user {
+                Some(e) => format!("{e} through the sign-in gateway {}", v.key.fmt_short()),
+                None => format!("the device {}", v.key.fmt_short()),
+            },
+            ..Allowance::default()
+        };
+        match v.request {
+            Request::New {
+                credentials,
+                agent,
+                browser_profiles,
+                delegate,
+                bare,
+                tune,
+                ..
+            } => {
+                let credentials = match bare {
+                    Some(_) => Some(credentials.unwrap_or_default()),
+                    None => credentials,
+                };
+                a.credentials = match credentials {
+                    Some(l) => l.into_iter().filter(|c| scope.sees(c)).collect(),
+                    None => self
+                        .default_bound(&p, agent.harness.preset_id())
+                        .map_err(|e| format!("{e:#}"))?,
+                };
+                if tune.sign_in && bare.is_none() {
+                    a.credentials.extend(
+                        self.sign_in_bound(&p, agent.harness.preset_id())
+                            .map_err(|e| format!("{e:#}"))?,
+                    );
+                }
+                a.chrome = self.chrome_ids(&browser_profiles, &p).await;
+                a.delegate = delegate;
+            }
+            Request::UpdatePolicy { workspace, change } => {
+                if let dine_proto::PolicyChange::Grant { credential } = change
+                    && scope.sees(&credential)
+                {
+                    a.credentials.insert(credential);
+                }
+                a.workspace = Some(workspace);
+            }
+            Request::ChromeProfileSignIn { name, .. } => {
+                a.chrome = self.chrome_ids(std::slice::from_ref(&name), &p).await;
+            }
+            Request::DbTest { name } => {
+                let stored = match scope.sees(&name) {
+                    true => Some(name),
+                    false => scope.stored_name(&name).ok(),
+                };
+                a.credentials.extend(stored.filter(|s| scope.sees(s)));
+            }
+            _ => return Err("that request grants nothing".into()),
+        }
+        Ok((a, v.nonce))
+    }
+
+    /// On the control plane, before it has `machine` boot run `run`: the
+    /// run's sandbox there may hold what the run is given, once.
+    pub(super) async fn grant_offer(
+        &self,
+        machine: &str,
+        run: &Run,
+        s: &Schedule,
+        def: Option<&dine_proto::agents::AgentDef>,
+    ) {
+        let r = async {
+            let who = self.run_principal(run, s).map_err(anyhow::Error::msg)?;
+            let known = self.vault.list()?;
+            let t = &s.target;
+            let mut a = Allowance {
+                person: who.email(),
+                asked_by: format!("the run {} of {}", run.id, s.name),
+                delegate: t.delegate,
+                ..Allowance::default()
+            };
+            let mut ids: Vec<String> = Vec::new();
+            match &t.credentials {
+                Some(c) => ids.extend(c.iter().cloned()),
+                None => a
+                    .credentials
+                    .extend(self.default_bound(&who, t.harness.preset_id())?),
+            }
+            let mut chrome = t.browser_profiles.clone();
+            if let Some(def) = def
+                && let Ok(l) = crate::agentdef::launch(def, None)
+            {
+                ids.extend(l.credentials);
+                chrome.extend(def.browser_profiles.iter().cloned());
+                a.delegate = a.delegate.max(u8::from(!l.no_delegate));
+            }
+            // Someone it is shared with runs it with their own credentials.
+            if let Ok(own) = self.own_credentials(&s.name, &ids, s.owner.as_deref(), &who, &known) {
+                a.credentials.extend(own);
+            }
+            // What it names, only as its owner's own: to the owner, or to
+            // someone else when the owner lends them.
+            let (lender, lends) = match def {
+                Some(d) if d.builtin => (who.email(), true),
+                Some(d) => (
+                    d.owner.clone(),
+                    d.lend_credentials || self.owns_item(&who, d.owner.as_deref()),
+                ),
+                None => (
+                    s.owner.clone(),
+                    s.lend_credentials || self.owns_item(&who, s.owner.as_deref()),
+                ),
+            };
+            if lends {
+                a.credentials.extend(
+                    ids.into_iter()
+                        .filter(|c| self.lendable(lender.as_deref(), c)),
+                );
+            }
+            a.chrome = self.chrome_ids(&chrome, &who).await;
+            let now = super::now_ms();
+            self.ledger_edit(|l| {
+                l.offers.insert(
+                    run.id.clone(),
+                    Offer {
+                        machine: machine.to_owned(),
+                        allowance: a,
+                        until_ms: now + OFFER_MS,
+                    },
+                );
+            })
+        }
+        .await;
+        if let Err(e) = r {
+            tracing::warn!("opening the grants of run {}: {e:#}", run.id);
+        }
+    }
+
+    /// What `proof` lets a sandbox of `machine` hold, and the nonce it uses.
+    async fn allowance(
+        &self,
+        machine: &str,
+        proof: &GrantProof,
+    ) -> Result<(Allowance, Option<String>), String> {
+        match proof {
+            GrantProof::Signed { signature, request } => self
+                .signed_allowance(machine, signature, request)
+                .await
+                .map(|(a, n)| (a, Some(n))),
+            GrantProof::Run { run } => {
+                let now = super::now_ms();
+                self.ledger_edit(|l| l.take_offer(run, machine, now))
+                    .map_err(|e| format!("{e:#}"))?
+                    .map(|a| (a, None))
+                    .ok_or_else(|| {
+                        format!("the control plane started no run {run} on this machine")
+                    })
+            }
+            GrantProof::Delegated { parent } => {
+                let row = self
+                    .ledger_edit(|l| l.row(machine, parent).cloned())
+                    .map_err(|e| format!("{e:#}"))?
+                    .filter(|r| r.delegate > 0)
+                    .ok_or_else(|| format!("{parent} may not start agents"))?;
+                let who = self.owner_principal(row.person.as_deref());
+                Ok((
+                    Allowance {
+                        credentials: self
+                            .default_bound(&who, None)
+                            .map_err(|e| format!("{e:#}"))?,
+                        person: row.person.clone(),
+                        asked_by: format!("{parent}, a sandbox there that may start agents"),
+                        delegate: row.delegate - 1,
+                        ..Allowance::default()
+                    },
+                    None,
+                ))
+            }
+        }
+    }
+
+    /// On the control plane: `CpCredentials` from `machine`. Without
+    /// names, every credential with no value. With them, the values of
+    /// those the ledger holds for `workspace` there, after `proofs` opened
+    /// what they prove; with no workspace, only what `proofs` prove, once.
+    pub(super) async fn cp_credentials(
+        &self,
+        machine: &str,
+        names: Option<Vec<String>>,
+        workspace: Option<WorkspaceId>,
+        proofs: Vec<GrantProof>,
+    ) -> anyhow::Result<Response> {
+        let all = self.vault.list()?;
+        let Some(names) = names else {
+            let out: Vec<Credential> = all
+                .into_iter()
+                .map(|c| Credential {
+                    value: String::new(),
+                    oauth: c.oauth.map(super::control::without_secrets),
+                    ..c
+                })
+                .collect();
+            return held(&out);
+        };
+        // A proof that does not open is logged as refused and skipped, never
+        // the whole answer: the worker drops every proof it sent once
+        // answered, so a refused one is not sent again, and the sandbox
+        // still gets what the ledger grants it already. Failing here instead
+        // left the proof on the sandbox, sent at every start, and refused at
+        // every start: the sandbox never started again. Skipping hands out
+        // nothing a worker could not get by sending no proof at all.
+        let now = super::now_ms();
+        let mut opened = Vec::new();
+        for proof in &proofs {
+            match self.allowance(machine, proof).await {
+                Ok(a) => opened.push(a),
+                Err(why) => {
+                    self.ledger_edit(|l| {
+                        l.log(now, machine, workspace.as_ref(), "refused", &names, &why)
+                    })?;
+                    tracing::warn!("refused a grant {machine} asked for: {why}");
+                }
+            }
+        }
+        let granted: Vec<String> = self.ledger_edit(|l| {
+            opened.retain(|(a, nonce)| {
+                let why = match (nonce, &workspace, &a.workspace) {
+                    (Some(n), ..) if !l.use_nonce(n, now) => {
+                        "that signed request was used already".to_owned()
+                    }
+                    (_, Some(w), Some(bound)) if w != bound => {
+                        format!("that request was for {bound}")
+                    }
+                    _ => return true,
+                };
+                l.log(now, machine, workspace.as_ref(), "refused", &names, &why);
+                tracing::warn!("refused a grant {machine} asked for: {why}");
+                false
+            });
+            let out: Vec<String> = match &workspace {
+                // A removed sandbox: nothing asked, nothing proved.
+                Some(w) if names.is_empty() && opened.is_empty() => {
+                    l.close(machine, w, now);
+                    Vec::new()
+                }
+                Some(w) => {
+                    for (a, _) in &opened {
+                        l.open(machine, w, &names, a, now);
+                    }
+                    l.narrow(machine, w, &names, now);
+                    let row = l.row(machine, w).cloned().unwrap_or_default();
+                    names
+                        .iter()
+                        .filter(|n| row.credentials.contains(*n))
+                        .cloned()
+                        .collect()
+                }
+                // A one-off, such as a database login test: only what was proved.
+                None => names
+                    .iter()
+                    .filter(|n| opened.iter().any(|(a, _)| a.credentials.contains(*n)))
+                    .cloned()
+                    .collect(),
+            };
+            let refused: Vec<String> = names.iter().filter(|n| !out.contains(n)).cloned().collect();
+            if !refused.is_empty() {
+                l.log_changed(
+                    now,
+                    machine,
+                    workspace.as_ref(),
+                    "refused",
+                    &refused,
+                    "not granted to that sandbox on that machine",
+                );
+            }
+            if !out.is_empty() {
+                l.log_changed(
+                    now,
+                    machine,
+                    workspace.as_ref(),
+                    "handed",
+                    &out,
+                    "values sent to the machine",
+                );
+            }
+            out
+        })?;
+        // A sandbox about to boot gets cloud tokens that last.
+        if !granted.is_empty() {
+            self.mint_clouds(Some(&granted)).await;
+        }
+        let out: Vec<Credential> = self
+            .vault
+            .list()?
+            .into_iter()
+            .filter(|c| granted.contains(&c.name))
+            .map(crate::vault::for_worker)
+            .map(|c| Credential {
+                oauth: c.oauth.map(super::control::without_secrets),
+                ..c
+            })
+            .collect();
+        held(&out)
+    }
+
+    /// Whether a sandbox of `machine` holds `credential` (`CpAwsSign`).
+    pub(super) fn machine_holds(&self, machine: &str, credential: &str) -> anyhow::Result<bool> {
+        self.ledger_edit(|l| l.machine_holds(machine, credential))
+    }
+
+    /// Whether sandbox `w` of `machine` holds Chrome profile `profile`.
+    pub(super) fn holds_chrome(
+        &self,
+        machine: &str,
+        w: &WorkspaceId,
+        profile: &str,
+    ) -> anyhow::Result<bool> {
+        self.ledger_edit(|l| {
+            l.row(machine, w)
+                .is_some_and(|r| r.chrome.contains(profile))
+        })
+    }
+
+    /// On a worker at start: reports its sandboxes' grants to the control
+    /// plane, which takes them once, after the upgrade that brought the
+    /// ledger, and ignores them after.
+    pub(super) async fn grant_import(self: Arc<Self>) {
+        if self.is_control_plane() {
+            return;
+        }
+        let grants: Vec<ImportedGrant> = self
+            .workspaces
+            .lock()
+            .unwrap()
+            .values()
+            .map(|w| ImportedGrant {
+                workspace: w.id.clone(),
+                credentials: w.policy.credentials.clone(),
+                chrome: w.chrome.iter().map(|c| c.profile.clone()).collect(),
+            })
+            .collect();
+        for _ in 0..60 {
+            match self
+                .ask_cp(&Request::CpGrantImport {
+                    grants: grants.clone(),
+                })
+                .await
+            {
+                Ok(_) => return,
+                Err(_) => tokio::time::sleep(std::time::Duration::from_secs(60)).await,
+            }
+        }
+    }
+
+    /// On a worker: sandbox `w` is gone; the control plane drops its grants.
+    pub(super) async fn grants_close(&self, w: &WorkspaceId) {
+        if self.is_control_plane() {
+            return;
+        }
+        let r = self
+            .ask_cp(&Request::CpCredentials {
+                names: Some(vec![]),
+                workspace: Some(w.clone()),
+                proofs: vec![],
+            })
+            .await;
+        if let Err(e) = r {
+            tracing::info!("{w}: telling the control plane its grants end: {e:#}");
+        }
+    }
+}
+
+fn held(out: &[Credential]) -> anyhow::Result<Response> {
+    Ok(Response::HeldCredentials {
+        credentials: Secret(serde_json::to_string(out)?),
+    })
+}

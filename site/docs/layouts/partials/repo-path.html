@@ -1,0 +1,4 @@
+{{- /* The repository path ("docs/install.md") of an absolute source file.
+   The site's source is site/docs/, two levels below the repository root. */ -}}
+{{- $root := path.Dir (path.Dir (strings.TrimSuffix "/" hugo.WorkingDir)) -}}
+{{- strings.TrimPrefix (printf "%s/" $root) (replace . "\\" "/") -}}

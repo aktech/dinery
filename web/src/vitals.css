@@ -1,0 +1,829 @@
+/* A sandbox's live CPU and memory: the readout in the agent page's status bar (its top bar on a phone, both on the
+   night platform in both themes) and the agents list's memory cell. The accent at rest, amber near the memory limit
+   and red at it; out-of-memory kills are red. */
+
+.vt-rb,
+.c-vitals {
+	--vt-tone: var(--accent);
+}
+
+.vt-rb.tone-warn,
+.c-vitals .tone-warn {
+	--vt-tone: var(--needs-mark);
+}
+
+.vt-rb.tone-danger,
+.c-vitals .tone-danger {
+	--vt-tone: var(--danger-mark);
+}
+
+.vt-line {
+	fill: none;
+	stroke: var(--vt-tone);
+	stroke-width: 1.5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.vt-area {
+	fill: color-mix(in srgb, var(--vt-tone) 22%, transparent);
+}
+
+/* Numbers keep their width as they change, so nothing after them moves. */
+.vt-val {
+	color: var(--ink);
+	font-variant-numeric: tabular-nums;
+}
+
+.ag-table .c-vitals .tone-warn .vt-val {
+	color: var(--needs);
+}
+
+.ag-table .c-vitals .tone-danger .vt-val {
+	color: var(--danger);
+}
+
+.vt-narrow {
+	display: none;
+}
+
+@media (max-width: 560px) {
+	.vt-wide {
+		display: none;
+	}
+
+	.vt-narrow {
+		display: inline;
+	}
+}
+
+/* The readout is a status-bar item, like an editor's memory indicator: a button that takes no more height than the
+   footer's text, its numbers at a fixed width so the footer never shifts as they change. */
+.vt-rb {
+	flex: none;
+	margin: -3px 0;
+	padding: 3px 8px;
+	border: 0;
+	border-radius: var(--r-badge);
+	background: none;
+	color: var(--term-ink-3);
+	font: inherit;
+	line-height: inherit;
+	cursor: pointer;
+}
+
+.vt-rb:hover,
+.vt-rb.open {
+	background: color-mix(in srgb, var(--term-ink) 10%, transparent);
+	color: var(--term-ink-2);
+}
+
+.vt-rb:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 0;
+}
+
+.vt-rb-in {
+	display: inline-flex;
+	align-items: center;
+	gap: 10px;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.vt-rb-cpu,
+.vt-rb-mem {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--term-ink-2);
+}
+
+.vt-rb-num {
+	min-width: 9ch;
+}
+
+.vt-rb-mem .vt-rb-val {
+	min-width: 10ch;
+}
+
+.vt-rb-key {
+	color: var(--term-ink-3);
+}
+
+.vt-rb .meter {
+	width: 24px;
+	--meter-track: color-mix(in srgb, var(--term-ink) 18%, transparent);
+}
+
+.vt-rb.tone-warn .vt-rb-val {
+	color: var(--needs);
+}
+
+.vt-rb.tone-danger .vt-rb-val {
+	color: var(--danger);
+}
+
+.vt-rb-oom {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--danger);
+}
+
+.vt-rb-oom i {
+	width: 2px;
+	height: 12px;
+	border-radius: 1px;
+	background: var(--danger-mark);
+}
+
+/* In the footer it leads the items at the right: the status and the I hint follow it. */
+.term-foot .vt-rb.foot {
+	margin-left: auto;
+}
+
+.term-foot .vt-rb.foot ~ .foot-right {
+	margin-left: 0;
+}
+
+/* On a phone, in the top bar: memory used over its bar, a red dot after a recent kill. A tap target, no wider than
+   the numbers. */
+.vt-rb.bar {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	height: 40px;
+	margin: 0;
+	padding: 0 6px;
+}
+
+.vt-rb.bar .vt-rb-in {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 4px;
+	font-size: var(--fs-2xs);
+}
+
+.vt-rb.bar .vt-rb-val {
+	min-width: 6ch;
+	color: var(--term-ink-2);
+	text-align: center;
+}
+
+.vt-rb.bar .meter {
+	width: auto;
+}
+
+.vt-rb-dot {
+	position: absolute;
+	top: 6px;
+	right: 2px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--danger-mark);
+}
+
+/* The history: a dialog (a sheet on a phone) with the range, the range in words, memory over CPU, one time axis,
+   what the marks mean, and the range's events in words, newest first. */
+.vt-dialog {
+	--vt-tone: var(--accent);
+	width: min(760px, 100%);
+}
+
+/* The agent screen is the night platform in both themes; the segmented control's own tokens are not, so they are set
+   to its dark ones here. Six ranges share a phone's width, so each keeps little padding. */
+.vt-dialog {
+	--seg-track: #101217;
+	--seg-edge: #2c3240;
+	--seg-plate: #262b36;
+	--seg-plate-edge: #3a4150;
+}
+
+/* The dialog scrolls as a whole; nothing in it gives up its height to fit. */
+.vt-dialog > * {
+	flex-shrink: 0;
+}
+
+.vt-dialog .segmented button {
+	padding: 0 4px;
+}
+
+.vt-dialog-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--s3);
+	margin: calc(-1 * var(--s2)) calc(-1 * var(--s2)) 0 0;
+}
+
+/* Waiting for a range: the last one stays drawn, dimmed, under a thin running bar. Nothing moves. */
+.vt-graph.waiting .vt-plot > * {
+	opacity: 0.45;
+	transition: opacity 0.2s ease;
+}
+
+.vt-plot-wrap {
+	position: relative;
+}
+
+.vt-loading {
+	position: absolute;
+	inset: 0 0 auto;
+	height: 2px;
+	overflow: hidden;
+	border-radius: 1px;
+}
+
+.vt-loading::after {
+	content: "";
+	position: absolute;
+	inset: 0 auto 0 0;
+	width: 30%;
+	background: var(--accent);
+	animation: vt-run 1s ease-in-out infinite;
+}
+
+@keyframes vt-run {
+	from {
+		transform: translateX(-100%);
+	}
+
+	to {
+		transform: translateX(340%);
+	}
+}
+
+.vt-plot-note {
+	position: absolute;
+	inset: 50% var(--s3) auto;
+	margin: 0;
+	transform: translateY(-50%);
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+	text-align: center;
+}
+
+/* The plots with their value labels in a gutter on the left; the headings and the time axis line up with the plots. */
+.vt-chart {
+	display: grid;
+	grid-template-columns: 44px minmax(0, 1fr);
+	column-gap: var(--s2);
+	row-gap: var(--s1);
+}
+
+.vt-chart .vt-plot-head,
+.vt-chart .vt-axis {
+	grid-column: 2;
+}
+
+.vt-cell-plot,
+.vt-plot-wrap {
+	position: relative;
+}
+
+.vt-yaxis {
+	position: relative;
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.vt-yaxis span {
+	position: absolute;
+	right: 0;
+	transform: translateY(50%);
+	line-height: 1;
+}
+
+.vt-grid {
+	stroke: color-mix(in srgb, var(--ink) 9%, transparent);
+	stroke-width: 1;
+}
+
+/* The crosshair: a line through both plots at the pointer and a dot on each line; the readout row above says the values.
+   A finger drags it sideways; dragging up or down still scrolls. */
+.vt-cell-plot {
+	touch-action: pan-y;
+	cursor: crosshair;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.vt-chart {
+	position: relative;
+}
+
+.vt-chart:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 4px;
+	border-radius: var(--r-badge);
+}
+
+.vt-cross {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 0;
+	border-left: 1px solid color-mix(in srgb, var(--ink) 45%, transparent);
+	pointer-events: none;
+}
+
+.vt-cross-dot {
+	position: absolute;
+	width: 9px;
+	height: 9px;
+	border: 2px solid var(--surface);
+	border-radius: 50%;
+	background: var(--vt-tone);
+	transform: translate(-50%, -50%);
+	pointer-events: none;
+}
+
+/* The newest reading, at the right edge: where the sandbox is now. */
+.vt-now {
+	position: absolute;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--vt-tone);
+	box-shadow: 0 0 0 2px var(--surface-2);
+	transform: translate(-50%, -50%);
+	pointer-events: none;
+}
+
+.vt-plot-head {
+	display: flex;
+	justify-content: space-between;
+	margin-top: var(--s1);
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.vt-plot {
+	display: block;
+	width: 100%;
+	height: 120px;
+	overflow: visible;
+	border-radius: var(--r-badge);
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+.vt-plot-wrap.cpu,
+.vt-plot.cpu {
+	--vt-tone: var(--ink-2);
+	height: 64px;
+}
+
+/* The band (each point's highest) reads above a fainter fill under the average. */
+.vt-plot .vt-area {
+	fill: color-mix(in srgb, var(--vt-tone) 10%, transparent);
+}
+
+.vt-band {
+	fill: color-mix(in srgb, var(--vt-tone) 26%, transparent);
+}
+
+.vt-limit {
+	fill: none;
+	stroke: var(--ink-3);
+	stroke-width: 1;
+	stroke-dasharray: 4 3;
+}
+
+.vt-mark {
+	stroke: var(--ink-4);
+	stroke-width: 1;
+	stroke-dasharray: 2 3;
+}
+
+.vt-mark.oom {
+	stroke: var(--danger-mark);
+	stroke-width: 2;
+	stroke-dasharray: none;
+}
+
+.vt-axis {
+	position: relative;
+	height: 16px;
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.vt-axis span {
+	position: absolute;
+	top: 0;
+	transform: translateX(-50%);
+}
+
+.vt-axis span.first {
+	transform: none;
+}
+
+.vt-axis span.last {
+	transform: translateX(-100%);
+}
+
+.vt-legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s1) var(--s4);
+	margin: var(--s1) 0 0;
+	padding: 0;
+	list-style: none;
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.vt-legend li {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.vt-legend .vt-off {
+	visibility: hidden;
+}
+
+.vt-swap {
+	display: inline-grid;
+}
+
+.vt-swap > * {
+	grid-area: 1 / 1;
+}
+
+.vt-legend i {
+	display: inline-block;
+	width: 14px;
+}
+
+.vt-legend i.line {
+	border-top: 2px solid var(--vt-tone);
+}
+
+.vt-legend i.band {
+	height: 8px;
+	border-radius: 2px;
+	background: color-mix(in srgb, var(--vt-tone) 26%, transparent);
+}
+
+.vt-legend i.limit {
+	border-top: 1px dashed var(--ink-3);
+}
+
+.vt-legend i.oom {
+	width: 2px;
+	height: 12px;
+	background: var(--danger-mark);
+}
+
+.vt-legend i.event {
+	width: 0;
+	height: 12px;
+	border-left: 1px dashed var(--ink-4);
+}
+
+/* A fixed height whatever the range holds: more events scroll inside it. */
+.vt-events {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s1);
+	height: 104px;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	margin: var(--s2) 0 0;
+	padding: var(--s2) 0 0;
+	border-top: var(--seam) solid var(--line);
+	list-style: none;
+	font-size: var(--fs-xs);
+}
+
+.vt-events li {
+	display: grid;
+	grid-template-columns: 104px minmax(0, 1fr);
+	gap: var(--s3);
+	color: var(--ink-2);
+}
+
+.vt-events time {
+	color: var(--ink-3);
+	font-variant-numeric: tabular-nums;
+}
+
+.vt-events li.vt-earlier {
+	display: block;
+	color: var(--ink-3);
+}
+
+.vt-events li.oom span {
+	color: var(--danger);
+}
+
+/* The history over the terminal, above the readout (wider than a phone): fixed, sized by the script to the room above
+   the footer, so the terminal never changes size. Inside, the charts take what is left after the range and readout rows. */
+.vt-panel {
+	--vt-tone: var(--accent);
+	--seg-track: #101217;
+	--seg-edge: #2c3240;
+	--seg-plate: #262b36;
+	--seg-plate-edge: #3a4150;
+	position: fixed;
+	/* safe-area: a desk popover placed above its footer readout by script; a phone gets the sheet */
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	padding: var(--s3) var(--s4);
+	overflow: hidden;
+	border: var(--seam) solid var(--line);
+	border-radius: var(--r-panel);
+	background: var(--surface);
+	box-shadow: 0 12px 40px rgb(0 0 0 / 0.45);
+	outline: none;
+	container-type: inline-size;
+}
+
+.vt-history {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	min-height: 0;
+}
+
+.vt-panel .vt-history {
+	flex: 1;
+}
+
+.vt-history-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s2) var(--s4);
+}
+
+.vt-panel .segmented button {
+	padding: 0 10px;
+}
+
+.vt-peaks {
+	margin: 0;
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.vt-peaks > span:first-child {
+	color: var(--ink-3);
+}
+
+.vt-peaks .vt-kills {
+	color: var(--danger);
+}
+
+/* The readout: one row (two on a phone) of fixed height, so the charts under it never move. */
+.vt-readout {
+	display: flex;
+	flex-wrap: nowrap;
+	align-items: center;
+	gap: 2px var(--s4);
+	height: 20px;
+	margin: 0;
+	overflow: hidden;
+	color: var(--ink);
+	font-size: var(--fs-xs);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.vt-readout time {
+	color: var(--ink-3);
+}
+
+.vt-readout i {
+	display: inline-block;
+	width: 10px;
+	height: 2px;
+	margin-right: 6px;
+	border-radius: 1px;
+	vertical-align: middle;
+	background: var(--accent);
+}
+
+.vt-readout .vt-ro-cpu i {
+	background: var(--ink-2);
+}
+
+.vt-readout .tone-warn {
+	color: var(--needs);
+}
+
+.vt-readout .tone-danger,
+.vt-readout .vt-ro-event.oom {
+	color: var(--danger);
+}
+
+.vt-readout .vt-ro-event {
+	color: var(--ink-2);
+}
+
+/* Inline, the charts may be narrow beside the events: two lines of fixed height, so the values never clip. */
+.vt-panel .vt-readout {
+	flex-wrap: wrap;
+	align-content: flex-start;
+	height: 40px;
+}
+
+/* A phone's sheet gives the readout three lines of fixed height: the time (and the first event there), memory, CPU. */
+.vt-dialog .vt-readout {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	column-gap: var(--s3);
+	height: 54px;
+	align-content: start;
+	line-height: 18px;
+}
+
+.vt-dialog .vt-readout > :is(.vt-ro-mem, .vt-ro-cpu) {
+	grid-column: 1 / -1;
+}
+
+.vt-dialog .vt-readout .vt-ro-event {
+	grid-row: 1;
+	grid-column: 2;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.vt-dialog .vt-readout .vt-ro-event ~ .vt-ro-event {
+	display: none;
+}
+
+/* The graph: the charts, and beside them (under them when narrow) the legend and the range's events. */
+.vt-graph {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--s3) var(--s5);
+}
+
+.vt-main {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	min-width: 0;
+	min-height: 0;
+}
+
+.vt-side {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	min-height: 0;
+}
+
+/* Inline, the charts fill the panel's height: memory takes two parts, CPU one. */
+.vt-panel .vt-graph {
+	flex: 1;
+	min-height: 0;
+}
+
+.vt-panel .vt-main {
+	height: 100%;
+}
+
+.vt-panel .vt-chart {
+	flex: 1;
+	min-height: 0;
+	grid-template-rows: auto minmax(0, 2fr) auto minmax(0, 1fr) auto;
+}
+
+.vt-panel :is(.vt-cell-plot, .vt-plot-wrap, .vt-plot, .vt-plot-wrap.cpu, .vt-plot.cpu) {
+	height: 100%;
+	min-height: 0;
+}
+
+.vt-panel .vt-side {
+	overflow: hidden;
+}
+
+.vt-panel .vt-events {
+	flex: 1;
+	height: auto;
+	min-height: 0;
+}
+
+@container (min-width: 640px) {
+	.vt-panel .vt-graph {
+		grid-template-columns: minmax(0, 1fr) 232px;
+	}
+
+	.vt-panel .vt-legend {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+	}
+
+	/* The side column is narrow: each event's time over its words. */
+	.vt-panel .vt-events li {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 0;
+	}
+}
+
+/* A narrow inline panel keeps the charts at a readable height and scrolls to the legend and events under them. */
+@container (max-width: 639px) {
+	.vt-panel .vt-history {
+		overflow-x: hidden;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
+	.vt-panel .vt-graph {
+		flex: none;
+	}
+
+	.vt-panel .vt-main {
+		height: auto;
+	}
+
+	.vt-panel .vt-chart {
+		flex: none;
+		height: 220px;
+	}
+
+	.vt-panel .vt-events {
+		flex: none;
+		height: 104px;
+	}
+}
+
+/* Memory over 85% and 95% of its limit then: the same line and fill in amber and red, clipped to those times. */
+.vt-tone.warn {
+	--vt-tone: var(--needs-mark);
+}
+
+.vt-tone.danger {
+	--vt-tone: var(--danger-mark);
+}
+
+.vt-legend i.hot {
+	height: 2px;
+	background: linear-gradient(to right, var(--needs-mark) 50%, var(--danger-mark) 50%);
+}
+
+/* The agents list: a short bar for memory against its limit, the number under it, then CPU in cores. */
+.ag-table .c-vitals {
+	flex-direction: column;
+	align-items: stretch;
+	justify-content: center;
+	gap: 3px;
+}
+
+.vt-cell {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.ag-table .c-vitals .vt-val {
+	overflow: hidden;
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+	line-height: 16px;
+	text-overflow: ellipsis;
+}
+
+.ag-table .c-vitals .vt-list-cpu {
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.vt-loading::after {
+		animation: none;
+		width: 100%;
+		opacity: 0.5;
+	}
+}
+
+/* A narrow list keeps memory alone; a phone gives it a narrow column beside the title, the number in GB alone. */
+@media (max-width: 760px) {
+	.ag-table .c-vitals .vt-list-cpu {
+		display: none;
+	}
+}
+
+@media (max-width: 560px) {
+	.ag-table .c-vitals {
+		width: 60px;
+		padding-right: 4px;
+	}
+
+	.ag-table .c-vitals .vt-val {
+		font-size: var(--fs-2xs);
+	}
+}

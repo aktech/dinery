@@ -1,0 +1,84 @@
+{
+	"type": "object",
+	"additionalProperties": false,
+	"required": ["kind", "name", "prompt", "repos", "agent", "model", "credentials", "network", "machine", "delegate", "browser_profiles", "workflow", "when", "page"],
+	"properties": {
+		"kind": {
+			"type": "string",
+			"enum": ["start_agent", "start_workflow", "create_workflow", "open_page", "create_schedule", "none"],
+			"description": "What the person asked for: start_agent (a new agent for a task now), start_workflow (a listed workflow, named), create_workflow (save a new workflow, a named agent setup to start again, run at the time in when if the sentence gives one), open_page (a listed page), create_schedule (run a task at a time or on a repeat, without saving a workflow), or none (the text is not an instruction dine can carry out)."
+		},
+		"name": {
+			"anyOf": [{ "type": "string" }, { "type": "null" }],
+			"description": "For create_workflow and create_schedule: a short name for it, from the sentence (\"Inbox triage\"). Null for the others."
+		},
+		"prompt": {
+			"anyOf": [{ "type": "string" }, { "type": "null" }],
+			"description": "The whole task for the agent, in the person's own words, without the parts that choose settings. Keep every detail, step, name and URL of the task, however long; never summarise or shorten it."
+		},
+		"repos": {
+			"type": "array",
+			"items": { "type": "string" },
+			"description": "Repositories from the list given, by their exact name. Empty when none was named."
+		},
+		"agent": {
+			"anyOf": [{ "type": "string" }, { "type": "null" }],
+			"description": "An agent id from the list given, only when one was named."
+		},
+		"model": {
+			"anyOf": [{ "type": "string" }, { "type": "null" }],
+			"description": "A model the person named, as they named it. Null when none was named."
+		},
+		"credentials": {
+			"anyOf": [{ "type": "array", "items": { "type": "string" } }, { "type": "null" }],
+			"description": "Credentials from the list given, by their exact id. Null when the person said nothing about access; a list, even empty, when they limited it."
+		},
+		"network": {
+			"type": "object",
+			"description": "What the agent may reach. kind: unspecified (nothing was said), open (anywhere), dev (code hosts and package registries, plus hosts), none (nothing), only (just hosts), connector (just the hosts of the connector named in connector, for \"only Google services\"). hosts: for only and dev. connector: for connector, its id from the list given.",
+			"additionalProperties": false,
+			"required": ["kind", "hosts", "connector"],
+			"properties": {
+				"kind": {
+					"type": "string",
+					"enum": ["unspecified", "open", "dev", "none", "only", "connector"],
+					"description": "unspecified: nothing was said. connector: only the hosts of one connector from the list given (\"only Google services\")."
+				},
+				"hosts": { "type": "array", "items": { "type": "string" }, "description": "For only: the host names the person listed." },
+				"connector": { "anyOf": [{ "type": "string" }, { "type": "null" }], "description": "For connector: its id from the list given." }
+			}
+		},
+		"machine": {
+			"anyOf": [{ "type": "string" }, { "type": "null" }],
+			"description": "A machine from the list given, by its exact name, only when one was named."
+		},
+		"delegate": {
+			"anyOf": [{ "type": "boolean" }, { "type": "null" }],
+			"description": "true when the agent may start other agents, false when it was told not to, null when nothing was said."
+		},
+		"browser_profiles": {
+			"type": "array",
+			"items": { "type": "string" },
+			"description": "Chrome profiles from the list given, by their exact names, only when the person asked for the agent's browser to be signed in as them (\"signed in as Work\", \"with my Work and Personal browsers\"), in the order said. Empty otherwise."
+		},
+		"workflow": {
+			"anyOf": [{ "type": "string" }, { "type": "null" }],
+			"description": "For start_workflow and create_schedule: a workflow id from the list given."
+		},
+		"when": {
+			"type": "object",
+			"additionalProperties": false,
+			"required": ["kind", "cron", "at"],
+			"description": "When it runs, for create_workflow and create_schedule. kind: unspecified (no time was said), cron (a repeat), at (once). cron: five fields, minute hour day month weekday, in the person's time zone (\"every morning\" is 0 9 * * *, \"every weekday at 8\" is 0 8 * * 1-5; morning means 9:00, evening 18:00, unless a time is said). at: the local date and time, YYYY-MM-DDTHH:MM.",
+			"properties": {
+				"kind": { "type": "string", "enum": ["unspecified", "cron", "at"] },
+				"cron": { "anyOf": [{ "type": "string" }, { "type": "null" }] },
+				"at": { "anyOf": [{ "type": "string" }, { "type": "null" }] }
+			}
+		},
+		"page": {
+			"anyOf": [{ "type": "string" }, { "type": "null" }],
+			"description": "For open_page: a page id from the list given."
+		}
+	}
+}

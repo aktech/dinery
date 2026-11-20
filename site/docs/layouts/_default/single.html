@@ -1,0 +1,27 @@
+{{ define "main" }}
+<div class="layout">
+  {{ partial "sidebar.html" . }}
+  <article class="doc">
+    {{ $crumbs := slice }}
+    {{ range .Ancestors.Reverse }}{{ if not .IsHome }}{{ $crumbs = $crumbs | append . }}{{ end }}{{ end }}
+    {{ if $crumbs }}
+    <nav class="breadcrumbs" aria-label="Breadcrumb">
+      {{ range $crumbs }}<a href="{{ .RelPermalink }}">{{ .LinkTitle }}</a><span class="bc-sep" aria-hidden="true">/</span>{{ end }}
+      <span class="bc-current">{{ .LinkTitle }}</span>
+    </nav>
+    {{ end }}
+    <h1>{{ .Title }}</h1>
+    {{/* A page keeps its own "# Title" so it reads well on GitHub; the site
+         shows the front matter title above instead. */}}
+    {{ .Content | replaceRE `^\s*<h1[^>]*>(?s:.*?)</h1>` "" | safeHTML }}
+    <div class="doc-meta">
+      {{ with .File }}{{ $p := partial "repo-path.html" .Filename }}
+        <a class="edit-link" href="{{ site.Params.editURL }}{{ $p }}">{{ i18n "edit_page" }}</a>
+        <a class="edit-link" href="{{ site.Params.sourceURL }}{{ $p }}">View as Markdown</a>
+      {{ end }}
+    </div>
+    {{ partial "pagination.html" . }}
+  </article>
+  <div class="toc-col">{{ partial "toc.html" . }}</div>
+</div>
+{{ end }}

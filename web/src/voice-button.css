@@ -1,0 +1,178 @@
+.voice-btn.on {
+	color: var(--accent);
+}
+
+/* Over the bottom of the terminal, where the owner looks while talking. */
+.voice-bar {
+	position: absolute;
+	left: 50%;
+	bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+	transform: translateX(-50%);
+	z-index: 5;
+	width: min(640px, calc(100% - 32px));
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	padding: 10px 10px 10px 14px;
+	border: 1px solid var(--line-strong);
+	border-radius: 16px;
+	background: color-mix(in srgb, var(--term-2, var(--surface)) 88%, transparent);
+	backdrop-filter: blur(14px) saturate(1.2);
+	-webkit-backdrop-filter: blur(14px) saturate(1.2);
+	box-shadow: 0 10px 30px rgb(0 0 0 / 0.35);
+	color: var(--ink);
+	font-size: var(--fs-sm);
+	animation: voice-in var(--t-med, 200ms) var(--ease, ease-out);
+}
+@keyframes voice-in {
+	from {
+		opacity: 0;
+		transform: translate(-50%, 8px);
+	}
+}
+
+.voice-wave {
+	flex: none;
+	width: 112px;
+	height: 36px;
+	display: block;
+}
+.voice-level {
+	flex: none;
+	width: 112px;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--line);
+	overflow: hidden;
+}
+.voice-level > span {
+	display: block;
+	height: 100%;
+	background: var(--ink);
+	transform-origin: left center;
+	transform: scaleX(0.02);
+}
+.voice-level.speaking > span {
+	background: var(--accent);
+}
+
+.voice-words {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.voice-words strong {
+	font-weight: var(--weight-medium);
+	font-size: var(--fs-xs);
+	color: var(--ink-2, var(--ink));
+}
+.voice-bar.phase-speaking .voice-words strong {
+	color: var(--accent);
+}
+.voice-bar.phase-error .voice-words strong,
+.voice-bar.phase-error .voice-text {
+	color: var(--danger);
+}
+.voice-text {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.voice-bar.phase-error .voice-text {
+	white-space: normal;
+}
+.voice-text.empty {
+	color: var(--ink-3, var(--ink));
+}
+.voice-engine {
+	font-size: var(--fs-xs);
+	color: var(--ink-3, var(--ink));
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.voice-stop {
+	flex: none;
+}
+
+@media (max-width: 480px) {
+	.voice-wave,
+	.voice-level {
+		width: 72px;
+	}
+	.voice-bar {
+		gap: 8px;
+	}
+}
+@media (prefers-reduced-motion: reduce) {
+	.voice-bar {
+		animation: none;
+	}
+}
+
+.voice-group {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+}
+.voice-group .voice-menu-btn {
+	width: 22px;
+	margin-left: -6px;
+}
+.voice-menu {
+	position: absolute;
+	top: calc(100% + 6px);
+	right: 0;
+	z-index: 30;
+	width: min(340px, calc(100vw - 32px));
+	padding: 12px;
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r-panel);
+	background: var(--surface);
+	color: var(--ink);
+	box-shadow: 0 12px 32px rgb(0 0 0 / 0.35);
+}
+.voice-menu .field {
+	margin: 0;
+}
+.voice-menu .hint {
+	margin: 8px 0 0;
+}
+.voice-picker-row {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.voice-picker-row > :first-child {
+	flex: 1;
+	min-width: 0;
+}
+
+.voice-send,
+.voice-talk {
+	flex: none;
+}
+/* Held with a finger: no scrolling, text selection or callout menu. */
+.voice-talk {
+	touch-action: none;
+	user-select: none;
+	-webkit-user-select: none;
+	-webkit-touch-callout: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.voice-talk.on {
+	color: var(--accent);
+	border-color: var(--accent);
+}
+@media (max-width: 480px) {
+	.voice-bar {
+		flex-wrap: wrap;
+	}
+	.voice-words {
+		flex-basis: calc(100% - 132px);
+	}
+}

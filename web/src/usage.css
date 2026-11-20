@@ -1,0 +1,197 @@
+/* A host's resource use: sidebar mini meters and the host page section. The bars are the shared meter
+   (meter.tsx); colours come from the shared tokens, so both themes follow. */
+
+:root {
+	--use-warm: var(--needs-mark);
+	--use-hot: var(--danger-mark);
+}
+
+/* Host page: the machine's memory, CPU and disk on one plate split in three,
+   then a table of its sandboxes with headings, as the agents table has. */
+.host-usage {
+	margin: 0 0 var(--s5, 24px);
+}
+
+.use-cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+	overflow: hidden;
+	border-radius: 16px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+}
+
+.use-card {
+	min-width: 0;
+	padding: 20px 24px;
+	box-shadow: -1px 0 0 var(--line-strong);
+}
+
+.use-card p {
+	margin: 0;
+}
+
+.use-watchdog {
+	margin-top: 16px;
+	border-radius: 16px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+}
+
+.use-watchdog .use-line {
+	overflow-wrap: anywhere;
+}
+
+.use-title {
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+	font-weight: var(--weight-regular);
+}
+
+.use-value {
+	margin: 6px 0 14px !important;
+	color: var(--ink-3);
+	font-size: var(--fs-md);
+	font-variant-numeric: tabular-nums;
+}
+
+.use-value b {
+	color: var(--ink);
+	font-size: var(--fs-2xl);
+	font-weight: var(--weight-medium);
+	line-height: 1.1;
+}
+
+.use-promised {
+	margin-top: 14px;
+}
+
+.use-promised .use-line {
+	margin: 0 0 6px !important;
+}
+
+.use-line {
+	margin-top: 10px !important;
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+	line-height: 20px;
+	font-variant-numeric: tabular-nums;
+}
+
+.use-line + .use-line {
+	margin-top: 2px !important;
+}
+
+.use-table {
+	margin-top: 20px;
+	overflow: hidden;
+	border-radius: 16px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+}
+
+.use-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1.2fr) minmax(0, 1.2fr);
+	align-items: center;
+	gap: 24px;
+	min-height: 60px;
+	padding: 10px 24px;
+	background: color-mix(in srgb, var(--surface-2), var(--ink) 2%);
+}
+
+.use-row + .use-row {
+	border-top: var(--seam) solid var(--line-strong);
+}
+
+.use-row.use-head {
+	min-height: 48px;
+	background: transparent;
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+}
+
+.use-name,
+.use-size {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.use-name {
+	color: var(--ink);
+	font-size: var(--fs-md);
+}
+
+.use-size,
+.use-note,
+.use-cell-text {
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.use-note {
+	grid-column: 3 / -1;
+}
+
+.use-cell {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+
+.use-cell-text {
+	color: var(--ink-2);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* Phones: each sandbox stacks its name and size over its two meters; the headings go. */
+@media (max-width: 640px) {
+	.use-row {
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		gap: 8px 16px;
+		padding: 12px 16px;
+	}
+
+	.use-row.use-head {
+		display: none;
+	}
+
+	.use-note {
+		grid-column: 1 / -1;
+	}
+
+	.use-card {
+		box-shadow: 0 -1px 0 var(--line-strong);
+	}
+}
+
+/* Memory short of room: what dine does about it, in amber or red. */
+.use-line.use-warning {
+	color: var(--ink-2, var(--ink));
+}
+
+.use-line.use-warning.warm {
+	color: var(--use-warm);
+}
+
+.use-line.use-warning.hot {
+	color: var(--use-hot);
+}
+
+/* A host's meter on the Hosts page: memory over CPU, two short bars before its agent count. */
+.host-use {
+	display: flex;
+	flex: none;
+	flex-direction: column;
+	justify-content: center;
+	gap: 3px;
+	width: 64px;
+}
+
+

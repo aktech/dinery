@@ -1,0 +1,2107 @@
+//! Creating, starting, stopping, removing and rebuilding sandboxes. Each of
+//! these holds the workspace's lock, so they never interleave.
+
+use super::{Daemon, now};
+use crate::base;
+use crate::harness::{self, launch_argv_with, resume_argv_with};
+use crate::model::{Agent, Project, Workspace, random_uuid, random_workspace_id};
+use crate::policy::{apply, secret_args};
+use crate::presets::{self, Place, Preset};
+use crate::projects::{project_name, valid_branch, valid_name};
+use crate::sandbox::{As, Backend, GUEST_BIN, VmState};
+use dine_proto::{
+    AgentId, AgentSpec, AgentStatus, PolicyChange, ProjectSource, Response, SandboxState,
+    WorkspaceId,
+};
+use std::sync::Arc;
+
+/// How an older dined described a sandbox it found mid-creation.
+pub(super) const CUT_SHORT: &str = "dined stopped while this sandbox was being created";
+
+/// What a resumed agent whose turn was cut off is told, after `why`
+/// (what happened, as a sentence start).
+pub(super) fn cut_off(why: &str) -> String {
+    format!(
+        "{why}, which cut off your last turn. Your files and this conversation are intact. Continue where you left off."
+    )
+}
+/// The first sentence (or clause before ", which") of `text`.
+fn first_sentence(text: &str) -> &str {
+    let end = [text.find(", which"), text.find(". ")]
+        .into_iter()
+        .flatten()
+        .min()
+        .unwrap_or(text.len());
+    &text[..end]
+}
+
+/// How long dined waits for a resumed agent to wait for input.
+const NUDGE_WAIT: std::time::Duration = std::time::Duration::from_secs(180);
+/// How often a sandbox waiting for memory pressure to ease tries again.
+const PRESSURE_RETRY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Longest prompt dined accepts, so workspace lists stay small.
+const MAX_PROMPT: usize = 32 * 1024;
+
+/// How a sandbox came to be running when `boot` sets it up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Fresh {
+    /// Started again on its own disk, already set up once.
+    No,
+    /// Just restored from a snapshot of its own disk.
+    Restored,
+    /// Just restored from the base: a new sandbox.
+    New,
+}
+
+/// The disk a new microVM sandbox gets. Disks are sparse, so this costs
+/// only what the sandbox writes.
+pub const NEW_DISK_MIB: u32 = 20 * 1024;
+
+/// What some new workspaces have besides their projects and agent.
+#[derive(Default)]
+pub(super) struct Extras {
+    /// CPUs and memory other than `dine new` gives.
+    pub size: Option<dine_proto::schedule::Size>,
+    /// The sandbox whose agent started this one.
+    pub parent: Option<dine_proto::delegate::Parent>,
+    /// Uploaded files written in before the agent starts.
+    pub files: Vec<dine_proto::files::Attachment>,
+    /// Which hosts it can reach; `None`: the starter's default.
+    pub network: Option<dine_proto::Network>,
+    /// The model the agent starts on (a custom agent's).
+    pub model: Option<String>,
+    /// Added to the agent's system prompt (a custom agent's).
+    pub instructions: Option<String>,
+    /// How hard the agent thinks (`harness::EFFORTS`).
+    pub effort: Option<String>,
+    /// Its agents may not start others (a custom agent that may not).
+    pub no_delegate: bool,
+    /// Levels of agents its agents may start with `dine`: 0, none.
+    pub delegate: u8,
+    /// The Chrome profiles its Chromes start with, one Chrome each.
+    pub chrome: Vec<crate::model::ChromeUse>,
+    /// A Chrome profile sign-in.
+    pub signin: Option<crate::model::SignIn>,
+    /// A bare sandbox: none of the owner's profile, strict defaults.
+    pub bare: Option<dine_proto::bare::Bare>,
+    /// The chosen credentials are lent by the owner of the workflow or
+    /// schedule that starts it: the starter need not hold them.
+    pub lent: bool,
+    /// On a worker: why the sandbox may hold what it is granted.
+    pub proof: Option<dine_proto::control::GrantProof>,
+    /// Work from another computer to start on.
+    pub resume: Option<dine_proto::Resume>,
+    /// With chosen credentials: the agent's model sign-in too
+    /// (`StartTune::sign_in`).
+    pub sign_in: bool,
+}
+
+impl Daemon {
+    /// Where `policy`'s granted credentials go, for its boot flags (see
+    /// `policy::Reach`).
+    pub(super) fn credential_hosts(&self, w: &Workspace) -> anyhow::Result<Vec<String>> {
+        let mut hosts = crate::policy::credential_hosts(&w.policy, &self.held_credentials(w)?);
+        // A Pi agent on one of the machine's own models reaches its server.
+        let pi_models = self.machine_settings().pi_models;
+        for m in w.agents.iter().filter_map(|a| a.model.as_deref()) {
+            // It becomes an msb rule, so only a plain name or address.
+            if let Some(h) = crate::machine::pi_model_host(pi_models.as_deref(), m)
+                && (crate::policy::valid_domain(&h) || h.parse::<std::net::IpAddr>().is_ok())
+                && !hosts.contains(&h)
+            {
+                hosts.push(h);
+            }
+        }
+        Ok(hosts)
+    }
+
+    pub(super) fn new_workspace(
+        self: &Arc<Self>,
+        sources: Vec<ProjectSource>,
+        spec: AgentSpec,
+        credentials: Option<Vec<String>>,
+        who: &crate::authz::Principal,
+        known: &[crate::vault::Credential],
+        extras: Extras,
+    ) -> anyhow::Result<(AgentId, Vec<String>)> {
+        self.accepting()?;
+        let Extras {
+            size,
+            parent,
+            files,
+            network,
+            model,
+            instructions,
+            effort,
+            no_delegate,
+            delegate,
+            chrome,
+            signin,
+            bare,
+            lent,
+            proof,
+            resume,
+            sign_in,
+        } = extras;
+        // A bare sandbox starts strict: what is not chosen is not given.
+        if bare.is_some() && (delegate > 0 || parent.is_some()) {
+            anyhow::bail!(dine_proto::bare::NO_DELEGATE);
+        }
+        let credentials = match bare {
+            Some(_) => Some(credentials.unwrap_or_default()),
+            None => credentials,
+        };
+        let network = match bare {
+            Some(_) => Some(network.unwrap_or_else(dine_proto::Network::none)),
+            None => network,
+        };
+        let no_delegate = no_delegate || bare.is_some();
+        crate::delegate::check_level(parent.as_ref().map_or(0, |p| p.depth), delegate)
+            .map_err(anyhow::Error::msg)?;
+        let started_by = who.email();
+        let scope = crate::scope::Scope::of(who);
+        if let Some(r) = &resume {
+            anyhow::ensure!(
+                matches!(sources.as_slice(), [ProjectSource::Empty { .. }]),
+                "work from another computer goes into one new, empty project"
+            );
+            self.check_files(std::slice::from_ref(&r.pack))?;
+            anyhow::ensure!(
+                r.session
+                    .as_deref()
+                    .is_none_or(crate::work_pack::session_id),
+                "a Claude Code session id is a UUID"
+            );
+            anyhow::ensure!(
+                r.session.is_none() || spec.harness == dine_proto::Harness::Claude,
+                "only Claude Code resumes a conversation"
+            );
+        }
+        // The uploads folder of a new sandbox is empty, so the paths are known now.
+        self.check_files(&files)?;
+        let names: Vec<&str> = files.iter().map(|f| f.name.as_str()).collect();
+        let paths = dine_proto::files::upload_paths(&names, super::now_ms());
+        let mut spec = spec;
+        spec.prompt = dine_proto::files::with_files(spec.prompt.as_deref(), &paths);
+        if spec.prompt.as_ref().is_some_and(|p| p.len() > MAX_PROMPT) {
+            anyhow::bail!("the prompt is longer than {MAX_PROMPT} bytes");
+        }
+        // An unknown or unready preset fails now, not in the background.
+        let tune = harness::Tune {
+            model: model.as_deref(),
+            instructions: instructions.as_deref(),
+            effort: effort.as_deref(),
+        };
+        harness::check(&spec.harness, spec.prompt.as_deref(), &tune)?;
+        let sources = if sources.is_empty() {
+            vec![ProjectSource::Empty {
+                name: "work".into(),
+            }]
+        } else {
+            sources
+        };
+        let mut projects: Vec<Project> = Vec::new();
+        for source in sources {
+            projects.push(new_project(&projects, source)?);
+        }
+        let mut policy = dine_proto::Policy::default();
+        if self.msb.kind() == crate::sandbox::Kind::Msb {
+            policy.disk_mib = Some(NEW_DISK_MIB);
+        }
+        // A signed-in person's agents get that person's credentials, never
+        // anyone else's.
+        let mut notes = Vec::new();
+        // A worker's own socket proves nothing to the control plane: what
+        // it starts there holds no credential, and asks for none by name.
+        let unproved = !self.is_control_plane() && proof.is_none();
+        if unproved && (credentials.as_ref().is_some_and(|c| !c.is_empty()) || !chrome.is_empty()) {
+            anyhow::bail!(super::grants::NEEDS_DEVICE);
+        }
+        let mine: Vec<_> = known
+            .iter()
+            .filter(|c| scope.sees(&c.name))
+            .cloned()
+            .collect();
+        let sign_ins = spec
+            .harness
+            .preset_id()
+            .and_then(crate::presets::find)
+            .map(crate::presets::sign_ins)
+            .unwrap_or_default();
+        let mut credentials = match credentials {
+            Some(mut chosen) => {
+                if let Some(c) = chosen.iter().find(|c| !lent && !scope.sees(c)) {
+                    anyhow::bail!("no credential named {c}");
+                }
+                // As the defaults give it: a gVisor sandbox holds none.
+                if sign_in && self.msb.kind() == crate::sandbox::Kind::Msb {
+                    for c in crate::policy::sign_in_credentials(&mine, &sign_ins) {
+                        if !chosen.contains(&c) {
+                            chosen.push(c);
+                        }
+                    }
+                }
+                chosen
+            }
+            None => {
+                let d = self.msb.default_credentials(&mine, &sign_ins);
+                notes = d.notes;
+                d.granted
+            }
+        };
+        if unproved && !credentials.is_empty() {
+            notes.push(format!(
+                "Started without your default credentials ({}): {}.",
+                credentials.join(", "),
+                super::grants::NEEDS_DEVICE
+            ));
+            credentials.clear();
+        }
+        // A credential on a home network works only from a machine on it.
+        let granted: Vec<_> = known
+            .iter()
+            .filter(|c| credentials.contains(&c.name))
+            .cloned()
+            .collect();
+        let here = self.machine_settings().lan_hosts;
+        if let Some(why) = crate::policy::unreachable(&granted, &here, &self.fleet_lan()) {
+            anyhow::bail!(why);
+        }
+        // A database lives on a machine network: only a machine on it reaches it.
+        let on: Vec<String> = self
+            .machine_settings()
+            .networks
+            .into_iter()
+            .map(|n| n.name)
+            .collect();
+        if let Some(why) = crate::policy::off_network(&granted, &on, &self.fleet_networks()) {
+            anyhow::bail!(why);
+        }
+        for c in credentials {
+            policy = apply(&policy, &PolicyChange::Grant { credential: c })?;
+        }
+        let chosen = network.is_some();
+        let network = network.unwrap_or_else(|| self.profile().network_for(started_by.as_deref()));
+        let mut network = network;
+        // agy posts usage logs here whatever its data-use choice, and works without it.
+        if spec.harness.preset_id() == Some("antigravity")
+            && !network.allowlist
+            && !network
+                .deny
+                .iter()
+                .any(|h| h == crate::antigravity::TELEMETRY_HOST)
+        {
+            network.deny.push(crate::antigravity::TELEMETRY_HOST.into());
+        }
+        for c in &chrome {
+            let blocked = dine_proto::browser::blocked_sites(&c.sites, &network);
+            if !blocked.is_empty() {
+                notes.push(format!(
+                    "The Chrome profile {} is signed in to {}, which this sandbox's network does not let it reach. Allow them to use those sign-ins.",
+                    c.name,
+                    blocked.join(", ")
+                ));
+            }
+        }
+        policy = apply(&policy, &PolicyChange::NetSet { network })?;
+        // Fail now, not in the background, if a credential is missing or two
+        // clash, or if this machine's backend cannot enforce the policy.
+        secret_args(&policy, known)?;
+        if let Err(e) = self.msb.check(&policy) {
+            if chosen || policy.network == Default::default() {
+                return Err(e.into());
+            }
+            anyhow::bail!(
+                "{e}. The network came from your default for new agents; change it in Settings > Agent defaults or with `dine net default`, or choose Open for this agent"
+            );
+        }
+        // The machine's size for new sandboxes, else its share for builds;
+        // `DINE_SANDBOX_MEMORY` overrides the memory.
+        let room = crate::resize::machine(&self.msb.disk_dir());
+        let most = crate::admission::Budget::of_host(&self.msb.disk_dir()).most_for_one();
+        let set = self.machine_settings();
+        let (cpus, memory_mib) = crate::resize::default_size(
+            most,
+            room.cpus,
+            room.memory_mib,
+            (set.sandbox_cpus, set.sandbox_memory_mib),
+        );
+        policy = apply(
+            &policy,
+            &PolicyChange::Resources {
+                cpus: Some(cpus),
+                memory_mib: Some(memory_mib),
+            },
+        )?;
+        if let Ok(m) = std::env::var("DINE_SANDBOX_MEMORY") {
+            let mib = m
+                .strip_suffix('M')
+                .and_then(|n| n.parse().ok())
+                .ok_or_else(|| anyhow::anyhow!("DINE_SANDBOX_MEMORY takes a size like 512M"))?;
+            policy = apply(
+                &policy,
+                &PolicyChange::Resources {
+                    cpus: None,
+                    memory_mib: Some(mib),
+                },
+            )?;
+        }
+        if let Some(size) = size {
+            policy = apply(
+                &policy,
+                &PolicyChange::Resources {
+                    cpus: size.cpus,
+                    memory_mib: size.memory_mib,
+                },
+            )?;
+        }
+        let id = random_workspace_id();
+        // A resumed conversation gets the prompt as a message, once it is up.
+        let resumed = resume.as_ref().and_then(|r| r.session.clone());
+        let mut inbox = Vec::new();
+        let prompt = match (&resumed, spec.prompt) {
+            (Some(_), Some(text)) => {
+                crate::messages::push(
+                    &mut inbox,
+                    &text,
+                    started_by.as_deref().unwrap_or("owner"),
+                    super::now_ms(),
+                    None,
+                    false,
+                )
+                .map_err(anyhow::Error::msg)?;
+                None
+            }
+            (_, prompt) => prompt,
+        };
+        let agent = Agent {
+            index: 0,
+            harness: spec.harness,
+            prompt,
+            session_id: resumed.unwrap_or_else(random_uuid),
+            cwd: agent_cwd(&projects),
+            status: AgentStatus::Starting,
+            since: Some(super::now_ms()),
+            stopped: false,
+            started_by,
+            launched: false,
+            crashes: vec![],
+            note: None,
+            stalled_since: None,
+            unseen_since: None,
+            model,
+            instructions,
+            effort,
+            inbox,
+            turns: Default::default(),
+        };
+        let unprepared = projects_names(&projects);
+        let w = Workspace {
+            id: id.clone(),
+            name: match &signin {
+                Some(s) => format!("Sign-in: {}", s.name),
+                None => projects[0].name.clone(),
+            },
+            state: SandboxState::Creating,
+            detail: Some("creating the sandbox".into()),
+            projects,
+            agents: vec![agent],
+            policy,
+            pending_policy: false,
+            recovery: None,
+            browser: !chrome.is_empty() || signin.is_some(),
+            chrome,
+            signin,
+            parent,
+            owner: None,
+            net_addr: None,
+            next_agent: 1,
+            fresh_vm: true,
+            unprepared,
+            unplaced: files.into_iter().zip(paths).collect(),
+            unresumed: resume,
+            crashes: vec![],
+            no_delegate,
+            new_rules_since: None,
+            new_rules_wait: None,
+            delegate,
+            bare,
+            oom: None,
+            oom_seen: None,
+            leftover: None,
+            paused: None,
+            proofs: proof.into_iter().collect(),
+        };
+        let agent_id = w.agent_id(&w.agents[0]);
+        {
+            // Checked and counted under one lock, so two new sandboxes never
+            // both take the last room.
+            let disk = self.machine_disk();
+            let mut all = self.workspaces.lock().unwrap();
+            self.admit(&all, &id, w.policy.memory_mib)?;
+            self.admit_disk(disk.as_ref(), &all)?;
+            self.store.save(&w)?;
+            all.insert(id.clone(), w);
+        }
+        self.changed();
+        self.spawn_create(id);
+        Ok((agent_id, notes))
+    }
+
+    /// Runs the creation steps a workspace has not finished yet.
+    fn spawn_create(self: &Arc<Self>, id: WorkspaceId) {
+        let task = tokio::spawn(self.clone().create(id.clone()));
+        self.creating
+            .lock()
+            .unwrap()
+            .insert(id, task.abort_handle());
+    }
+
+    async fn create(self: Arc<Self>, id: WorkspaceId) {
+        let lock = self.lock_for(&id);
+        let _held = lock.lock().await;
+        match self.try_create(&id).await {
+            Ok(()) => {}
+            // Still Creating: the next dined picks it up where it stopped.
+            Err(e) if self.draining() => {
+                tracing::info!("creating {id} paused for the restart: {e:#}")
+            }
+            Err(e) => self.fail(&id, &e).await,
+        }
+        self.creating.lock().unwrap().remove(&id);
+    }
+
+    /// Every step is saved once done, so after a restart this runs again
+    /// and does only what is left: a VM that never finished its first boot
+    /// is made again from the base, an unfinished clone is cloned again,
+    /// and an agent that never launched launches with its prompt.
+    async fn try_create(self: &Arc<Self>, id: &WorkspaceId) -> anyhow::Result<()> {
+        let progress = |s: &str| self.set_state(id, SandboxState::Creating, Some(s.to_owned()));
+        base::ensure(&self.msb, progress).await?;
+        self.accepting()?;
+        let w = self.require(id)?;
+        self.fresh_tokens(&w).await;
+        // From the control plane, into memory, before any msb call.
+        self.hold_credentials(&w).await?;
+        let w = self.require(id)?;
+        let msb = self.msb_for(&w)?;
+        let name = id.sandbox_name();
+        progress("booting the sandbox");
+        let vm = msb.state(&name).await?;
+        if w.fresh_vm || vm == VmState::Missing {
+            if vm != VmState::Missing {
+                msb.remove(&name).await?;
+            }
+            // A new disk holds none of the projects and no agent session.
+            let w = self
+                .update(id, |w| {
+                    w.fresh_vm = true;
+                    w.unprepared = projects_names(&w.projects);
+                    for a in &mut w.agents {
+                        a.launched = false;
+                    }
+                })
+                .ok_or_else(|| anyhow::anyhow!("no workspace {id}"))?;
+            msb.create_from_base(
+                &name,
+                &w.policy,
+                self.credential_hosts(&w)?,
+                &self.machine_settings().lan_hosts,
+                self.net_audit(&w)?,
+            )
+            .await?;
+            // Its address at the egress proxy is in the record now: every
+            // msb call from here on carries what msb needs for it.
+            let w = self.require(id)?;
+            let msb = self.msb_for(&w)?;
+            if let Err(e) = self.boot(&msb, &w, Fresh::New).await {
+                // A sandbox is always made: when DNS through the egress
+                // proxy does not work here, the audit is turned off on this
+                // machine and the sandbox made again without it.
+                if w.net_addr.is_none() || !self.net_audit_broken() {
+                    return Err(e);
+                }
+                tracing::error!("{id}: made again without the network audit: {e:#}");
+                msb.remove(&name).await?;
+                let w = self.require(id)?;
+                msb.create_from_base(
+                    &name,
+                    &w.policy,
+                    self.credential_hosts(&w)?,
+                    &self.machine_settings().lan_hosts,
+                    self.net_audit(&w)?,
+                )
+                .await?;
+                let w = self.require(id)?;
+                let msb = self.msb_for(&w)?;
+                self.boot(&msb, &w, Fresh::New).await?;
+            }
+            self.update(id, |w| w.fresh_vm = false);
+        } else {
+            if vm == VmState::Running {
+                // An older dined may have booted it in its own unit.
+                if let Err(e) = msb.adopt(&name, w.policy.memory_mib).await {
+                    tracing::error!(
+                        "{id}: its VM stays in dined's unit until it next boots: {e:#}"
+                    );
+                }
+            } else {
+                self.start_vm(&msb, &w).await?;
+            }
+            self.boot(&msb, &w, Fresh::No).await?;
+        }
+        // The files go in after the projects and before the agent, which
+        // is told where they are.
+        self.prepare_projects(&msb, id).await?;
+        self.place_unplaced(&msb, id, progress).await?;
+        self.apply_resume(&msb, id).await?;
+        let why = cut_off("dine restarted while it was setting up your sandbox");
+        self.resume_agents(&msb, id, Some(&why), false).await?;
+        self.set_state(id, SandboxState::Running, None);
+        self.start_monitors(id);
+        Ok(())
+    }
+
+    /// What the sandbox was given and how to use it, as skills: every
+    /// credential in one, with its Chrome profiles, and each token
+    /// connection in its own. A grant change reboots the sandbox, so they
+    /// are always current, and a connection no longer granted takes its
+    /// skill with it.
+    async fn write_skills(
+        &self,
+        msb: &Backend,
+        w: &Workspace,
+        vault: &[crate::vault::Credential],
+    ) -> anyhow::Result<()> {
+        let name = w.id.sandbox_name();
+        let described =
+            crate::connect::described_endpoints(&self.oauth_http, &w.policy.credentials, vault)
+                .await;
+        let mut skills = crate::connect::agent_skills(&w.policy.credentials, vault, &described);
+        super::chrome::add_browser_section(&mut skills, &w.chrome);
+        // Every service's skill, with those of connections whose service
+        // the machine no longer defines, so a sandbox keeps none it lost.
+        let mut ids: Vec<String> = dine_proto::connectors::token_providers()
+            .into_iter()
+            .map(|p| p.id.clone())
+            .collect();
+        for k in vault.iter().filter_map(|c| c.connection.as_ref()) {
+            let slug = !k.provider.is_empty()
+                && k.provider
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-');
+            if k.token_scope.is_some() && slug && !ids.contains(&k.provider) {
+                ids.push(k.provider.clone());
+            }
+        }
+        let names = ids
+            .into_iter()
+            .map(|id| format!("dine-{id}"))
+            // dine-ssh: where SSH keys were described before dine-connectors.
+            .chain(["dine-connectors".to_string(), "dine-ssh".to_string()]);
+        for skill in names {
+            let body = skills
+                .iter()
+                .find(|(n, _)| *n == skill)
+                .map_or("", |(_, b)| b);
+            msb.exec_input(
+                &name,
+                As::Agent,
+                &["sh", "-c", SKILL_WRITE, "sh", "/home/dine", &skill],
+                body.as_bytes(),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    /// What every boot of a sandbox needs after the VM is up: secrets,
+    /// a current dine-guest, `/run/dine`, the agent profile and credential helpers.
+    pub(super) async fn boot(
+        &self,
+        msb: &Backend,
+        w: &Workspace,
+        fresh: Fresh,
+    ) -> anyhow::Result<()> {
+        let name = w.id.sandbox_name();
+        let vault = self.hold_credentials(w).await?;
+        // A Google Antigravity connection's account shares no data with
+        // Google: said again at every start, in case it was turned on
+        // elsewhere (agy's own question is never shown in a sandbox).
+        for c in vault.iter().filter(|c| {
+            w.policy.credentials.contains(&c.name)
+                && c.connection
+                    .as_ref()
+                    .is_some_and(|x| x.provider == "antigravity")
+        }) {
+            let (http, token, name) = (self.oauth_http.clone(), c.value.clone(), c.name.clone());
+            tokio::spawn(async move {
+                if let Err(e) = crate::antigravity::refuse_data_use(
+                    &http,
+                    &crate::antigravity::cloud_code(),
+                    &token,
+                )
+                .await
+                {
+                    tracing::warn!("telling Google that {name} shares no Antigravity data: {e:#}");
+                }
+            });
+        }
+        // A new sandbox starts on the base's disk; a restored one keeps its own size.
+        let grow = match fresh {
+            Fresh::New => w.policy.disk_mib.filter(|d| *d > base::DISK_MIB),
+            Fresh::Restored | Fresh::No => None,
+        };
+        if fresh != Fresh::No {
+            // Every rule, and the removal of any the disk came with that
+            // dine no longer gives.
+            let secrets = match self.rules_to_save(msb, w).await? {
+                Some(args) => args,
+                None => secret_args(&w.policy, &vault)?.0,
+            };
+            msb.after_restore(
+                &name,
+                w.policy.memory_mib,
+                &secrets,
+                self.boot_max(msb, &w.policy),
+                grow,
+            )
+            .await?;
+            self.rules_current(&w.id);
+        }
+        msb.copy_in(&self.guest_bin, &name, GUEST_BIN).await?;
+        // `dine` in the sandbox is dine-guest under another name (see uplink).
+        msb.exec(&name, As::Root, &["sh", "-c", "chmod 755 /usr/local/bin/dine-guest && ln -sf dine-guest /usr/local/bin/dine && mkdir -p /run/dine && chown dine:dine /run/dine"]).await?;
+        self.guest_dns(msb, w).await?;
+        self.gvisor_net_audit(msb, w).await?;
+        self.apply_profile(msb, &name).await?;
+        // How to delegate with `dine`, as a skill, only where it is allowed.
+        self.write_guide(msb, w).await?;
+        self.write_skills(msb, w, &vault).await?;
+        // `ssh` is dine-guest while the sandbox has SSH keys, so dined makes
+        // each login (`daemon::ssh`); the sandbox never holds a key.
+        let shim = match self.ssh_keys_of(&w.id).is_empty() {
+            true => "[ ! -L /usr/local/bin/ssh ] || rm -f /usr/local/bin/ssh",
+            false => "ln -sf dine-guest /usr/local/bin/ssh",
+        };
+        msb.exec(&name, As::Root, &["sh", "-c", shim]).await?;
+        // Each agent's config: hooks, MCP for the sandbox's Chrome, first-run
+        // screens done. Claude Code also finds every project trusted.
+        let machine = self.machine_settings();
+        let facts = sandbox_facts(w, &vault);
+        for p in presets_in(w) {
+            write_files(msb, &name, p, &machine, w.bare.is_some(), &facts).await?;
+        }
+        trust_projects(msb, &name, w.projects.iter().map(|p| p.name.as_str())).await?;
+        // The clusters it holds, through dined's proxy (`services`).
+        self.write_kubeconfig(msb, w, &vault).await?;
+        self.write_aws_config(msb, w, &vault).await?;
+        self.write_gcloud_configs(msb, w, &vault).await?;
+        // The databases it holds, through dined's proxy: their URLs.
+        self.write_db_env(msb, w, &vault).await?;
+        // The APIs dine's guard stands in for, through it.
+        self.write_guard_files(msb, w, &vault).await?;
+        for c in vault
+            .iter()
+            .filter(|c| w.policy.credentials.contains(&c.name))
+        {
+            if c.hosts.iter().any(|h| h == "github.com") {
+                // Git asks this helper, which answers with the placeholder; the
+                // proxy on the host swaps in the real token for github.com only.
+                let helper = format!(
+                    "!f() {{ echo username=x-access-token; echo \"password=${}\"; }}; f",
+                    c.env
+                );
+                msb.exec(
+                    &name,
+                    As::Agent,
+                    &[
+                        "git",
+                        "config",
+                        "--global",
+                        "credential.https://github.com.helper",
+                        &helper,
+                    ],
+                )
+                .await?;
+            }
+            // A CLI that reads its key only from its own login gets the placeholder there.
+            let login = presets::CREDENTIALS
+                .iter()
+                .find(|k| k.env == c.env)
+                .and_then(|k| k.login);
+            if let Some(login) = login {
+                msb.exec(&name, As::Agent, &["sh", "-c", login]).await?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Writes every agent config file dine owns into running sandbox `w`
+    /// (settings, onboarding, trust, hooks, MCP), as each start does.
+    pub(super) async fn write_agent_configs(&self, w: &Workspace) -> anyhow::Result<()> {
+        let msb = self.msb_for(w)?;
+        let facts = sandbox_facts(w, &self.held_credentials(w)?);
+        let machine = self.machine_settings();
+        for p in presets_in(w) {
+            write_files(
+                &msb,
+                &w.id.sandbox_name(),
+                p,
+                &machine,
+                w.bare.is_some(),
+                &facts,
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    pub(super) async fn start_agent(
+        &self,
+        msb: &Backend,
+        w: &Workspace,
+        a: &Agent,
+        resume: bool,
+    ) -> anyhow::Result<()> {
+        let id = w.agent_id(a).to_string();
+        let command = if resume {
+            resume_argv_with(&a.harness, &a.session_id, a.prompt.as_deref(), &a.tune())?
+        } else {
+            launch_argv_with(&a.harness, a.prompt.as_deref(), &a.session_id, &a.tune())?
+        };
+        if let Some(p) = harness::preset(&a.harness)? {
+            self.install(msb, w, p).await?;
+            let facts = sandbox_facts(w, &self.held_credentials(w)?);
+            write_files(
+                msb,
+                &w.id.sandbox_name(),
+                p,
+                &self.machine_settings(),
+                w.bare.is_some(),
+                &facts,
+            )
+            .await?;
+        }
+        let mut argv: Vec<String> = ["dine-guest", "session", "run", &id, "--"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        argv.extend(command);
+        msb.exec_detached(&w.id.sandbox_name(), As::Agent, &a.cwd, &argv)
+            .await?;
+        Ok(())
+    }
+
+    /// Brings a workspace back after dined starts.
+    pub(super) async fn reconcile(self: Arc<Self>, id: WorkspaceId) {
+        let Some(w) = self.get(&id) else { return };
+        let after = self.clone();
+        match w.state {
+            SandboxState::Creating => self.spawn_create(id.clone()),
+            SandboxState::Running | SandboxState::Restarting => {
+                match self.msb.state(&id.sandbox_name()).await {
+                    Ok(VmState::Running) => self.adopt_running(&w).await,
+                    Ok(_) => self.resume(id.clone(), Resume::Reconcile).await,
+                    Err(e) => tracing::error!("checking {id}: {e:#}"),
+                }
+            }
+            SandboxState::Stopped | SandboxState::Failed => self.repair_rules(id.clone()).await,
+        }
+        after.revoke_foreign(&id).await;
+    }
+
+    /// Takes back from sandbox `id` every credential of another person
+    /// it holds (`foreign_grants`), as a revoke by its owner would.
+    async fn revoke_foreign(self: &Arc<Self>, id: &WorkspaceId) {
+        let Some(w) = self.get(id) else { return };
+        for credential in Self::foreign_grants(&w) {
+            tracing::warn!("{id}: holds {credential}, another person's credential; taking it back");
+            let change = PolicyChange::Revoke { credential };
+            if let Err(e) = self.update_policy(id, &change).await {
+                tracing::error!("{id}: taking back another person's credential: {e:#}");
+            }
+        }
+    }
+
+    /// Refuses a sandbox `id` of `memory_mib` that the host cannot back
+    /// next to the other live sandboxes in `all`.
+    pub(super) fn admit(
+        &self,
+        all: &std::collections::BTreeMap<WorkspaceId, Workspace>,
+        id: &WorkspaceId,
+        memory_mib: u32,
+    ) -> anyhow::Result<()> {
+        if let Some(why) =
+            crate::resize::over_guest_max(crate::sandbox::Host::here(), &self.name(), memory_mib)
+        {
+            anyhow::bail!("{why} Choose less memory.");
+        }
+        let budget = crate::admission::Budget::of_host(&self.msb.disk_dir());
+        let holders = self.holders(all, id);
+        if self.pressure() == dine_proto::MemoryPressure::High {
+            let used: u32 = holders.iter().filter_map(|h| h.used_mib).sum();
+            anyhow::bail!(
+                "{} is under memory pressure (its sandboxes use {} of the {} it gives them, or tasks wait for memory): no sandbox boots until it eases, which dine works on by pausing idle sandboxes. Try again in a minute, or stop a sandbox.",
+                self.name(),
+                crate::resize::size(used),
+                crate::resize::size(budget.available_mib())
+            );
+        }
+        budget
+            .admit(&self.name(), &holders, memory_mib)
+            .map_err(anyhow::Error::msg)
+    }
+
+    /// Marks sandbox `id` Restarting, saying `detail`, if the host can back
+    /// it. The check and the mark happen under one lock, so two sandboxes
+    /// starting at once never both take the last room.
+    fn admit_boot(&self, id: &WorkspaceId, detail: &str) -> anyhow::Result<()> {
+        let mut all = self.workspaces.lock().unwrap();
+        let memory = all.get(id).map(|w| w.policy.memory_mib);
+        let Some(memory) = memory else {
+            anyhow::bail!("no workspace {id}");
+        };
+        self.admit(&all, id, memory)?;
+        let w = all.get_mut(id).expect("checked above");
+        w.state = SandboxState::Restarting;
+        w.detail = Some(detail.to_owned());
+        if let Err(e) = self.store.save(w) {
+            tracing::error!("saving {id}: {e}");
+        }
+        drop(all);
+        self.changed();
+        Ok(())
+    }
+
+    /// Takes over a sandbox whose VM kept running while dined was gone. Its
+    /// agents never noticed dined leave, so nothing in it is booted,
+    /// restarted or resumed: dined moves the VM into a unit of its own if
+    /// an older dined left it in its own, and watches it again. The one
+    /// exception is a rebuild cut short after the VM was restored from its
+    /// snapshot (`recovery`): no agent runs in that VM yet, and the rebuild
+    /// is finished so the snapshot is never used again over newer work.
+    async fn adopt_running(self: Arc<Self>, w: &Workspace) {
+        let id = &w.id;
+        match self
+            .msb
+            .adopt(&id.sandbox_name(), w.policy.memory_mib)
+            .await
+        {
+            Ok(true) => tracing::info!("{id}: moved its running VM into a unit of its own"),
+            Ok(false) => {}
+            Err(e) => {
+                tracing::error!("{id}: its VM stays in dined's unit until it next boots: {e:#}")
+            }
+        }
+        if w.recovery.is_some() {
+            return self.resume(id.clone(), Resume::Reconcile).await;
+        }
+        if let Err(e) = self.finish_unlaunched(id).await {
+            return self.fail(id, &e).await;
+        }
+        if self
+            .get(id)
+            .is_some_and(|w| w.state != SandboxState::Running)
+        {
+            self.set_state(id, SandboxState::Running, None);
+        }
+        // A policy change whose rebuild a dined restart cut short before the
+        // VM stopped: the VM still runs with the old policy (a revoked
+        // credential, a host no longer blocked), so apply it now, as asked.
+        if self.get(id).is_some_and(|w| w.pending_policy) {
+            tracing::info!("{id}: applying the settings a dined restart cut short");
+            return self.clone().rebuild(id.clone()).await;
+        }
+        self.start_monitors(id);
+        self.reattach_programs(id).await;
+        self.check_rules(id).await;
+    }
+
+    /// In a running VM, prepares projects never prepared and launches
+    /// agents never launched (dined stopped between saving them and
+    /// starting them). Agents that ran are left as they are, never resumed.
+    async fn finish_unlaunched(self: &Arc<Self>, id: &WorkspaceId) -> anyhow::Result<()> {
+        let lock = self.lock_for(id);
+        let _held = lock.lock().await;
+        let w = self.require(id)?;
+        let waiting = |a: &Agent| !a.launched && !matches!(a.status, AgentStatus::Exited { .. });
+        if w.unprepared.is_empty() && !w.agents.iter().any(waiting) {
+            return Ok(());
+        }
+        let msb = self.msb_for(&w)?;
+        self.prepare_projects(&msb, id).await?;
+        let w = self.require(id)?;
+        for a in w.agents.iter().filter(|a| waiting(a)) {
+            self.start_agent(&msb, &w, a, false).await?;
+            self.update(id, |w| {
+                if let Some(b) = w.agents.iter_mut().find(|b| b.index == a.index) {
+                    b.launched = true;
+                }
+            });
+        }
+        Ok(())
+    }
+
+    pub(super) fn start(self: &Arc<Self>, id: &WorkspaceId) -> anyhow::Result<Response> {
+        self.accepting()?;
+        let w = self.require(id)?;
+        if !matches!(w.state, SandboxState::Stopped | SandboxState::Failed) {
+            anyhow::bail!(
+                "{id} is {:?}; only a stopped or failed sandbox can be started",
+                w.state
+            );
+        }
+        // Refused now when it cannot fit, and checked again as it boots.
+        self.admit(&self.workspaces.lock().unwrap(), id, w.policy.memory_mib)?;
+        tokio::spawn(self.clone().resume(id.clone(), Resume::Start));
+        Ok(Response::Ok)
+    }
+
+    /// Starts a sandbox and resumes each agent's last session. Rebuilds it
+    /// first when its policy changed while it was stopped, or when a rebuild
+    /// was cut short.
+    /// `resume` after `wait`.
+    fn resume_later(self: &Arc<Self>, id: WorkspaceId, why: Resume, wait: std::time::Duration) {
+        let d = self.clone();
+        tokio::spawn(async move {
+            tokio::time::sleep(wait).await;
+            d.resume(id, why).await;
+        });
+    }
+
+    pub(super) async fn resume(self: Arc<Self>, id: WorkspaceId, why: Resume) {
+        let lock = self.lock_for(&id);
+        let _held = lock.lock().await;
+        let Some(w) = self.get(&id) else { return };
+        // Checked again under the lock: a second Start, or one that raced a
+        // create, must not launch a second copy of every agent.
+        let ok = match why {
+            Resume::Start => matches!(w.state, SandboxState::Stopped | SandboxState::Failed),
+            // Once: the wakes after the first find it running.
+            Resume::Wake | Resume::Unfinished => {
+                w.state == SandboxState::Stopped && w.paused.is_some()
+            }
+            Resume::Reconcile | Resume::Crash | Resume::NewRules => {
+                matches!(w.state, SandboxState::Running | SandboxState::Restarting)
+            }
+        };
+        if !ok {
+            return;
+        }
+        // Its creation never finished: finish it.
+        if w.fresh_vm {
+            self.set_state(
+                &id,
+                SandboxState::Creating,
+                Some("creating the sandbox".into()),
+            );
+            drop(_held);
+            self.spawn_create(id);
+            return;
+        }
+        // Under memory pressure a sandbox that must come back (it crashed,
+        // or dined found it down) waits for it to ease instead of failing.
+        let comes_back = matches!(why, Resume::Crash | Resume::Reconcile | Resume::NewRules);
+        if comes_back && self.pressure() == dine_proto::MemoryPressure::High {
+            self.set_state(
+                &id,
+                SandboxState::Restarting,
+                Some(
+                    "waiting for this machine's memory pressure to ease before starting it again"
+                        .into(),
+                ),
+            );
+            drop(_held);
+            self.resume_later(id, why, PRESSURE_RETRY);
+            return;
+        }
+        let detail = match why {
+            Resume::Crash => "the sandbox stopped unexpectedly; starting it again",
+            Resume::NewRules => "restarting to pick up new rules",
+            _ => "starting the sandbox",
+        };
+        if let Err(e) = self.admit_boot(&id, detail) {
+            tracing::warn!("{id}: not started: {e:#}");
+            let state = match why {
+                // Still paused: it starts on the next thing that needs it.
+                Resume::Start | Resume::Wake | Resume::Unfinished => w.state,
+                Resume::Reconcile | Resume::Crash | Resume::NewRules => SandboxState::Failed,
+            };
+            self.set_state(&id, state, Some(format!("{e:#}")));
+            return;
+        }
+        let result = async {
+            self.fresh_tokens(&w).await;
+            // Every msb call on it needs its credentials. A sandbox found
+            // running after a restart keeps running without them for now.
+            if let Err(e) = self.hold_credentials(&w).await {
+                match why {
+                    Resume::Reconcile => tracing::warn!("{id}: {e:#}"),
+                    _ => return Err(e),
+                }
+            }
+            // Holding may have dropped grants whose credential is gone.
+            let w = self.require(&id)?;
+            let msb = self.msb_for(&w)?;
+            // A policy saved under another backend may ask for more than this one can do.
+            msb.check(&w.policy)?;
+            let name = id.sandbox_name();
+            let vm = msb.state(&name).await?;
+            let mut said = why.said().map(cut_off);
+            if vm == VmState::Missing && w.recovery.is_none() {
+                // Its disk is gone: the checkpoints are all that is left.
+                said = Some(self.rebuild_from_checkpoints(&msb, &w).await?);
+            } else if w.pending_policy || w.recovery.is_some() || vm == VmState::Missing {
+                self.rebuild_vm(&msb, &w).await?;
+            } else {
+                check_mounts(&w.policy)?;
+                if vm != VmState::Running {
+                    self.start_vm(&msb, &w).await?;
+                }
+                self.boot(&msb, &w, Fresh::No).await?;
+            }
+            self.resume_agents(&msb, &id, said.as_deref(), why == Resume::NewRules)
+                .await
+        }
+        .await;
+        self.finish(&id, result).await;
+    }
+
+    /// Starts each agent that should run and does not, after its projects.
+    /// One whose session ended mid-turn is told `said` once it waits, and
+    /// with `waiting_too` so is one that was waiting for input. With no
+    /// `said`, nothing is typed into any.
+    pub(super) async fn resume_agents(
+        self: &Arc<Self>,
+        msb: &Backend,
+        id: &WorkspaceId,
+        said: Option<&str>,
+        waiting_too: bool,
+    ) -> anyhow::Result<()> {
+        // An agent never starts in a sandbox whose projects are missing.
+        self.prepare_projects(msb, id).await?;
+        self.accepting()?;
+        let w = self.require(id)?;
+        let name = id.sandbox_name();
+        // Chrome first, on its profile, so an agent finds it signed in.
+        if w.browser && !session_alive(msb, &name, "chrome").await {
+            self.chrome_up(msb, &w).await?;
+        }
+        for a in w
+            .agents
+            .iter()
+            .filter(|a| !matches!(a.status, AgentStatus::Exited { .. }))
+        {
+            let session = w.agent_id(a).to_string();
+            match session_seen(msb, &name, &session).await {
+                Seen::Alive => continue,
+                // Its program runs on: a second one would share its conversation.
+                Seen::Orphaned => {
+                    tracing::warn!(
+                        "{session}: its program runs without its session server; left as it is"
+                    );
+                    continue;
+                }
+                Seen::Unknown => {
+                    anyhow::bail!(
+                        "could not see whether {session} still runs; not starting it twice"
+                    )
+                }
+                Seen::Gone => {}
+            }
+            self.set_detail(id, Some("starting the agent".into()));
+            let started = super::now_ms();
+            self.start_agent(msb, &w, a, a.launched).await?;
+            // Its session ended mid-turn, or before it answered a message:
+            // the resumed one waits, so tell it to go on.
+            let told = a.status == AgentStatus::Working
+                || (waiting_too && a.status == AgentStatus::NeedsInput)
+                || matches!(
+                    crate::messages::unfinished(&a.inbox, a.turns.ended),
+                    Some(crate::messages::Unfinished::Unanswered(_))
+                );
+            if let Some(said) = said
+                && a.launched
+                && told
+                && harness::preset(&a.harness)?.is_some()
+            {
+                tokio::spawn(self.clone().nudge(w.agent_id(a), started, said.to_owned()));
+            }
+            if !a.launched {
+                self.update(id, |w| {
+                    if let Some(b) = w.agents.iter_mut().find(|b| b.index == a.index) {
+                        b.launched = true;
+                    }
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// Once a resumed agent's session waits for input (for at most
+    /// `NUDGE_WAIT`), offers it `said` (`offer_continue`): shown as cut
+    /// short for its owner to send, never typed on dine's own.
+    pub(super) async fn nudge(self: Arc<Self>, agent: AgentId, after_ms: u64, said: String) {
+        let deadline = tokio::time::Instant::now() + NUDGE_WAIT;
+        while tokio::time::Instant::now() < deadline {
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            let Some(w) = self.get(&agent.workspace) else {
+                return;
+            };
+            let Some(a) = w.agents.iter().find(|a| a.index == agent.index) else {
+                return;
+            };
+            let waiting = matches!(a.status, AgentStatus::Idle | AgentStatus::NeedsInput)
+                && a.since.is_some_and(|t| t >= after_ms);
+            if matches!(a.status, AgentStatus::Exited { .. }) || a.stopped {
+                return;
+            }
+            if w.state == SandboxState::Running && waiting {
+                self.offer_continue(&agent, first_sentence(&said), &said, None);
+                return;
+            }
+        }
+        tracing::warn!("{agent} never waited for input after its resume; not shown as cut short");
+    }
+
+    /// Clones (or initializes) each project whose clone never completed,
+    /// or whose folder is missing or empty, before any agent starts in it.
+    /// A folder with anything in it is the agent's work and is kept.
+    async fn prepare_projects(&self, msb: &Backend, id: &WorkspaceId) -> anyhow::Result<()> {
+        let w = self.require(id)?;
+        let name = id.sandbox_name();
+        for p in &w.projects {
+            let path = format!("/workspace/{}", p.name);
+            let unfinished = w.unprepared.contains(&p.name);
+            if !unfinished && project_present(msb, &name, &p.name).await? {
+                continue;
+            }
+            self.accepting()?;
+            self.set_detail(id, Some(format!("preparing {}", p.name)));
+            if !unfinished {
+                self.update(id, |w| w.unprepared.push(p.name.clone()));
+            }
+            msb.exec(&name, As::Agent, &["rm", "-rf", "--", &path])
+                .await?;
+            prepare_project(msb, &name, p).await?;
+            self.update(id, |w| w.unprepared.retain(|n| n != &p.name));
+        }
+        Ok(())
+    }
+
+    pub(super) async fn finish(self: &Arc<Self>, id: &WorkspaceId, result: anyhow::Result<()>) {
+        match result {
+            Ok(()) => {
+                self.update(id, |w| {
+                    w.state = SandboxState::Running;
+                    w.detail = None;
+                    w.paused = None;
+                });
+                self.touch(id);
+                self.start_monitors(id);
+            }
+            // Left Restarting: the next dined resumes it.
+            Err(e) if self.draining() => tracing::info!("{id}: paused for the restart: {e:#}"),
+            Err(e) => self.fail(id, &e).await,
+        }
+    }
+
+    pub(super) async fn stop(&self, id: &WorkspaceId) -> anyhow::Result<Response> {
+        let lock = self.lock_for(id);
+        let _held = lock.lock().await;
+        let w = self.require(id)?;
+        if w.state == SandboxState::Creating {
+            anyhow::bail!("{id} is still being created");
+        }
+        // Its VM is stopped already; it just stops being paused.
+        if w.paused.is_some() {
+            self.update(id, |w| w.paused = None);
+            return Ok(Response::Ok);
+        }
+        self.stop_monitors(id);
+        let msb = self.msb_for(&w)?;
+        if w.state == SandboxState::Running {
+            self.chrome_save(&msb, &w).await;
+        }
+        msb.stop(&id.sandbox_name()).await?;
+        self.set_state(id, SandboxState::Stopped, None);
+        Ok(Response::Ok)
+    }
+
+    pub(super) async fn remove(&self, id: &WorkspaceId) -> anyhow::Result<Response> {
+        self.require(id)?;
+        // Cancel a creation in progress; its lock guard drops with it.
+        if let Some(task) = self.creating.lock().unwrap().remove(id) {
+            task.abort();
+        }
+        let lock = self.lock_for(id);
+        let _held = lock.lock().await;
+        let w = self.require(id)?;
+        self.stop_monitors(id);
+        let msb = self.msb_for(&w).unwrap_or_else(|_| self.msb.clone());
+        if w.state == SandboxState::Running {
+            self.chrome_save(&msb, &w).await;
+        }
+        if msb.state(&id.sandbox_name()).await? != VmState::Missing {
+            msb.remove(&id.sandbox_name()).await?;
+        }
+        if let Some(snap) = &w.recovery {
+            let _ = msb.remove_snapshot(snap).await;
+        }
+        self.store.remove(id)?;
+        self.checkpoints.remove(id);
+        self.failures.remove(&id.sandbox_name());
+        self.workspaces.lock().unwrap().remove(id);
+        self.vitals_remove(id);
+        self.ports.lock().unwrap().remove(id);
+        self.activity
+            .lock()
+            .unwrap()
+            .retain(|a, _| &a.workspace != id);
+        self.close_lan(id);
+        self.profile_writes
+            .lock()
+            .unwrap()
+            .remove(&id.sandbox_name());
+        self.locks.lock().unwrap().remove(id);
+        self.forget_presence(id);
+        self.changed();
+        self.grants_close(id).await;
+        Ok(Response::Ok)
+    }
+
+    /// Ends one agent's program; the sandbox must be running.
+    pub(super) async fn stop_agent(&self, agent: &dine_proto::AgentId) -> anyhow::Result<Response> {
+        let id = &agent.workspace;
+        let lock = self.lock_for(id);
+        let _held = lock.lock().await;
+        let (w, msb) = self.running_locked(id).await?;
+        let Some(a) = w.agents.iter().find(|a| a.index == agent.index) else {
+            anyhow::bail!("{id} has no agent {agent}");
+        };
+        if !matches!(a.status, AgentStatus::Exited { .. }) {
+            self.end_agent(&msb, agent).await?;
+        }
+        Ok(Response::Ok)
+    }
+
+    /// Kills a live agent's program, with its sandbox's lock held. It is
+    /// marked stopped first, so its exit sends no notification and a restart
+    /// leaves it stopped.
+    async fn end_agent(&self, msb: &Backend, agent: &dine_proto::AgentId) -> anyhow::Result<()> {
+        let id = &agent.workspace;
+        let mark = |stopped: bool| {
+            self.update(id, |w| {
+                if let Some(a) = w.agents.iter_mut().find(|a| a.index == agent.index) {
+                    a.stopped = stopped;
+                }
+            })
+        };
+        mark(true);
+        let killed = msb
+            .exec(
+                &id.sandbox_name(),
+                As::Agent,
+                &["dine-guest", "session", "kill", &agent.to_string()],
+            )
+            .await;
+        if let Err(e) = killed {
+            // Still running: it is not stopped, and its exit should notify.
+            mark(false);
+            anyhow::bail!("{agent} did not stop: {e:#}");
+        }
+        Ok(())
+    }
+
+    /// Ends one agent if it runs and forgets it; the sandbox and its other
+    /// agents stay. The last agent is refused: delete the sandbox instead.
+    pub(super) async fn remove_agent(
+        &self,
+        agent: &dine_proto::AgentId,
+    ) -> anyhow::Result<Response> {
+        let id = &agent.workspace;
+        let lock = self.lock_for(id);
+        let _held = lock.lock().await;
+        let w = self.require(id)?;
+        // Checked on a copy first, so a refused removal kills nothing.
+        let a = w.clone().remove_agent(agent.index)?;
+        if w.state == SandboxState::Running && !matches!(a.status, AgentStatus::Exited { .. }) {
+            self.end_agent(&self.msb_for(&w)?, agent).await?;
+        }
+        self.update(id, |w| {
+            let _ = w.remove_agent(agent.index);
+        });
+        self.activity.lock().unwrap().remove(agent);
+        Ok(Response::Ok)
+    }
+
+    async fn running_locked(&self, id: &WorkspaceId) -> anyhow::Result<(Workspace, Backend)> {
+        let w = self.require(id)?;
+        if w.state != SandboxState::Running {
+            anyhow::bail!("{id} is {:?}; start it first", w.state);
+        }
+        let msb = self.msb_for(&w)?;
+        Ok((w, msb))
+    }
+
+    pub(super) async fn add_project(
+        &self,
+        id: &WorkspaceId,
+        source: ProjectSource,
+    ) -> anyhow::Result<Response> {
+        let lock = self.lock_for(id);
+        let _held = lock.lock().await;
+        let (w, msb) = self.running_locked(id).await?;
+        let p = new_project(&w.projects, source)?;
+        prepare_project(&msb, &id.sandbox_name(), &p).await?;
+        trust_projects(&msb, &id.sandbox_name(), [p.name.as_str()]).await?;
+        self.update(id, |w| w.projects.push(p));
+        Ok(Response::Ok)
+    }
+
+    pub(super) async fn remove_project(
+        &self,
+        id: &WorkspaceId,
+        name: &str,
+    ) -> anyhow::Result<Response> {
+        let lock = self.lock_for(id);
+        let _held = lock.lock().await;
+        let (w, msb) = self.running_locked(id).await?;
+        let path = format!("/workspace/{name}");
+        if !w.projects.iter().any(|p| p.name == name) {
+            anyhow::bail!("{id} has no project {name}");
+        }
+        if let Some(a) = w
+            .agents
+            .iter()
+            .find(|a| a.cwd == path && !matches!(a.status, AgentStatus::Exited { .. }))
+        {
+            anyhow::bail!("agent {} works in {path}; stop it first", w.agent_id(a));
+        }
+        msb.exec(&id.sandbox_name(), As::Agent, &["rm", "-rf", "--", &path])
+            .await?;
+        self.update(id, |w| w.projects.retain(|p| p.name != name));
+        Ok(Response::Ok)
+    }
+
+    /// Puts `w`'s Chrome profiles in and starts its Chromes. A removed
+    /// profile is gone from the record then, and from the skill.
+    async fn chrome_up(self: &Arc<Self>, msb: &Backend, w: &Workspace) -> anyhow::Result<()> {
+        self.chrome_load(msb, w).await?;
+        // The cookie proxies are served before any Chrome asks for them.
+        self.ensure_services(&w.id);
+        let now = self.require(&w.id)?;
+        if now.chrome.len() != w.chrome.len() {
+            self.write_skills(msb, &now, &self.held_credentials(&now)?)
+                .await?;
+        }
+        start_chrome(msb, &now, &self.chrome_flags(&now.id)).await
+    }
+
+    /// Starts or stops the sandbox's Chrome. The agent drives it through
+    /// Playwright MCP; clients watch and click through a DevTools tunnel.
+    pub(super) async fn browser(
+        self: &Arc<Self>,
+        id: &WorkspaceId,
+        on: bool,
+    ) -> anyhow::Result<Response> {
+        let lock = self.lock_for(id);
+        let _held = lock.lock().await;
+        let (w, msb) = self.running_locked(id).await?;
+        if on && !w.browser {
+            self.chrome_up(&msb, &w).await?;
+        } else if !on && !w.chrome.is_empty() {
+            // Closes Chrome and keeps what it signed in to.
+            self.chrome_save(&msb, &w).await;
+        } else if !on && w.browser {
+            msb.exec(
+                &id.sandbox_name(),
+                As::Agent,
+                &["pkill", "-f", "--", CHROME_PROFILE],
+            )
+            .await
+            .ok();
+        }
+        self.update(id, |w| w.browser = on);
+        Ok(Response::Ok)
+    }
+
+    /// Starts one more agent next to the running ones, which keep running.
+    pub(super) async fn add_agent(
+        self: &Arc<Self>,
+        id: &WorkspaceId,
+        spec: AgentSpec,
+        started_by: Option<String>,
+    ) -> anyhow::Result<Response> {
+        if spec.prompt.as_ref().is_some_and(|p| p.len() > MAX_PROMPT) {
+            anyhow::bail!("the prompt is longer than {MAX_PROMPT} bytes");
+        }
+        harness::check(&spec.harness, spec.prompt.as_deref(), &Default::default())?;
+        self.accepting()?;
+        let lock = self.lock_for(id);
+        let _held = lock.lock().await;
+        let (w, msb) = self.running_locked(id).await?;
+        let agent = Agent {
+            index: w.next_agent_index(),
+            harness: spec.harness,
+            prompt: spec.prompt,
+            session_id: random_uuid(),
+            cwd: agent_cwd(&w.projects),
+            status: AgentStatus::Starting,
+            since: Some(super::now_ms()),
+            stopped: false,
+            started_by,
+            launched: false,
+            crashes: vec![],
+            note: None,
+            stalled_since: None,
+            unseen_since: None,
+            model: None,
+            instructions: None,
+            effort: None,
+            inbox: Vec::new(),
+            turns: Default::default(),
+        };
+        let agent_id = w.agent_id(&agent);
+        // Saved first, so a restart before it launches launches it then.
+        self.update(id, |w| w.agents.push(agent.clone()));
+        if let Err(e) = self.start_agent(&msb, &w, &agent, false).await {
+            self.update(id, |w| w.agents.retain(|a| a.index != agent.index));
+            return Err(e);
+        }
+        self.update(id, |w| {
+            if let Some(a) = w.agents.iter_mut().find(|a| a.index == agent.index) {
+                a.launched = true;
+            }
+        });
+        self.start_monitors(id);
+        Ok(Response::Created {
+            agent: agent_id,
+            notes: Vec::new(),
+        })
+    }
+
+    /// Validates and saves a policy change, then rebuilds a running sandbox
+    /// with it. A stopped sandbox picks it up on its next start.
+    pub(super) async fn update_policy(
+        self: &Arc<Self>,
+        id: &WorkspaceId,
+        change: &PolicyChange,
+    ) -> anyhow::Result<Response> {
+        // Older clients change resources this way: live where it can be.
+        if let PolicyChange::Resources { cpus, memory_mib } = *change {
+            let r = dine_proto::Resize {
+                cpus,
+                memory_mib,
+                disk_mib: None,
+            };
+            return self.resize(id, &r).await.map(|_| Response::Ok);
+        }
+        // Read, change and save under the lock, so two changes never race and
+        // a start in progress sees either the old policy or the new one.
+        let lock = self.lock_for(id);
+        let held = lock.lock().await;
+        let w = self.require(id)?;
+        if w.state == SandboxState::Creating {
+            anyhow::bail!("{id} is still being created; change it once it runs");
+        }
+        let policy = apply(&w.policy, change)?;
+        let granted = self
+            .hold_credentials(&Workspace {
+                policy: policy.clone(),
+                ..w.clone()
+            })
+            .await?;
+        secret_args(&policy, &granted)?;
+        self.msb.check(&policy)?;
+        check_mounts(&policy)?;
+        if policy == w.policy {
+            return Ok(Response::Ok);
+        }
+        let stopped = w.state == SandboxState::Stopped;
+        self.update(id, |w| {
+            w.policy = policy;
+            w.pending_policy = true;
+        });
+        drop(held);
+        if !stopped {
+            tokio::spawn(self.clone().rebuild(id.clone()));
+        }
+        Ok(Response::Ok)
+    }
+
+    pub(super) async fn rebuild(self: Arc<Self>, id: WorkspaceId) {
+        let lock = self.lock_for(&id);
+        let _held = lock.lock().await;
+        let Some(w) = self.get(&id) else { return };
+        // Stopped or rebuilt meanwhile: the next start applies the policy.
+        if !w.pending_policy || !matches!(w.state, SandboxState::Running | SandboxState::Failed) {
+            return;
+        }
+        self.set_state(
+            &id,
+            SandboxState::Restarting,
+            Some("applying the new settings".into()),
+        );
+        self.stop_monitors(&id);
+        let result = async {
+            self.fresh_tokens(&w).await;
+            let msb = self.msb_for(&w)?;
+            self.rebuild_vm(&msb, &w).await?;
+            let why = cut_off("Your sandbox restarted to apply new settings");
+            self.resume_agents(&msb, &id, Some(&why), false).await
+        }
+        .await;
+        self.finish(&id, result).await;
+    }
+
+    /// Recreates the VM from its own disk with the current policy: network
+    /// rules, mounts, resources and secrets are fixed when a VM boots. On
+    /// msb the disk snapshot is recorded first, so a crash at any step can
+    /// resume. gVisor boots the same disk again and needs no snapshot.
+    async fn rebuild_vm(&self, msb: &Backend, w: &Workspace) -> anyhow::Result<()> {
+        let name = w.id.sandbox_name();
+        check_mounts(&w.policy)?;
+        if w.recovery.is_none() && msb.rebuild_in_place(&name, &w.policy).await? {
+            self.boot(msb, w, Fresh::Restored).await?;
+            self.update(&w.id, |w| w.pending_policy = false);
+            return Ok(());
+        }
+        let snapshot = match &w.recovery {
+            Some(s) => {
+                // Never remove the VM unless its disk is safe in the snapshot.
+                if !msb.snapshot_exists(s).await? {
+                    anyhow::bail!(
+                        "the snapshot {s} that should hold this sandbox's disk is missing; the sandbox was left untouched"
+                    );
+                }
+                s.clone()
+            }
+            None => {
+                let (group, member) = (format!("{name}-s{}", now()), "disk");
+                let reference = format!("{group}:{member}");
+                if msb.state(&name).await? == VmState::Running {
+                    msb.stop(&name).await?;
+                }
+                msb.snapshot(&name, &group, member).await?;
+                self.update(&w.id, |w| w.recovery = Some(reference.clone()));
+                reference
+            }
+        };
+        if msb.state(&name).await? != VmState::Missing {
+            msb.remove(&name).await?;
+        }
+        msb.restore(
+            &snapshot,
+            &name,
+            &w.policy,
+            self.credential_hosts(w)?,
+            &self.machine_settings().lan_hosts,
+            self.net_audit(w)?,
+        )
+        .await?;
+        let w = &self.require(&w.id)?;
+        let msb = &self.msb_for(w)?;
+        self.boot(msb, w, Fresh::Restored).await?;
+        // Forget the snapshot before deleting it: a crash in between leaves
+        // an extra snapshot, never a record pointing at a missing one.
+        self.update(&w.id, |w| {
+            w.recovery = None;
+            w.pending_policy = false;
+        });
+        if let Err(e) = msb.remove_snapshot(&snapshot).await {
+            tracing::warn!("removing snapshot {snapshot}: {e:#}");
+        }
+        Ok(())
+    }
+}
+
+impl Daemon {
+    /// Installs a preset inside the sandbox, once per version, when its
+    /// marker is missing there: an on-demand one, or a baked archive in a
+    /// sandbox made from a base older than it. It runs in the guest, as root
+    /// there; nothing is installed on the host.
+    async fn install(&self, msb: &Backend, w: &Workspace, p: &Preset) -> anyhow::Result<()> {
+        if !p.install.in_sandbox() {
+            return Ok(());
+        }
+        let package = p.install.package();
+        let name = w.id.sandbox_name();
+        let marker = presets::marker(p);
+        if msb
+            .exec(&name, As::Root, &["test", "-f", &marker])
+            .await
+            .is_ok()
+        {
+            return Ok(());
+        }
+        let before = self.get(&w.id).and_then(|w| w.detail);
+        self.set_detail(
+            &w.id,
+            Some(format!("Installing {} {}", p.name, package.version)),
+        );
+        let script = presets::install_script(p, crate::sandbox::Arch::here()).ok_or_else(|| {
+            anyhow::anyhow!("{} has no build for this machine's processor", p.name)
+        })?;
+        let installed = msb.exec(&name, As::Root, &["sh", "-c", &script]).await;
+        self.set_detail(&w.id, before);
+        installed
+            .map(drop)
+            .map_err(|e| e.context(format!("installing {} {}", p.name, package.version)))
+    }
+}
+
+/// The presets whose config a sandbox gets on boot: the baked ones, which
+/// any command line may run, and those of its agents.
+fn presets_in(w: &Workspace) -> Vec<&'static Preset> {
+    let mut out: Vec<&'static Preset> = presets::baked(crate::sandbox::Arch::here()).collect();
+    for a in &w.agents {
+        if let Ok(Some(p)) = harness::preset(&a.harness)
+            && !out.iter().any(|q| q.id == p.id)
+        {
+            out.push(p);
+        }
+    }
+    out
+}
+
+/// Writes a preset's config files. A file the agent may change is written
+/// only when missing; one under /etc is root's and is replaced every time.
+/// A preset's config files, those made from the machine's settings
+/// (`MachineSettings`) included; one that the settings leave out is not
+/// written.
+/// What `w`'s config files depend on: the variables of the credentials it
+/// holds (from `held`), and `/workspace` and each project's folder.
+fn sandbox_facts(w: &Workspace, held: &[crate::vault::Credential]) -> presets::Sandbox {
+    presets::Sandbox {
+        envs: held
+            .iter()
+            .filter(|c| w.policy.credentials.contains(&c.name))
+            .map(|c| c.env.clone())
+            .collect(),
+        workspaces: std::iter::once("/workspace".to_owned())
+            .chain(w.projects.iter().map(|p| format!("/workspace/{}", p.name)))
+            .collect(),
+    }
+}
+
+/// A preset's config files. A bare sandbox's are the agent's own defaults
+/// plus dine's status hooks: no MCP server, none of the fleet's Pi models.
+async fn write_files(
+    msb: &Backend,
+    sandbox: &str,
+    p: &Preset,
+    machine: &dine_proto::MachineSettings,
+    bare: bool,
+    facts: &presets::Sandbox,
+) -> anyhow::Result<()> {
+    let bare_machine;
+    let machine = match bare {
+        true => {
+            bare_machine = dine_proto::MachineSettings {
+                pi_models: None,
+                pi_default_model: None,
+                ..machine.clone()
+            };
+            &bare_machine
+        }
+        false => machine,
+    };
+    for f in p.files {
+        let Some(contents) = f.contents.render_for(machine, facts) else {
+            continue;
+        };
+        let contents: std::borrow::Cow<str> = match bare {
+            true => match presets::bare_contents(f.path, &contents) {
+                Some(c) => c.into(),
+                None => continue,
+            },
+            false => contents,
+        };
+        let (who, path) = match f.place {
+            Place::Home => (As::Agent, "f=\"$HOME/$1\""),
+            Place::Etc => (As::Root, "f=\"$1\""),
+        };
+        let write = "mkdir -p \"${f%/*}\" && cat > \"$f\"";
+        let script = if f.replace {
+            format!("{path}; {write}")
+        } else {
+            format!("{path}; [ -e \"$f\" ] && exec cat >/dev/null; {write}")
+        };
+        msb.exec_input(
+            sandbox,
+            who,
+            &["sh", "-c", &script, "sh", f.path],
+            contents.as_bytes(),
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Writes stdin as skill `$2` into `$1` (the agent's home) for Claude Code,
+/// Codex and Pi, or removes the skill when stdin is empty.
+const SKILL_WRITE: &str = r#"body=$(cat); for d in .claude/skills .codex/skills .agents/skills; do f="$1/$d/$2"; rm -rf "$f"; [ -z "$body" ] || { mkdir -p "$f" && printf '%s\n' "$body" > "$f/SKILL.md"; } || exit 1; done"#;
+
+use super::chrome::{CHROME_DIR as CHROME_PROFILE, Slot};
+
+/// Chrome on Linux ignores the system CA store, so msb's TLS interception
+/// CA (present once the sandbox holds a credential) is handed to it as a
+/// managed policy. Without it every HTTPS page is a certificate error.
+const CHROME_TRUST_MSB_CA: &str = r#"ca=/usr/local/share/ca-certificates/microsandbox-ca.crt
+policy=/etc/chromium/policies/managed/dine-ca.json
+if [ -f "$ca" ]; then
+  mkdir -p "${policy%/*}"
+  printf '{"CACertificates":["%s"]}' "$(grep -v -- ----- "$ca" | tr -d '\n')" > "$policy"
+else
+  rm -f "$policy"
+fi"#;
+
+/// Chrome in the guest, headless, with DevTools on the guest's loopback:
+/// one per Chrome profile, each in its own directory on its own port
+/// (`Slot`), or one with none. `--no-sandbox` because the microVM is the
+/// sandbox and the agent user cannot create the namespaces Chrome's own
+/// sandbox needs.
+/// `flags` are each slot's own (its cookie proxy), by slot.
+async fn start_chrome(msb: &Backend, w: &Workspace, flags: &[Vec<String>]) -> anyhow::Result<()> {
+    msb.exec(
+        &w.id.sandbox_name(),
+        As::Root,
+        &["sh", "-c", CHROME_TRUST_MSB_CA],
+    )
+    .await?;
+    for (n, slot) in Slot::all(w).enumerate() {
+        start_one_chrome(msb, w, &slot, flags.get(n).map_or(&[][..], Vec::as_slice)).await?;
+    }
+    Ok(())
+}
+
+async fn start_one_chrome(
+    msb: &Backend,
+    w: &Workspace,
+    slot: &Slot,
+    flags: &[String],
+) -> anyhow::Result<()> {
+    if session_alive(msb, &w.id.sandbox_name(), &slot.session).await {
+        return Ok(());
+    }
+    let port = format!("--remote-debugging-port={}", slot.port);
+    let profile = format!("--user-data-dir={}", slot.dir);
+    let argv: Vec<String> = [
+        "dine-guest",
+        "session",
+        "run",
+        &slot.session,
+        "--",
+        "chromium",
+        "--headless=new",
+        "--no-sandbox",
+        "--disable-gpu",
+        "--disable-dev-shm-usage",
+        "--no-first-run",
+        // Cookies sealed with one fixed key, so a Chrome profile opens in
+        // every sandbox (`crate::chrome_profile`).
+        "--password-store=basic",
+        "--remote-debugging-address=127.0.0.1",
+        &port,
+        &profile,
+        "--window-size=1280,800",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .chain(flags.iter().cloned())
+    .chain(["about:blank".to_owned()])
+    .collect();
+    msb.exec_detached(&w.id.sandbox_name(), As::Agent, "/workspace", &argv)
+        .await?;
+    Ok(())
+}
+
+/// Every folder an agent can start in: each project, and /workspace itself,
+/// where an agent starts when there are several projects or none.
+fn trusted_dirs<'a>(names: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let mut dirs = vec!["/workspace".to_owned()];
+    dirs.extend(names.into_iter().map(|n| format!("/workspace/{n}")));
+    dirs
+}
+
+/// Marks those folders trusted in Claude Code's config, so it never
+/// waits at its trust dialog.
+async fn trust_projects<'a>(
+    msb: &Backend,
+    sandbox: &str,
+    names: impl IntoIterator<Item = &'a str>,
+) -> anyhow::Result<()> {
+    let mut argv = vec!["dine-guest".to_owned(), "claude-trust".to_owned()];
+    argv.extend(trusted_dirs(names));
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+    msb.exec(sandbox, As::Agent, &argv).await.map(drop)
+}
+
+/// Clones or initializes a project inside the guest, as the agent user, so
+/// git runs in the sandbox with the sandbox's placeholder credentials.
+pub(super) async fn prepare_project(
+    msb: &Backend,
+    sandbox: &str,
+    p: &Project,
+) -> anyhow::Result<()> {
+    let path = format!("/workspace/{}", p.name);
+    match &p.source {
+        ProjectSource::Git { url, branch } => {
+            let argv = crate::projects::clone_argv(url, branch.as_deref(), &path);
+            let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+            msb.exec(sandbox, As::Agent, &argv).await?
+        }
+        ProjectSource::Empty { .. } => {
+            msb.exec(sandbox, As::Agent, &["git", "init", "-q", &path])
+                .await?
+        }
+    };
+    Ok(())
+}
+
+fn new_project(existing: &[Project], source: ProjectSource) -> anyhow::Result<Project> {
+    let name = match &source {
+        ProjectSource::Git { url, branch } => {
+            if let Some(b) = branch.as_deref().filter(|b| !valid_branch(b)) {
+                anyhow::bail!("{b:?} is not a branch name git accepts");
+            }
+            project_name(url)?
+        }
+        ProjectSource::Empty { name } if valid_name(name) => name.clone(),
+        ProjectSource::Empty { name } => anyhow::bail!("{name:?} is not a valid project name"),
+    };
+    if existing.iter().any(|p| p.name == name) {
+        anyhow::bail!("a project named {name} already exists");
+    }
+    Ok(Project { name, source })
+}
+
+fn projects_names(projects: &[Project]) -> Vec<String> {
+    projects.iter().map(|p| p.name.clone()).collect()
+}
+
+/// The project's folder exists and holds anything. Searched from
+/// /workspace, which always exists, so a missing folder is an empty answer
+/// and only a sandbox that cannot answer is an error.
+async fn project_present(msb: &Backend, sandbox: &str, project: &str) -> anyhow::Result<bool> {
+    let inside = format!("/workspace/{project}/*");
+    let found = msb
+        .exec(
+            sandbox,
+            As::Agent,
+            &[
+                "find",
+                "/workspace",
+                "-mindepth",
+                "2",
+                "-maxdepth",
+                "2",
+                "-path",
+                &inside,
+                "-print",
+                "-quit",
+            ],
+        )
+        .await?;
+    Ok(!found.trim().is_empty())
+}
+
+/// One project: the agent starts inside it. Several: in /workspace, with all of them.
+fn agent_cwd(projects: &[Project]) -> String {
+    match projects {
+        [one] => format!("/workspace/{}", one.name),
+        _ => "/workspace".into(),
+    }
+}
+
+/// What the guest shows of a terminal session.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Seen {
+    /// Its server answers: its program runs (or exited and says so).
+    Alive,
+    /// Its server is gone, but processes it started still run: the program
+    /// lives on where nobody can attach. Never killed or started again.
+    Orphaned,
+    /// Nothing of it is left in the guest.
+    Gone,
+    /// The guest could not be asked (msb failed, timed out). Says nothing
+    /// about the program, so nothing is done to it.
+    Unknown,
+}
+
+/// Asks the guest what is left of `session`. Only the guest's own answer
+/// counts: a failed or garbled exec is `Unknown`, never `Gone`.
+pub(super) async fn session_seen(msb: &Backend, sandbox: &str, session: &str) -> Seen {
+    const PROBE: &str = r#"# dine: session seen
+if dine-guest session alive "$1"; then echo alive; exit 0; fi
+for e in /proc/[0-9]*/environ; do
+	[ "$e" = "/proc/$$/environ" ] && continue
+	if tr '\0' '\n' <"$e" 2>/dev/null | grep -qx "DINE_SESSION=$1"; then echo orphaned; exit 0; fi
+done
+echo gone"#;
+    let out = msb
+        .exec_limited(
+            sandbox,
+            As::Agent,
+            &["sh", "-c", PROBE, "sh", session],
+            Some(std::time::Duration::from_secs(15)),
+        )
+        .await;
+    match out.as_deref().map(str::trim) {
+        Ok("alive") => Seen::Alive,
+        Ok("orphaned") => Seen::Orphaned,
+        Ok("gone") => Seen::Gone,
+        Ok(other) => {
+            tracing::warn!("{sandbox}: asking for session {session} printed {other:?}");
+            Seen::Unknown
+        }
+        Err(e) => {
+            tracing::warn!("{sandbox}: could not ask for session {session}: {e:#}");
+            Seen::Unknown
+        }
+    }
+}
+
+/// A session that still answers is still running: starting it again would
+/// hide the original where nobody can attach to it.
+pub(super) async fn session_alive(msb: &Backend, sandbox: &str, session: &str) -> bool {
+    session_seen(msb, sandbox, session).await == Seen::Alive
+}
+
+/// Why a resume was asked for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Resume {
+    /// `Start`: only from Stopped or Failed.
+    Start,
+    /// dined restarted and the workspace should be running.
+    Reconcile,
+    /// Its VM went down on its own while dined ran.
+    Crash,
+    /// dined stopped its VM to boot it with new secret rules (see `rules`).
+    NewRules,
+    /// Something needs a paused sandbox (see `pause`). Only from paused,
+    /// and nothing is typed into its agents: none was working.
+    Wake,
+    /// Paused for memory with work left (`pause::left_unfinished`), back
+    /// once there is room. Only from paused; an agent cut off is offered
+    /// to continue.
+    Unfinished,
+}
+
+impl Resume {
+    /// What happened, for the agents it cut off.
+    fn said(self) -> Option<&'static str> {
+        Some(match self {
+            Resume::Start => "Your sandbox was stopped and started again",
+            Resume::Reconcile => "Your sandbox went down with dine and was started again",
+            Resume::Crash => {
+                "Your sandbox stopped unexpectedly (it crashed or ran out of memory) and dine started it again"
+            }
+            Resume::NewRules => {
+                "Your sandbox restarted to pick up new credential rules (requests refused with 403 Request blocked by secret policy may work now)"
+            }
+            Resume::Unfinished => {
+                "Your sandbox was paused to free this machine's memory and dine started it again"
+            }
+            Resume::Wake => return None,
+        })
+    }
+}
+
+/// Every mount is checked again before each boot, because the agent may
+/// have replaced a mounted path with a symlink since it was added.
+fn check_mounts(p: &dine_proto::Policy) -> anyhow::Result<()> {
+    for m in &p.mounts {
+        check_host_path(&m.host)?;
+        if !m.read_only && holds_git(std::path::Path::new(&m.host)) {
+            anyhow::bail!(
+                "{} holds a git repository; mount it read-only, or clone it inside the sandbox with `dine project add`. \
+                 An agent with write access could add git hooks or config that run on this machine the next time you use git there.",
+                m.host
+            );
+        }
+    }
+    Ok(())
+}
+
+/// A `.git` in the folder or two levels down.
+fn holds_git(dir: &std::path::Path) -> bool {
+    fn walk(dir: &std::path::Path, depth: u8) -> bool {
+        if dir.join(".git").exists() {
+            return true;
+        }
+        depth > 0
+            && std::fs::read_dir(dir).is_ok_and(|entries| {
+                entries
+                    .flatten()
+                    .take(500)
+                    .any(|e| e.file_type().is_ok_and(|t| t.is_dir()) && walk(&e.path(), depth - 1))
+            })
+    }
+    walk(dir, 2)
+}
+
+/// A host directory to mount must exist and must not hold dine's own state.
+fn check_host_path(host: &str) -> anyhow::Result<()> {
+    let real =
+        std::fs::canonicalize(host).map_err(|e| anyhow::anyhow!("cannot mount {host}: {e}"))?;
+    if !real.is_dir() {
+        anyhow::bail!("{host} is not a directory");
+    }
+    if real.to_str() != Some(host) {
+        anyhow::bail!("use the real path {} instead of {host}", real.display());
+    }
+    let state = crate::paths::Paths::from_env().data;
+    let state = std::fs::canonicalize(&state).unwrap_or(state);
+    if real.starts_with(&state) || state.starts_with(&real) {
+        anyhow::bail!("{host} holds or contains dine's own state, which a sandbox must never see");
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn git(name: &str) -> Project {
+        Project {
+            name: name.into(),
+            source: ProjectSource::Git {
+                url: format!("https://github.com/a/{name}"),
+                branch: None,
+            },
+        }
+    }
+
+    /// Claude Code asks "do you trust this folder?" for any folder it starts
+    /// in that is not marked trusted. With several projects (or none) the
+    /// agent starts in /workspace itself, not in a project.
+    #[test]
+    fn every_folder_an_agent_starts_in_is_trusted() {
+        let empty = ProjectSource::Empty { name: "n".into() };
+        let sets = [
+            vec![],
+            vec![git("x")],
+            vec![git("x"), git("y")],
+            vec![Project {
+                name: "n".into(),
+                source: empty,
+            }],
+        ];
+        for projects in sets {
+            let trusted = trusted_dirs(projects.iter().map(|p| p.name.as_str()));
+            let cwd = agent_cwd(&projects);
+            assert!(
+                trusted.contains(&cwd),
+                "{cwd} not trusted for {} projects: {trusted:?}",
+                projects.len()
+            );
+            for p in &projects {
+                assert!(trusted.contains(&format!("/workspace/{}", p.name)));
+            }
+        }
+    }
+}

@@ -1,0 +1,390 @@
+/* Workflows: the sidebar rows, the list, a workflow's page (what it can do, setup steps, runs) and the editor. */
+
+/* One 64px row each, as every list: icon, name over one line of details,
+   then its recent runs on the right. */
+.def-rows .row.def {
+	display: flex;
+	align-items: center;
+	gap: var(--s4);
+	height: 64px;
+	padding: 0 20px;
+}
+
+.def-main {
+	flex: 1;
+	display: flex;
+	align-items: center;
+	gap: var(--s3);
+	min-width: 0;
+}
+
+.def-main .row-main {
+	min-width: 0;
+}
+
+.def-runs {
+	flex: none;
+	max-width: 40%;
+}
+
+.def-icon {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 36px;
+	height: 36px;
+	border-radius: var(--r-control);
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+	color: var(--ink-2);
+	font-size: 22px;
+	line-height: 1;
+}
+
+.def-line {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.def .row-title .badge,
+.def-creds .badge {
+	display: inline-block;
+	margin-left: var(--s2);
+	padding: 0 6px;
+	border-radius: 5px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+	color: var(--ink-2);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+	line-height: 18px;
+	vertical-align: 1px;
+}
+
+.def .row-title .badge.def-setup-badge,
+.def-creds .badge.def-rw {
+	background: var(--danger-soft);
+	box-shadow: inset 0 0 0 var(--seam) var(--danger);
+	color: var(--danger);
+}
+
+.def-creds .badge.def-ro {
+	background: var(--ok-soft);
+	box-shadow: inset 0 0 0 var(--seam) var(--ok);
+	color: var(--ok);
+}
+
+.def .row-title .badge.def-setup-badge {
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+	color: var(--ink);
+}
+
+.def-setup,
+.def-warning {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s2);
+	margin: 0;
+	font-size: var(--fs-sm);
+	line-height: 20px;
+	color: var(--ink-2);
+	overflow-wrap: anywhere;
+}
+
+.def-setup > svg,
+.def-warning > svg {
+	flex: none;
+	margin-top: 2px;
+}
+
+.def-warnings {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.def-warning.is-warn > svg {
+	color: var(--danger);
+}
+
+.def-warning.is-warn {
+	color: var(--ink);
+}
+
+.def-form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s4);
+}
+
+.def-creds {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.def-creds .toggle small {
+	overflow-wrap: anywhere;
+}
+
+.def-check {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	padding: var(--s3) var(--s4);
+	border-radius: var(--r-panel);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+.def-check p {
+	margin: 0;
+}
+
+/* New agent with a custom agent: the settings it brings, read only. */
+.def-locked {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+	padding: var(--s3) var(--s4);
+	border-radius: var(--r-panel);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+.def-locked dl {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: var(--s1) var(--s4);
+	margin: 0;
+	font-size: var(--fs-sm);
+}
+
+.def-locked dt {
+	color: var(--ink-3);
+}
+
+.def-locked dd {
+	margin: 0;
+	color: var(--ink);
+	overflow-wrap: anywhere;
+}
+
+.def-locked > p {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	margin: 0;
+	font-size: var(--fs-sm);
+	color: var(--ink-2);
+}
+
+@media (max-width: 520px) {
+	.def-locked dl {
+		grid-template-columns: minmax(0, 1fr);
+	}
+	.def-locked dd {
+		margin-bottom: var(--s2);
+	}
+}
+
+/* An OAuth credential that only reads, in Settings > Credentials. */
+.badge.cred-ro {
+	display: inline-block;
+	margin-left: var(--s2);
+	padding: 0 6px;
+	border-radius: 5px;
+	background: var(--ok-soft);
+	box-shadow: inset 0 0 0 var(--seam) var(--ok);
+	color: var(--ok);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+	line-height: 18px;
+	vertical-align: 1px;
+}
+
+.cred-oauth-hint {
+	overflow-wrap: anywhere;
+}
+
+.cred-oauth-hint > svg {
+	vertical-align: -2px;
+}
+
+/* The list: each workflow's row is one link to its page. */
+.def-link {
+	color: inherit;
+	text-decoration: none;
+}
+
+
+/* A workflow's page. */
+.wf-page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s4);
+}
+
+.wf-head {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s3);
+}
+
+.wf-head h1 {
+	margin: 0;
+	overflow-wrap: anywhere;
+}
+
+.wf-head h1 .badge {
+	display: inline-block;
+	margin-left: var(--s2);
+	padding: 0 6px;
+	border-radius: 5px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+	color: var(--ink-2);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+	line-height: 18px;
+	vertical-align: 4px;
+}
+
+.wf-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s2);
+}
+
+.wf-caps ul {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.wf-caps li {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s2);
+	color: var(--ink);
+	font-size: var(--fs-sm);
+	line-height: 20px;
+	overflow-wrap: anywhere;
+}
+
+.wf-caps li > svg {
+	flex: none;
+	margin-top: 2px;
+	color: var(--ink-3);
+}
+
+.wf-caps li.is-risk > svg {
+	color: var(--danger);
+}
+
+.wf-caps,
+.wf-runs,
+.wf-setup {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+}
+
+.wf-setup p {
+	margin: 0;
+}
+
+.wf-setup ol {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+	margin: 0;
+	padding-left: 1.4em;
+	font-size: var(--fs-sm);
+	line-height: 20px;
+}
+
+.wf-setup li {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--s2);
+}
+
+.wf-cmd {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	width: 100%;
+	min-width: 0;
+}
+
+.wf-cmd code {
+	flex: 1;
+	min-width: 0;
+	padding: 8px 10px;
+	border-radius: var(--r-control);
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+	font: var(--fs-xs) / 18px var(--font-mono);
+	overflow-wrap: anywhere;
+}
+
+.def-creds {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+/* /workflows as cards (workflows.tsx WorkflowsPage), sharing the Schedules cards; the icon tile leads the name. */
+.wf-id {
+	display: flex;
+	align-items: flex-start;
+	gap: 14px;
+	min-width: 0;
+}
+
+.wf-card .def-icon {
+	width: 40px;
+	height: 40px;
+	border-radius: 10px;
+}
+
+.wf-card .sched-what {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+
+.wf-card .sched-acts .icon-btn {
+	display: grid;
+	place-items: center;
+}
+
+.wf-card .sched-name .badge {
+	padding: 2px 8px;
+	border: 1px solid var(--line-strong);
+	border-radius: 7px;
+	background: transparent;
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+}
+
+.wf-card .sched-name .def-setup-badge {
+	border-color: color-mix(in srgb, var(--needs) 35%, transparent);
+	color: var(--needs);
+}

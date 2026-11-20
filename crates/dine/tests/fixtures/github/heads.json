@@ -1,0 +1,52 @@
+{
+ "data": {
+  "viewer": {
+   "login": "octocat",
+   "avatarUrl": "https://avatars.githubusercontent.com/u/583231?v=4"
+  },
+  "h0": {
+   "pullRequests": {
+    "nodes": [
+     {
+      "__typename": "PullRequest",
+      "number": 15,
+      "title": "Fix flaky test",
+      "url": "https://github.com/acme/widget/pull/15",
+      "createdAt": "2026-11-22T09:00:00Z",
+      "updatedAt": "2026-11-22T12:00:00Z",
+      "isDraft": false,
+      "mergeable": "MERGEABLE",
+      "reviewDecision": null,
+      "headRefName": "fix/flaky-test",
+      "author": {
+       "login": "monalisa"
+      },
+      "repository": {
+       "nameWithOwner": "acme/widget",
+       "owner": {
+        "avatarUrl": "https://avatars.githubusercontent.com/u/9919?v=4"
+       }
+      },
+      "headRepository": {
+       "nameWithOwner": "acme/widget"
+      },
+      "commits": {
+       "nodes": [
+        {
+         "commit": {
+          "statusCheckRollup": {
+           "state": "PENDING"
+          }
+         }
+        }
+       ]
+      },
+      "comments": {
+       "nodes": []
+      }
+     }
+    ]
+   }
+  }
+ }
+}

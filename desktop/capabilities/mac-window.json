@@ -1,0 +1,7 @@
+{
+  "identifier": "mac-window",
+  "description": "The Mac app has no title bar: its page header moves the window (macos/shell.js).",
+  "platforms": ["macOS"],
+  "windows": ["main"],
+  "permissions": ["core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize"]
+}

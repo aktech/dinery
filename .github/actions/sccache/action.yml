@@ -1,0 +1,23 @@
+name: sccache
+description: sccache 0.20.1 as rustc's wrapper, caching compiled dependencies in the Actions cache; the binary is checked against a pinned SHA-256
+runs:
+  using: composite
+  steps:
+    # The action exports the Actions cache credentials sccache needs; it
+    # checks the download against the release's .sha256, and the step
+    # after it against the sum pinned here.
+    - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      with:
+        version: v0.20.1
+        disable_annotations: true
+    - shell: bash
+      env:
+        SCCACHE_SHA256: 95a676b5cc0370237c747e6200d0b671c36d812e1b5dd1fdca171ece9398ac74
+      run: |
+        set -euo pipefail
+        echo "$SCCACHE_SHA256  $SCCACHE_PATH" | sha256sum -c -
+        echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
+        # Jobs that build the workspace incrementally: sccache caches the
+        # dependencies (never incremental) and passes the rest through.
+        echo "SCCACHE_ALLOW_INCREMENTAL=1" >> "$GITHUB_ENV"
+        echo "RUSTC_WRAPPER=$SCCACHE_PATH" >> "$GITHUB_ENV"

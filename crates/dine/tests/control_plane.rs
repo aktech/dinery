@@ -1,0 +1,2226 @@
+//! Two real dineds on one host, each with a stand-in msb: the first machine
+//! of the fleet is its control plane, the other a worker. They reach each
+//! other directly (`DINE_PEERS_FILE`), with no relay.
+
+use crate::common;
+use crate::kube;
+use common::Dine;
+use common::fake::{PROMPT, WIDGET};
+use common::fleet::{Fleet, fleet_env, fleet_with};
+use dine_proto::{Request, Response, SandboxState};
+use sha2::Digest;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+const VALUE: &str = "worker-added-value-6c1d";
+
+/// `dine <args>` on `d` with `stdin`; its output, failed or not.
+fn run(d: &Dine, args: &[&str], stdin: &str) -> std::process::Output {
+    let mut c = Command::new(common::BIN)
+        .args(args)
+        .env("DINE_HOME", &d.home)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    use std::io::Write;
+    c.stdin.take().unwrap().write_all(stdin.as_bytes()).unwrap();
+    c.wait_with_output().unwrap()
+}
+
+fn credential_names(r: Response) -> Vec<String> {
+    match r {
+        Response::Credentials { credentials } => credentials.into_iter().map(|c| c.name).collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Every file under `dir`, read whole.
+fn files_under(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let mut out = Vec::new();
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return out;
+    };
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            out.extend(files_under(&p));
+        } else if let Ok(b) = std::fs::read(&p) {
+            out.push((p, b));
+        }
+    }
+    out
+}
+
+fn holds(dir: &Path, needle: &str) -> Vec<PathBuf> {
+    files_under(dir)
+        .into_iter()
+        .filter(|(_, b)| b.windows(needle.len()).any(|w| w == needle.as_bytes()))
+        .map(|(p, _)| p)
+        .collect()
+}
+
+fn events(msb: &Path) -> String {
+    std::fs::read_to_string(msb.join("events")).unwrap_or_default()
+}
+
+async fn wait_running(d: &Dine, id: &dine_proto::AgentId) {
+    let deadline = Instant::now() + Duration::from_secs(90);
+    loop {
+        let (w, _) = d.agent(id).await;
+        assert_ne!(w.state, SandboxState::Failed, "{:?}\n{}", w.detail, d.log());
+        if w.state == SandboxState::Running {
+            return;
+        }
+        assert!(Instant::now() < deadline, "{w:?}\n{}", d.log());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_credential_added_on_a_worker_is_kept_on_the_control_plane_and_reaches_its_sandbox() {
+    let f = fleet_with(|_| {}, |_| {});
+    let add = run(
+        &f.worker.d,
+        &["cred", "add", "anthropic", "--preset", "anthropic"],
+        &format!("{VALUE}\n"),
+    );
+    assert!(
+        add.status.success(),
+        "{}\n--- worker ---\n{}\n--- control plane ---\n{}",
+        String::from_utf8_lossy(&add.stderr),
+        f.worker.d.log(),
+        f.cp.d.log()
+    );
+    // Stored on the control plane, listed from either machine.
+    assert_eq!(
+        credential_names(f.cp.d.request(Request::CredList).await),
+        ["anthropic"]
+    );
+    assert_eq!(
+        credential_names(f.worker.d.request(Request::CredList).await),
+        ["anthropic"]
+    );
+
+    // A sandbox on the worker gets it: the worker's msb is given the value.
+    let id = common::device::new_on_worker(
+        &f,
+        &[WIDGET, PROMPT, "--agent", "claude", "--cred", "anthropic"],
+    )
+    .await;
+    wait_running(&f.worker.d, &id).await;
+    let sha = data_encoding::HEXLOWER.encode(&sha2::Sha256::digest(VALUE.as_bytes()));
+    let ev = events(&f.worker.msb);
+    assert!(
+        ev.lines()
+            .any(|l| l.starts_with("secret-value ") && l.ends_with(&sha[..16])),
+        "the worker's msb never got the value: {ev}\n{}",
+        f.worker.d.log()
+    );
+
+    // The value is on neither machine's disk in plain text.
+    assert_eq!(
+        holds(&f.worker.d.home, VALUE),
+        Vec::<PathBuf>::new(),
+        "on the worker"
+    );
+    assert_eq!(
+        holds(&f.cp.d.home.join("data"), VALUE),
+        Vec::<PathBuf>::new(),
+        "on the control plane"
+    );
+    assert!(f.cp.d.home.join("data/state.db").exists());
+    assert!(
+        !f.worker.d.home.join("data/state.db").exists(),
+        "a worker has no database"
+    );
+}
+
+/// `dine new --cred` on a worker's own CLI, as the owner at that machine
+/// types it.
+fn cli_new(d: &Dine) -> std::process::Output {
+    run(
+        d,
+        &[
+            "new",
+            WIDGET,
+            PROMPT,
+            "--agent",
+            "claude",
+            "--cred",
+            "anthropic",
+            "--no-attach",
+        ],
+        "",
+    )
+}
+
+fn stderr(o: &std::process::Output) -> String {
+    String::from_utf8_lossy(&o.stderr).into_owned()
+}
+
+/// The CLI on a worker signs in as a device of the fleet with a key of its
+/// own (`dine device key`), and signs what grants with it: `dine new --cred`
+/// there then works under the grant ledger's rules. A key the fleet does not
+/// know, or one revoked, is refused as any unknown key is.
+#[tokio::test]
+async fn the_cli_on_a_worker_grants_credentials_once_signed_in_as_a_device() {
+    let f = fleet_with(|_| {}, |_| {});
+    let add = run(
+        &f.worker.d,
+        &["cred", "add", "anthropic", "--preset", "anthropic"],
+        &format!("{VALUE}\n"),
+    );
+    assert!(add.status.success(), "{}", stderr(&add));
+
+    // No key yet: refused, naming the way to get one.
+    let o = cli_new(&f.worker.d);
+    assert!(!o.status.success());
+    assert!(stderr(&o).contains("dine device key"), "{}", stderr(&o));
+
+    // A key the fleet does not know proves nothing.
+    let file = f.worker.d.home.join("data/cli-device.key");
+    let stranger = data_encoding::HEXLOWER.encode(&iroh::SecretKey::generate().to_bytes());
+    dine::fsutil::write_private(&file, stranger.as_bytes()).unwrap();
+    let o = cli_new(&f.worker.d);
+    assert!(!o.status.success());
+    assert!(
+        stderr(&o).contains("no device of the fleet"),
+        "{}",
+        stderr(&o)
+    );
+    // Nor does one others may read.
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let o = cli_new(&f.worker.d);
+    assert!(stderr(&o).contains("not a private file"), "{}", stderr(&o));
+    std::fs::remove_file(&file).unwrap();
+
+    // The control plane needs no proof: its CLI's key changes nothing there.
+    let o = run(&f.cp.d, &["device", "key"], "");
+    assert!(o.status.success(), "{}", stderr(&o));
+    let o = cli_new(&f.cp.d);
+    assert!(o.status.success(), "{}", stderr(&o));
+
+    // Signed in through the worker, as a device is: a key of its own,
+    // private to the owner, the same each time.
+    let o = run(&f.worker.d, &["device", "key"], "");
+    assert!(o.status.success(), "{}", stderr(&o));
+    let key = String::from_utf8_lossy(&o.stdout).trim().to_owned();
+    assert!(key.parse::<iroh::PublicKey>().is_ok(), "{key}");
+    let again = run(&f.worker.d, &["device", "key"], "");
+    assert_eq!(String::from_utf8_lossy(&again.stdout).trim(), key);
+    let mode = std::fs::metadata(&file).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o600, "{file:?}");
+    let until = Instant::now() + Duration::from_secs(30);
+    let id: dine_proto::AgentId = loop {
+        let o = cli_new(&f.worker.d);
+        if o.status.success() {
+            break String::from_utf8_lossy(&o.stdout).trim().parse().unwrap();
+        }
+        assert!(
+            Instant::now() < until,
+            "{}\n{}",
+            stderr(&o),
+            f.worker.d.log()
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    wait_running(&f.worker.d, &id).await;
+    let sha = data_encoding::HEXLOWER.encode(&sha2::Sha256::digest(VALUE.as_bytes()));
+    let ev = events(&f.worker.msb);
+    assert!(
+        ev.lines()
+            .any(|l| l.starts_with("secret-value ") && l.ends_with(&sha[..16])),
+        "the worker's msb never got the value: {ev}\n{}",
+        f.worker.d.log()
+    );
+
+    // Revoked: refused again.
+    f.worker.d.cli(&["rm", &id.workspace.to_string()]);
+    f.cp.d.cli(&["revoke", &key]);
+    let until = Instant::now() + Duration::from_secs(30);
+    loop {
+        let o = cli_new(&f.worker.d);
+        if !o.status.success() {
+            assert!(
+                stderr(&o).contains("no device of the fleet"),
+                "{}",
+                stderr(&o)
+            );
+            break;
+        }
+        assert!(Instant::now() < until, "a revoked key still granted");
+        let id: dine_proto::AgentId = String::from_utf8_lossy(&o.stdout).trim().parse().unwrap();
+        f.worker.d.cli(&["rm", &id.workspace.to_string()]);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+/// `dine ARGS` on `d`, aimed at another machine of the fleet `f`.
+fn run_on(f: &Fleet, d: &Dine, args: &[&str]) -> std::process::Output {
+    Command::new(common::BIN)
+        .args(args)
+        .env("DINE_HOME", &d.home)
+        .env("DINE_PEERS_FILE", &f.peers)
+        .stdin(Stdio::null())
+        .output()
+        .unwrap()
+}
+
+/// `dine --on NAME ...` acts on another machine of the fleet as the
+/// CLI's own device, as the app does there: it lists that machine's
+/// agents, starts one there with a credential (signed for that machine),
+/// and is refused there without a device key, or once the key is revoked.
+#[tokio::test]
+async fn the_cli_acts_on_another_machine_as_its_own_device() {
+    let f = fleet_with(|_| {}, |_| {});
+    let add = run(
+        &f.cp.d,
+        &["cred", "add", "anthropic", "--preset", "anthropic"],
+        &format!("{VALUE}\n"),
+    );
+    assert!(add.status.success(), "{}", stderr(&add));
+
+    // No device key yet: nothing is sent, and it says how to get one.
+    let o = run_on(&f, &f.cp.d, &["--on", "worker", "ls"]);
+    assert!(!o.status.success());
+    assert!(stderr(&o).contains("dine device key"), "{}", stderr(&o));
+
+    let o = run(&f.cp.d, &["device", "key"], "");
+    assert!(o.status.success(), "{}", stderr(&o));
+    let key = String::from_utf8_lossy(&o.stdout).trim().to_owned();
+
+    // From the control plane's CLI, an agent on the worker, with its credential.
+    let until = Instant::now() + Duration::from_secs(30);
+    let id: dine_proto::AgentId = loop {
+        let o = run_on(
+            &f,
+            &f.cp.d,
+            &[
+                "--on",
+                "worker",
+                "new",
+                WIDGET,
+                PROMPT,
+                "--agent",
+                "claude",
+                "--cred",
+                "anthropic",
+                "--no-attach",
+            ],
+        );
+        if o.status.success() {
+            break String::from_utf8_lossy(&o.stdout).trim().parse().unwrap();
+        }
+        assert!(
+            Instant::now() < until,
+            "{}\n{}",
+            stderr(&o),
+            f.worker.d.log()
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    };
+    wait_running(&f.worker.d, &id).await;
+    let sha = data_encoding::HEXLOWER.encode(&sha2::Sha256::digest(VALUE.as_bytes()));
+    assert!(
+        events(&f.worker.msb)
+            .lines()
+            .any(|l| l.starts_with("secret-value ") && l.ends_with(&sha[..16])),
+        "the worker's msb never got the value\n{}",
+        f.worker.d.log()
+    );
+    // It is the worker's, not the control plane's.
+    let o = run_on(&f, &f.cp.d, &["--on", "worker", "ls", "--json"]);
+    assert!(o.status.success(), "{}", stderr(&o));
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["workspaces"][0]["id"], id.workspace.to_string(), "{v}");
+    let o = run_on(&f, &f.cp.d, &["ls", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_eq!(v["workspaces"].as_array().map(Vec::len), Some(0), "{v}");
+    // Setting up or checking a host is never aimed at another machine.
+    for args in [
+        &["--on", "worker", "machine", "set", "--control-plane"][..],
+        &["--on", "worker", "machine", "check"],
+        &["--on", "worker", "setup"],
+    ] {
+        let o = run_on(&f, &f.cp.d, args);
+        assert!(!o.status.success(), "{args:?}");
+        assert!(
+            stderr(&o).contains("--on is for"),
+            "{args:?}: {}",
+            stderr(&o)
+        );
+    }
+    // A machine the fleet does not have.
+    let o = run_on(&f, &f.cp.d, &["--on", "elsewhere", "ls"]);
+    assert!(
+        stderr(&o).contains("no machine elsewhere"),
+        "{}",
+        stderr(&o)
+    );
+
+    // Revoked: the worker refuses the device.
+    f.cp.d.cli(&["revoke", &key]);
+    let until = Instant::now() + Duration::from_secs(30);
+    loop {
+        let o = run_on(&f, &f.cp.d, &["--on", "worker", "ls"]);
+        if !o.status.success() {
+            break;
+        }
+        assert!(
+            Instant::now() < until,
+            "a revoked device still reached the worker"
+        );
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+}
+
+#[tokio::test]
+async fn with_the_control_plane_down_new_agents_fail_naming_it_and_running_agents_go_on() {
+    let mut f = fleet_with(|_| {}, |_| {});
+    let add = run(
+        &f.worker.d,
+        &["cred", "add", "anthropic", "--preset", "anthropic"],
+        &format!("{VALUE}\n"),
+    );
+    assert!(
+        add.status.success(),
+        "{}\n--- cp ---\n{}",
+        String::from_utf8_lossy(&add.stderr),
+        f.cp.d.log()
+    );
+    let id = common::device::new_on_worker(
+        &f,
+        &[WIDGET, PROMPT, "--agent", "claude", "--cred", "anthropic"],
+    )
+    .await;
+    wait_running(&f.worker.d, &id).await;
+
+    f.cp.d.crash();
+    let new = run(
+        &f.worker.d,
+        &[
+            "new",
+            WIDGET,
+            "again",
+            "--agent",
+            "claude",
+            "--cred",
+            "anthropic",
+            "--no-attach",
+        ],
+        "",
+    );
+    assert!(!new.status.success(), "a new agent needs the control plane");
+    let err = String::from_utf8_lossy(&new.stderr);
+    assert!(err.contains("control plane cp"), "names it: {err}");
+    let list = run(&f.worker.d, &["cred", "ls"], "");
+    assert!(!list.status.success());
+    let err = String::from_utf8_lossy(&list.stderr);
+    assert!(err.contains("control plane cp"), "{err}");
+
+    // The agent already running on the worker is untouched.
+    let (w, _) = f.worker.d.agent(&id).await;
+    assert_eq!(w.state, SandboxState::Running, "{w:?}");
+    let check = run(&f.worker.d, &["machine", "check"], "");
+    assert!(!check.status.success());
+    assert!(String::from_utf8_lossy(&check.stdout).contains("MISSING"));
+}
+
+/// A credential file as an older dine wrote it.
+fn old_credential(data: &Path, name: &str, value: &str) {
+    let dir = data.join("vault");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join(format!("{name}.json")),
+        format!(
+            r#"{{"name":"{name}","env":"GH_TOKEN","hosts":["api.github.com"],"value":"{value}","grant_by_default":true}}"#
+        ),
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_control_plane_imports_both_machines_old_state_and_keeps_both_sides_of_a_conflict() {
+    let f = fleet_with(
+        |data| {
+            old_credential(data, "github", "cp-github-value-11");
+            old_credential(data, "shared", "cp-shared-value-22");
+            std::fs::write(data.join("smtp-password"), "cp-mail-password-33").unwrap();
+        },
+        |data| {
+            old_credential(data, "gitlab", "worker-gitlab-value-44");
+            old_credential(data, "shared", "worker-shared-value-55");
+        },
+    );
+    let deadline = Instant::now() + Duration::from_secs(90);
+    let names = loop {
+        let names = credential_names(f.cp.d.request(Request::CredList).await);
+        if names.len() >= 4 {
+            break names;
+        }
+        assert!(Instant::now() < deadline, "{names:?}\n{}", f.cp.d.log());
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    };
+    assert!(names.contains(&"github".to_owned()), "{names:?}");
+    assert!(names.contains(&"gitlab".to_owned()), "{names:?}");
+    assert!(names.contains(&"shared".to_owned()), "{names:?}");
+    let kept: Vec<&String> = names.iter().filter(|n| n.starts_with("shared-")).collect();
+    assert_eq!(
+        kept.len(),
+        1,
+        "the worker's other value is kept too: {names:?}"
+    );
+
+    let conflicts = match f.cp.d.request(Request::ConflictList).await {
+        Response::Conflicts { conflicts } => conflicts,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(conflicts.len(), 1, "{conflicts:?}");
+    assert_eq!(conflicts[0].name, "shared");
+    assert_eq!(&conflicts[0].kept_as, kept[0]);
+    assert_eq!(conflicts[0].machine, "worker");
+
+    // Both old copies are gone, the worker's once the control plane says so.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while f.worker.d.home.join("data/vault").exists() {
+        assert!(Instant::now() < deadline, "{}", f.worker.d.log());
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    assert!(!f.cp.d.home.join("data/vault").exists());
+    assert!(!f.cp.d.home.join("data/smtp-password").exists());
+    for (home, value) in [
+        (&f.worker.d.home, "worker-gitlab-value-44"),
+        (&f.worker.d.home, "worker-shared-value-55"),
+        (&f.cp.d.home, "cp-github-value-11"),
+        (&f.cp.d.home, "cp-mail-password-33"),
+    ] {
+        assert_eq!(
+            holds(&home.join("data"), value),
+            Vec::<PathBuf>::new(),
+            "{value}"
+        );
+    }
+}
+
+const PROFILE_FILE: &[u8] = b"# notes every agent gets\nkeep replies short\n";
+
+/// A control plane's database as it is after months of use: credentials, a
+/// connector's OAuth client, the mail password, a profile with a file, a
+/// schedule, its run and a custom agent (a workflow).
+fn seed_database(data: &Path) {
+    let home = data.parent().unwrap();
+    let key = dine::state::Key::load(&dine::state::KeySource {
+        credentials_dir: None,
+        file: home.join("db.key"),
+        data_dir: data.to_owned(),
+    })
+    .unwrap();
+    let db = dine::state::Db::open(&data.join("state.db"), key).unwrap();
+    for i in 0..7 {
+        let c: dine::vault::Credential = serde_json::from_value(serde_json::json!({
+            "name": format!("cred-{i}"),
+            "env": format!("SERVICE_{i}_TOKEN"),
+            "hosts": [format!("api{i}.example.com")],
+            "value": format!("seeded-value-{i}-9f2e"),
+        }))
+        .unwrap();
+        db.credential_put(&c).unwrap();
+    }
+    db.secret_put(
+        "connector-clients",
+        r#"{"google":[{"id":"personal","label":"Personal","client_id":"id.example.com","client_secret":"seeded-client-secret","redirect_uri":"https://app.example.com/connectors/callback"},{"id":"work","label":"Work","client_id":"id-2.example.com","client_secret":"seeded-client-secret-2","redirect_uri":"https://app.example.com/connectors/callback"}]}"#,
+    )
+    .unwrap();
+    db.secret_put("smtp-password", "seeded-mail-password")
+        .unwrap();
+    let file = db.blob_put(PROFILE_FILE).unwrap();
+    let mut profile = dine_proto::profile::Profile {
+        git_name: Some("Alice".into()),
+        git_email: Some("alice@example.com".into()),
+        updated: 1_700_000_000,
+        by: "cp".into(),
+        ..Default::default()
+    };
+    profile.files.insert("AGENTS.md".into(), file);
+    db.doc_put("profile", &profile).unwrap();
+    let def = dine_proto::agents::AgentDef {
+        id: "inbox-check".into(),
+        name: "Inbox check".into(),
+        builtin: false,
+        ..dine_proto::agents::inbox_triage()
+    };
+    use dine_proto::schedule::{Keep, Schedule, Target, When};
+    let schedule = Schedule {
+        id: "nightly".into(),
+        name: "nightly".into(),
+        machine: "cp".into(),
+        target: Target {
+            repos: vec![],
+            harness: dine_proto::Harness::Claude,
+            prompt: "run the tests".into(),
+            credentials: Some(vec![]),
+            machine: None,
+            size: None,
+            keep: Keep::Delete,
+            network: None,
+            agent_def: None,
+            delegate: 0,
+            browser_profiles: vec![],
+            bare: None,
+        },
+        when: When::Cron {
+            expr: "0 9 * * 1-5".into(),
+        },
+        tz: "Europe/Lisbon".into(),
+        paused: true,
+        idle_wait_secs: 600,
+        created_ms: 1_700_000_000_000,
+        updated_ms: 1_700_000_000_000,
+        deleted: false,
+        owner: None,
+        overlap: false,
+        files: vec![],
+        shared: Vec::new(),
+        lend_credentials: false,
+        auto_nudge: false,
+    };
+    db.schedules_save(&dine_proto::ScheduleSync {
+        schedules: vec![schedule],
+        agents: vec![def],
+        ..Default::default()
+    })
+    .unwrap();
+}
+
+async fn status(d: &Dine) -> dine_proto::control::Status {
+    match d.request(Request::ControlPlaneStatus).await {
+        Response::ControlPlaneStatus { status } => status,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// Makes the worker the control plane, then starts each machine again in its
+/// new role as systemd would once it exits.
+async fn hand_over(f: &mut Fleet, while_old_is_down: impl FnOnce(&Path)) {
+    assert_eq!(
+        f.worker.d.request(Request::ControlPlaneSet).await,
+        Response::Ok
+    );
+    assert!(
+        f.worker.d.wait_exit(Duration::from_secs(30)),
+        "{}",
+        f.worker.d.log()
+    );
+    f.worker.d.come_back();
+    f.write_peers();
+    assert!(
+        f.cp.d.wait_exit(Duration::from_secs(60)),
+        "the old control plane never left its role\n{}",
+        f.cp.d.log()
+    );
+    while_old_is_down(&f.cp.d.home.join("data"));
+    f.cp.d.come_back();
+    f.write_peers();
+}
+
+async fn wait_credentials(d: &Dine, n: usize, log: impl Fn() -> String) -> Vec<String> {
+    let deadline = Instant::now() + Duration::from_secs(120);
+    loop {
+        let names = credential_names(d.request(Request::CredList).await);
+        if names.len() >= n {
+            return names;
+        }
+        assert!(Instant::now() < deadline, "{names:?}\n{}", log());
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+fn backups(data: &Path) -> Vec<PathBuf> {
+    std::fs::read_dir(data)
+        .unwrap()
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .is_some_and(|n| n.to_string_lossy().starts_with("state-backup-"))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn moving_the_control_plane_keeps_every_credential_schedule_workflow_and_profile_file() {
+    let mut f = fleet_with(seed_database, |_| {});
+    assert_eq!(
+        credential_names(f.cp.d.request(Request::CredList).await).len(),
+        7
+    );
+    let chrome = common::chrome::chrome_dir(&[("github.com", false)]);
+    let saved =
+        f.cp.d
+            .request(Request::ChromeProfileImport {
+                name: "Work".into(),
+                archive: common::chrome::archive_of(&chrome, &["Default"]),
+            })
+            .await;
+    assert!(
+        matches!(saved, Response::ChromeProfileSaved { .. }),
+        "{saved:?}"
+    );
+    hand_over(&mut f, |_| {}).await;
+    let logs = || {
+        format!(
+            "--- new ---\n{}\n--- old ---\n{}",
+            f.worker.d.log(),
+            f.cp.d.log()
+        )
+    };
+    let names = wait_credentials(&f.worker.d, 7, logs).await;
+    assert_eq!(names.len(), 7, "{names:?}");
+
+    let new = &f.worker.d;
+    match new.request(Request::ScheduleList).await {
+        Response::Schedules { schedules, .. } => {
+            assert_eq!(
+                schedules.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(),
+                ["nightly"]
+            )
+        }
+        other => panic!("{other:?}"),
+    }
+    match new.request(Request::AgentDefList).await {
+        Response::AgentDefs { defs, .. } => {
+            assert!(defs.iter().any(|d| d.id == "inbox-check"), "{defs:?}")
+        }
+        other => panic!("{other:?}"),
+    }
+    let profile = match new.request(Request::ProfileGet).await {
+        Response::Profile { profile, .. } => profile,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(profile.git_email.as_deref(), Some("alice@example.com"));
+    let file = &profile.files["AGENTS.md"];
+    match new
+        .request(Request::ProfileBlob {
+            sha256: file.sha256.clone(),
+            offset: 0,
+        })
+        .await
+    {
+        Response::ProfileBlob { data, .. } => {
+            assert_eq!(
+                data_encoding::BASE64.decode(data.as_bytes()).unwrap(),
+                PROFILE_FILE
+            )
+        }
+        other => panic!("{other:?}"),
+    }
+    // The Chrome profile moved too, sealed, and still opens in a sandbox.
+    match new.request(Request::ChromeProfileList).await {
+        Response::ChromeProfiles { profiles, .. } => {
+            assert_eq!(
+                profiles
+                    .iter()
+                    .map(|p| (p.name.as_str(), p.sites.clone()))
+                    .collect::<Vec<_>>(),
+                [("Work", vec!["github.com".to_owned()])]
+            )
+        }
+        other => panic!("{other:?}"),
+    }
+    let id = new.new_agent(&[
+        PROMPT,
+        "--agent",
+        "claude",
+        "--no-creds",
+        "--browser-profile",
+        "Work",
+    ]);
+    wait_running(new, &id).await;
+    let guest = f
+        .worker
+        .msb
+        .join("vms")
+        .join(id.workspace.sandbox_name())
+        .join("fs/home/dine/.config/dine-chrome");
+    // It opened on the new control plane: the sandbox started on it, and,
+    // as every agent's sandbox, holds none of it.
+    assert!(holds(&guest, common::chrome::MARK).is_empty());
+    assert_eq!(
+        holds(&new.home, common::chrome::MARK),
+        Vec::<PathBuf>::new()
+    );
+    let _ = std::fs::remove_dir_all(chrome);
+    let db = common::state_db(&new.home);
+    assert_eq!(
+        db.secret_get("smtp-password").unwrap().as_deref(),
+        Some("seeded-mail-password")
+    );
+    let clients = dine::connect::Clients::on(db.clone()).list("google");
+    assert_eq!(
+        clients
+            .iter()
+            .map(|c| (c.label.as_str(), c.client_secret.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("Personal", "seeded-client-secret"),
+            ("Work", "seeded-client-secret-2")
+        ]
+    );
+
+    // The old machine let go of its copy only after the new one confirmed
+    // it, and keeps a dated backup of the database until a later check.
+    let old = f.cp.d.home.join("data");
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while old.join("state.db").exists() {
+        assert!(Instant::now() < deadline, "{}", f.cp.d.log());
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+    assert!(
+        backups(&old)
+            .iter()
+            .any(|p| p.extension().is_some_and(|x| x == "db")),
+        "{:?}",
+        backups(&old)
+    );
+    let check = run(&f.cp.d, &["machine", "check"], "");
+    assert!(
+        check.status.success(),
+        "{}\n{}",
+        String::from_utf8_lossy(&check.stdout),
+        f.cp.d.log()
+    );
+    assert_eq!(backups(&old), Vec::<PathBuf>::new());
+}
+
+/// The old control plane comes back without its database key: it cannot
+/// open its identity (sealed under that key), so it refuses to start and
+/// says why, deleting nothing. With its key back, the handover completes.
+#[tokio::test]
+async fn a_handover_that_cannot_read_the_old_database_deletes_nothing_and_says_so() {
+    // Its keys are sealed at once, as they are 15 minutes after any start,
+    // so without db.key the old control plane cannot read its identity.
+    let mut f = fleet_env(
+        vec![("DINE_SEAL_AFTER_MS".into(), "0".into())],
+        seed_database,
+        |_| {},
+    );
+    let key = std::fs::read(f.cp.d.home.join("db.key")).unwrap();
+    assert_eq!(
+        f.worker.d.request(Request::ControlPlaneSet).await,
+        Response::Ok
+    );
+    assert!(
+        f.worker.d.wait_exit(Duration::from_secs(30)),
+        "{}",
+        f.worker.d.log()
+    );
+    f.worker.d.come_back();
+    f.write_peers();
+    assert!(
+        f.cp.d.wait_exit(Duration::from_secs(60)),
+        "the old control plane never left its role\n{}",
+        f.cp.d.log()
+    );
+    std::fs::remove_file(f.cp.d.home.join("db.key")).unwrap();
+    let err = f.cp.d.start_refused();
+    assert!(err.contains("identity") && err.contains("key"), "{err}");
+    assert!(f.cp.d.home.join("data/state.db").exists());
+
+    // With its key back, it moves everything.
+    std::fs::write(f.cp.d.home.join("db.key"), &key).unwrap();
+    f.cp.d.come_back();
+    f.write_peers();
+    let logs = || {
+        format!(
+            "--- new ---\n{}\n--- old ---\n{}",
+            f.worker.d.log(),
+            f.cp.d.log()
+        )
+    };
+    assert_eq!(wait_credentials(&f.worker.d, 7, logs).await.len(), 7);
+    assert!(status(&f.worker.d).await.import_errors.is_empty());
+}
+
+/// An OpenAI-compatible model on 127.0.0.1: what it was asked, and how many
+/// of those asks were hung up on before it answered.
+struct Model {
+    url: String,
+    asked: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    hung_up: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+/// A model that answers every request with a local model's recorded
+/// answer (streamed when asked to stream, as llama.cpp does), or with
+/// `silent` never answers at all.
+async fn recorded_model(silent: bool) -> Model {
+    use std::sync::atomic::Ordering::SeqCst;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/v1", l.local_addr().unwrap());
+    let reply: serde_json::Value =
+        serde_json::from_str(include_str!("fixtures/propose-local-reply.json")).unwrap();
+    let answer = reply["choices"][0]["message"]["content"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let hung_up = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let m = Model {
+        url,
+        asked: asked.clone(),
+        hung_up: hung_up.clone(),
+    };
+    tokio::spawn(async move {
+        loop {
+            let Ok((mut c, _)) = l.accept().await else {
+                return;
+            };
+            let (reply, answer, asked, hung_up) = (
+                reply.clone(),
+                answer.clone(),
+                asked.clone(),
+                hung_up.clone(),
+            );
+            tokio::spawn(async move {
+                let mut buf = Vec::new();
+                let mut chunk = [0u8; 8192];
+                // The headers, then as many body bytes as they announce.
+                let body = loop {
+                    let n = c.read(&mut chunk).await.unwrap_or(0);
+                    if n == 0 {
+                        return;
+                    }
+                    buf.extend_from_slice(&chunk[..n]);
+                    let text = String::from_utf8_lossy(&buf).to_string();
+                    if let Some(end) = text.find("\r\n\r\n") {
+                        let len = text
+                            .to_lowercase()
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:").map(str::to_owned))
+                            .and_then(|v| v.trim().parse::<usize>().ok())
+                            .unwrap_or(0);
+                        if buf.len() >= end + 4 + len {
+                            break text[end + 4..].to_owned();
+                        }
+                    }
+                };
+                // dined probes new ports with a GET: only a POST asks the model.
+                if !buf.starts_with(b"POST ") {
+                    return;
+                }
+                asked.fetch_add(1, SeqCst);
+                if silent {
+                    // Nothing comes from the asker until it hangs up.
+                    let _ = c.read(&mut chunk).await;
+                    hung_up.fetch_add(1, SeqCst);
+                    return;
+                }
+                let streamed = serde_json::from_str::<serde_json::Value>(&body)
+                    .is_ok_and(|b| b["stream"] == true);
+                if !streamed {
+                    let body = reply.to_string();
+                    let head = format!(
+                        "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
+                        body.len()
+                    );
+                    let _ = c.write_all(head.as_bytes()).await;
+                    let _ = c.write_all(body.as_bytes()).await;
+                    return;
+                }
+                let head = "HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n";
+                let _ = c.write_all(head.as_bytes()).await;
+                let chars: Vec<char> = answer.chars().collect();
+                for piece in chars.chunks(8) {
+                    let piece: String = piece.iter().collect();
+                    let ev = serde_json::json!({"choices":[{"index":0,"delta":{"content":piece}}]});
+                    let _ = c.write_all(format!("data: {ev}\n\n").as_bytes()).await;
+                    tokio::time::sleep(Duration::from_millis(5)).await;
+                }
+                let _ = c.write_all(b"data: [DONE]\n\n").await;
+            });
+        }
+    });
+    m
+}
+
+/// A fleet whose control plane has `model` as its Pi default model, each
+/// machine with `env`.
+fn fleet_with_model(model: &Model, env: Vec<(String, String)>) -> Fleet {
+    let url = model.url.clone();
+    fleet_env(
+        env,
+        |data| {
+            let home = data.parent().unwrap();
+            let key = dine::state::Key::load(&dine::state::KeySource {
+                credentials_dir: None,
+                file: home.join("db.key"),
+                data_dir: data.to_owned(),
+            })
+            .unwrap();
+            let db = dine::state::Db::open(&data.join("state.db"), key).unwrap();
+            let models = serde_json::json!({"providers": {"local": {
+                "baseUrl": url, "api": "openai-completions", "apiKey": "none",
+                "models": [{"id": "model-a"}]
+            }}});
+            let profile = dine_proto::profile::Profile {
+                pi_models: Some(models.to_string()),
+                pi_default_model: Some("local/model-a".into()),
+                updated: 1_700_000_000,
+                by: "cp".into(),
+                ..Default::default()
+            };
+            db.doc_put("profile", &profile).unwrap();
+        },
+        |_| {},
+    )
+}
+
+const INBOX: &str = "start a new agent to triage my inbox, it should only access Google services";
+
+fn propose(stream: bool) -> Request {
+    Request::Propose {
+        text: INBOX.into(),
+        catalog: dine_proto::ProposeCatalog {
+            credentials: vec![
+                "google-alice: Google · alice@example.com, reaches gmail.googleapis.com".into(),
+            ],
+            connectors: vec!["google: Google APIs, gmail.googleapis.com".into()],
+            ..Default::default()
+        },
+        stream,
+    }
+}
+
+/// Every frame a streamed request gets, up to the first that is not a step.
+async fn streamed(d: &Dine, req: Request) -> Vec<Response> {
+    let (first, mut s) = d.client().await.request_then(&req).await.unwrap();
+    let mut out = vec![first];
+    while matches!(out.last(), Some(Response::ProposeStep { .. })) {
+        out.push(dine::wire::read_frame(&mut s).await.unwrap());
+    }
+    out
+}
+
+#[tokio::test]
+async fn the_command_bar_asked_on_a_worker_gets_its_proposal_from_the_control_plane() {
+    let model = recorded_model(false).await;
+    let f = fleet_with_model(&model, vec![]);
+    match f.worker.d.request(propose(false)).await {
+        Response::Proposal { action, model } => {
+            assert_eq!(action["kind"], "start_agent", "{action}");
+            assert_eq!(action["network"]["connector"], "google", "{action}");
+            assert_eq!(model, "local/model-a");
+        }
+        other => panic!(
+            "{other:?}\n--- worker ---\n{}\n--- control plane ---\n{}",
+            f.worker.d.log(),
+            f.cp.d.log()
+        ),
+    }
+}
+
+#[tokio::test]
+async fn a_streamed_ask_on_a_worker_relays_each_step_of_the_control_planes_model_in_order() {
+    use dine_proto::ProposeStep;
+    let model = recorded_model(false).await;
+    let f = fleet_with_model(&model, vec![]);
+    let cp = f.cp.d.machine().await.name;
+    let frames = streamed(&f.worker.d, propose(true)).await;
+    let logs = || {
+        format!(
+            "{frames:#?}\n--- worker ---\n{}\n--- control plane ---\n{}",
+            f.worker.d.log(),
+            f.cp.d.log()
+        )
+    };
+    let steps: Vec<&ProposeStep> = frames
+        .iter()
+        .filter_map(|r| match r {
+            Response::ProposeStep { step } => Some(step),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        steps.first(),
+        Some(&&ProposeStep::Asking {
+            model: "local/model-a".into(),
+            machine: cp
+        }),
+        "{}",
+        logs()
+    );
+    assert_eq!(steps.get(1), Some(&&ProposeStep::Answering), "{}", logs());
+    let names: Vec<&str> = steps
+        .iter()
+        .filter_map(|s| match s {
+            ProposeStep::Field { name, .. } => Some(name.as_str()),
+            _ => None,
+        })
+        .collect();
+    // The fields in the order the model wrote them, each once.
+    assert_eq!(
+        names,
+        [
+            "kind",
+            "prompt",
+            "repos",
+            "agent",
+            "model",
+            "credentials",
+            "network",
+            "machine",
+            "delegate",
+            "workflow",
+            "page"
+        ],
+        "{}",
+        logs()
+    );
+    match frames.last().unwrap() {
+        Response::Proposal { action, model } => {
+            assert_eq!(action["network"]["connector"], "google", "{action}");
+            assert_eq!(model, "local/model-a");
+        }
+        _ => panic!("{}", logs()),
+    }
+    assert_eq!(model.asked.load(std::sync::atomic::Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_model_that_never_answers_is_asked_once_and_its_real_error_reaches_the_worker() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let model = recorded_model(true).await;
+    let env = vec![(
+        "DINE_MODEL_LIMITS_MS".to_owned(),
+        "1000,1000,5000".to_owned(),
+    )];
+    let f = fleet_with_model(&model, env);
+    let started = Instant::now();
+    let r = f.worker.d.request(propose(false)).await;
+    let logs = || {
+        format!(
+            "{r:?}\n--- worker ---\n{}\n--- control plane ---\n{}",
+            f.worker.d.log(),
+            f.cp.d.log()
+        )
+    };
+    match &r {
+        Response::Error { message } => assert_eq!(
+            message,
+            "local/model-a did not start answering in 1s",
+            "{}",
+            logs()
+        ),
+        _ => panic!("{}", logs()),
+    }
+    assert!(started.elapsed() < Duration::from_secs(20), "{}", logs());
+    let frames = streamed(&f.worker.d, propose(true)).await;
+    assert!(
+        matches!(frames.last(), Some(Response::Error { message }) if message.contains("did not start answering in 1s")),
+        "{frames:?}"
+    );
+    assert_eq!(
+        model.asked.load(SeqCst),
+        2,
+        "one call per ask, never repeated"
+    );
+}
+
+#[tokio::test]
+async fn an_app_that_hangs_up_mid_ask_stops_the_control_planes_model_call() {
+    use std::sync::atomic::Ordering::SeqCst;
+    let model = recorded_model(true).await;
+    let f = fleet_with_model(&model, vec![]);
+    let (first, s) = f
+        .worker
+        .d
+        .client()
+        .await
+        .request_then(&propose(true))
+        .await
+        .unwrap();
+    assert!(matches!(first, Response::ProposeStep { .. }), "{first:?}");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while model.asked.load(SeqCst) == 0 {
+        assert!(Instant::now() < deadline, "the model was never asked");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    drop(s);
+    while model.hung_up.load(SeqCst) == 0 {
+        assert!(
+            Instant::now() < deadline,
+            "the model call went on after the app hung up\n--- worker ---\n{}\n--- control plane ---\n{}",
+            f.worker.d.log(),
+            f.cp.d.log()
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+#[tokio::test]
+async fn a_worker_starts_chrome_on_a_profile_from_the_control_plane_and_hands_it_back() {
+    use common::chrome::{MARK, archive_of, chrome_dir};
+    let f = fleet_with(|_| {}, |_| {});
+    let dir = chrome_dir(&[("github.com", false)]);
+    let saved = f
+        .worker
+        .d
+        .request(Request::ChromeProfileImport {
+            name: "Work".into(),
+            archive: archive_of(&dir, &["Default"]),
+        })
+        .await;
+    assert!(
+        matches!(saved, Response::ChromeProfileSaved { .. }),
+        "{saved:?}\n{}",
+        f.worker.d.log()
+    );
+    let id = common::device::new_on_worker(
+        &f,
+        &[
+            PROMPT,
+            "--agent",
+            "claude",
+            "--no-creds",
+            "--browser-profile",
+            "Work",
+        ],
+    )
+    .await;
+    wait_running(&f.worker.d, &id).await;
+    let guest = f
+        .worker
+        .msb
+        .join("vms")
+        .join(id.workspace.sandbox_name())
+        .join("fs/home/dine/.config/dine-chrome");
+    // The sandbox holds none of it: no local storage, no cookie of the
+    // profile (the worker holds those in memory, behind its cookie proxy).
+    assert!(holds(&guest, MARK).is_empty(), "{}", f.worker.d.log());
+    assert_eq!(
+        rusqlite::Connection::open(guest.join("Default/Cookies"))
+            .unwrap()
+            .query_row("SELECT count(*) FROM cookies", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    // On the worker it is on no disk; on the control plane only sealed.
+    assert_eq!(holds(&f.worker.d.home, MARK), Vec::<PathBuf>::new());
+    assert_eq!(holds(&f.cp.d.home, MARK), Vec::<PathBuf>::new());
+
+    // The agent signs in somewhere; the stop hands it back.
+    let c = rusqlite::Connection::open(guest.join("Default/Cookies")).unwrap();
+    c.execute(
+        "INSERT INTO cookies VALUES (9, 'mail.example.com', '', 'sid', '', ?1, '/', 0)",
+        [dine::chrome_profile::seal_basic(
+            b"agent",
+            "mail.example.com",
+        )],
+    )
+    .unwrap();
+    drop(c);
+    assert_eq!(
+        f.worker
+            .d
+            .request(Request::Stop {
+                workspace: id.workspace.clone()
+            })
+            .await,
+        Response::Ok
+    );
+    let Response::ChromeProfiles { profiles, uses } =
+        f.cp.d.request(Request::ChromeProfileList).await
+    else {
+        panic!()
+    };
+    assert_eq!(profiles[0].sites, ["github.com", "mail.example.com"]);
+    assert_eq!(
+        (uses[0].machine.as_str(), uses[0].saved),
+        ("worker", true),
+        "{uses:?}\n{}",
+        f.worker.d.log()
+    );
+    assert_eq!(holds(&f.worker.d.home, MARK), Vec::<PathBuf>::new());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A cluster on a fake API, kept on the control plane, granted to a new
+/// sandbox on the worker; its kubeconfig and the guest's 7480.
+async fn worker_cluster(f: &Fleet, pki: &kube::Pki) -> (String, u16) {
+    let add = run(
+        &f.worker.d,
+        &["cred", "add", "anthropic", "--preset", "anthropic"],
+        &format!("{VALUE}\n"),
+    );
+    assert!(
+        add.status.success(),
+        "{}",
+        String::from_utf8_lossy(&add.stderr)
+    );
+    let (server, _) = kube::fake_api(pki, Some("kube-real-token-5e1a")).await;
+    let cfg = f.worker.d.home.join("kubeconfig");
+    std::fs::write(
+        &cfg,
+        serde_json::json!({
+            "current-context": "dev",
+            "clusters": [{"name": "c", "cluster": {
+                "server": server,
+                "certificate-authority-data": data_encoding::BASE64.encode(pki.ca_pem.as_bytes()),
+            }}],
+            "users": [{"name": "u", "user": {"token": "kube-real-token-5e1a"}}],
+            "contexts": [{"name": "dev", "context": {"cluster": "c", "user": "u", "namespace": "dev"}}],
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let out = run(
+        &f.worker.d,
+        &[
+            "kube",
+            "add",
+            "--kubeconfig",
+            &cfg.display().to_string(),
+            "--namespace",
+            "dev",
+        ],
+        "",
+    );
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let port = std::net::TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
+    std::fs::write(f.worker.msb.join("port-7480"), port.to_string()).unwrap();
+    let id = common::device::new_on_worker(
+        f,
+        &[
+            WIDGET,
+            PROMPT,
+            "--agent",
+            "claude",
+            "--cred",
+            "anthropic",
+            "--cred",
+            "kube-dev",
+        ],
+    )
+    .await;
+    wait_running(&f.worker.d, &id).await;
+    let config = std::fs::read_to_string(
+        f.worker
+            .msb
+            .join("vms")
+            .join(id.workspace.sandbox_name())
+            .join("fs/home/dine/.kube/config"),
+    )
+    .unwrap();
+    (config, port)
+}
+
+/// One call to the sandbox's cluster: its status and body.
+async fn cluster_call(config: &str, port: u16) -> Result<(u16, String), String> {
+    let v: serde_json::Value = serde_json::from_str(config).unwrap();
+    let ca = v["clusters"][0]["cluster"]["certificate-authority-data"]
+        .as_str()
+        .unwrap();
+    let ca = data_encoding::BASE64.decode(ca.as_bytes()).unwrap();
+    let token = v["users"][0]["user"]["token"].as_str().unwrap();
+    let c = reqwest::Client::builder()
+        .tls_certs_only([reqwest::Certificate::from_pem(&ca).unwrap()])
+        .build()
+        .unwrap();
+    let r = c
+        .get(format!(
+            "https://127.0.0.1:{port}/api/v1/namespaces/dev/pods"
+        ))
+        .bearer_auth(token)
+        .timeout(Duration::from_secs(40))
+        .send()
+        .await
+        .map_err(|e| format!("{e:?}"))?;
+    Ok((r.status().as_u16(), r.text().await.unwrap_or_default()))
+}
+
+async fn first_ok(config: &str, port: u16) {
+    for _ in 0..100 {
+        if let Ok((200, _)) = cluster_call(config, port).await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("the sandbox's cluster never answered");
+}
+
+// A deploy restarts the worker's dined: its sandboxes' credentials come
+// from the control plane again. A sandbox calling its cluster all the
+// while never sees a call fail.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_worker_sandboxs_cluster_calls_never_fail_while_the_workers_dined_restarts() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let env = vec![(
+        "DINE_TEST_GUEST".into(),
+        common::guest_bin().display().to_string(),
+    )];
+    let mut f = fleet_env(env, |_| {}, |_| {});
+    let pki = kube::Pki::new();
+    let (config, port) = worker_cluster(&f, &pki).await;
+    first_ok(&config, port).await;
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let calls = tokio::spawn({
+        let (config, stop) = (config.clone(), stop.clone());
+        async move {
+            let (mut ok, mut failed) = (0, Vec::new());
+            while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                match cluster_call(&config, port).await {
+                    Ok((200, _)) => ok += 1,
+                    other => failed.push(format!("{other:?}")),
+                }
+                tokio::time::sleep(Duration::from_millis(30)).await;
+            }
+            (ok, failed)
+        }
+    });
+    for _ in 0..3 {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        tokio::task::block_in_place(|| {
+            f.worker.d.restart();
+        });
+        f.write_peers();
+    }
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (ok, failed) = calls.await.unwrap();
+    assert!(
+        failed.is_empty(),
+        "{} of {} calls failed: {failed:#?}\n{}",
+        failed.len(),
+        ok + failed.len(),
+        f.worker.d.log()
+    );
+    assert!(ok > 10, "only {ok} calls");
+}
+
+// The control plane is down when the worker's dined restarts: the worker
+// holds its sandboxes' credentials again from its sealed copy, so a call
+// goes through. With no copy (a worker that never kept one), a call
+// waits for the credentials, then gets an answer saying why it failed and
+// to try again, never a dead connection.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn with_the_control_plane_down_a_restarted_worker_still_serves_its_sandboxes() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let env = vec![
+        (
+            "DINE_TEST_GUEST".into(),
+            common::guest_bin().display().to_string(),
+        ),
+        ("DINE_SERVICES_WAIT_MS".into(), "1500".into()),
+    ];
+    let mut f = fleet_env(env, |_| {}, |_| {});
+    let pki = kube::Pki::new();
+    let (config, port) = worker_cluster(&f, &pki).await;
+    first_ok(&config, port).await;
+    f.cp.d.crash();
+    tokio::task::block_in_place(|| {
+        f.worker.d.restart();
+    });
+    let (status, body) = cluster_call(&config, port)
+        .await
+        .unwrap_or_else(|e| panic!("a dead connection: {e}\n{}", f.worker.d.log()));
+    assert_eq!(status, 200, "{body}\n{}", f.worker.d.log());
+    // The copy is sealed: no credential of the cluster is readable in it.
+    let sealed = std::fs::read(f.worker.d.home.join("data/held.sealed")).unwrap();
+    assert!(!String::from_utf8_lossy(&sealed).contains("kube-real-token-5e1a"));
+
+    std::fs::remove_file(f.worker.d.home.join("data/held.sealed")).unwrap();
+    tokio::task::block_in_place(|| {
+        f.worker.d.restart();
+    });
+    let (status, body) = cluster_call(&config, port)
+        .await
+        .unwrap_or_else(|e| panic!("a dead connection: {e}\n{}", f.worker.d.log()));
+    assert_eq!(status, 503, "{body}");
+    let v: serde_json::Value = serde_json::from_str(&body).unwrap();
+    assert_eq!(v["kind"], "Status", "{body}");
+    let msg = v["message"].as_str().unwrap();
+    assert!(msg.contains("control plane cp"), "{msg}");
+    assert!(msg.contains("try again"), "{msg}");
+}
+
+/// A connection to the control plane made with the worker's own key, as a
+/// compromised worker holds it.
+async fn as_worker(f: &Fleet, req: &Request) -> Response {
+    as_machine(f, &f.worker.d.home, req).await
+}
+
+/// A connection to the control plane made with the key of the machine at `home`.
+async fn as_machine(f: &Fleet, home: &Path, req: &Request) -> Response {
+    let key = common::machine_key(home);
+    let ep = dine::net::client_endpoint(key).await.unwrap();
+    let mut addr = iroh::EndpointAddr::new(f.keys[0]);
+    for p in common::udp_ports(f.cp.d.pid()) {
+        addr = addr.with_ip_addr(([127, 0, 0, 1], p).into());
+    }
+    let conn = ep.connect(addr, dine::net::FLEET_ALPN).await.unwrap();
+    let s = dine::net::open_stream(&conn).await.unwrap();
+    dine::client::Client::from_stream(s)
+        .request(req)
+        .await
+        .unwrap()
+}
+
+/// A machine hands a Chrome profile back only for a sandbox of its own
+/// using it now: a compromised worker cannot overwrite anyone's profile.
+#[tokio::test]
+async fn a_worker_cannot_overwrite_a_chrome_profile_it_does_not_use() {
+    use common::chrome::{archive_of, chrome_dir};
+    let f = fleet_with(|_| {}, |_| {});
+    let dir = chrome_dir(&[("github.com", false)]);
+    assert!(matches!(
+        f.cp.d
+            .request(Request::ChromeProfileImport {
+                name: "Work".into(),
+                archive: archive_of(&dir, &["Default"]),
+            })
+            .await,
+        Response::ChromeProfileSaved { .. }
+    ));
+    let Response::ChromeProfiles { profiles, .. } =
+        f.cp.d.request(Request::ChromeProfileList).await
+    else {
+        panic!()
+    };
+    let other = chrome_dir(&[("evil.example.com", false)]);
+    let r = as_worker(
+        &f,
+        &Request::CpChromeProfilePut {
+            profile: profiles[0].id.clone(),
+            workspace: "w0000000".parse().unwrap(),
+            archive: Some(dine_proto::control::Secret(archive_of(
+                &other,
+                &["Default"],
+            ))),
+            force: true,
+        },
+    )
+    .await;
+    assert!(matches!(r, Response::Error { .. }), "{r:?}");
+    let Response::ChromeProfiles { profiles, .. } =
+        f.cp.d.request(Request::ChromeProfileList).await
+    else {
+        panic!()
+    };
+    assert_eq!(profiles[0].sites, ["github.com"]);
+    let _ = std::fs::remove_dir_all(dir);
+    let _ = std::fs::remove_dir_all(other);
+}
+
+/// Only the control plane has a machine remove a scheduled run's sandbox,
+/// or start or check a run there: a compromised worker, which holds a
+/// fleet machine's key, could otherwise have every machine delete every
+/// sandbox. Here the worker's own key asks the control plane to remove one
+/// of its sandboxes.
+#[tokio::test]
+async fn a_worker_cannot_have_another_machine_remove_its_sandboxes() {
+    let f = fleet_with(|_| {}, |_| {});
+    let id = f.cp.d.new_agent(&[WIDGET, PROMPT, "--agent", "claude"]);
+    f.cp.d.wait_started(&id).await;
+
+    let r = as_worker(
+        &f,
+        &Request::RunCleanup {
+            workspaces: vec![id.workspace.clone()],
+        },
+    )
+    .await;
+    assert!(matches!(r, Response::Error { .. }), "{r:?}");
+    let still = f.cp.d.workspaces().await;
+    assert!(
+        still.iter().any(|w| w.id == id.workspace),
+        "the control plane removed its sandbox at a worker's word\n{}",
+        f.cp.d.log()
+    );
+}
+
+/// The control plane's OAuth credential, as `refreshed` access token
+/// `value` expiring at `expires`, written straight into its database: no
+/// change is announced, as when a worker misses the control plane's news.
+fn oauth_in_db(f: &Fleet, value: &str, expires: u64, refused: bool) {
+    dine::vault::Vault::on(common::state_db(&f.cp.d.home))
+        .add(dine::vault::Credential {
+            name: "gmail".into(),
+            env: "GOOGLE_WORKSPACE_CLI_TOKEN".into(),
+            hosts: vec!["gmail.googleapis.com".into()],
+            headers: vec!["Authorization".into()],
+            value: value.into(),
+            oauth: Some(dine::oauth::Refresh {
+                token_url: "https://oauth2.example/token".into(),
+                client_id: "1234-abc.apps.googleusercontent.com".into(),
+                client_secret: "GOCSPX-secret".into(),
+                refresh_token: "1//refresh".into(),
+                expires,
+                refused,
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .unwrap();
+}
+
+fn got_value(f: &Fleet, value: &str) -> bool {
+    let sha = data_encoding::HEXLOWER.encode(&sha2::Sha256::digest(value.as_bytes()));
+    events(&f.worker.msb)
+        .lines()
+        .any(|l| l.starts_with("secret-value ") && l.ends_with(&sha[..16]))
+}
+
+/// A worker whose copy of an access token has expired asks the control
+/// plane for the current one itself, so a refresh it was never told of
+/// (it was restarting, or the message was lost) still reaches its
+/// sandbox, without a restart.
+#[tokio::test]
+async fn a_worker_fetches_a_refreshed_access_token_it_was_never_told_of() {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let f = fleet_env(
+        vec![("DINE_OAUTH_EVERY_MS".into(), "300".into())],
+        |_| {},
+        |_| {},
+    );
+    // Expired, and refused so the control plane does not try to refresh it.
+    oauth_in_db(&f, "ya29.old-7f2a", now - 10, true);
+    let id =
+        common::device::new_on_worker(&f, &[PROMPT, "--agent", common::SHELL, "--cred", "gmail"])
+            .await;
+    wait_running(&f.worker.d, &id).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !got_value(&f, "ya29.old-7f2a") {
+        assert!(Instant::now() < deadline, "{}", f.worker.d.log());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    // Refreshed on the control plane, and the worker not told.
+    oauth_in_db(&f, "ya29.new-91c4", now + 3600, false);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !got_value(&f, "ya29.new-91c4") {
+        assert!(
+            Instant::now() < deadline,
+            "the sandbox kept the expired token\n--- worker ---\n{}",
+            f.worker.d.log()
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
+/// Whether `r`, as it travels, carries `value`.
+fn carries(r: &Response, value: &str) -> bool {
+    serde_json::to_string(r).unwrap().contains(value)
+}
+
+fn cp_credentials(
+    names: &[&str],
+    workspace: Option<&str>,
+    proofs: Vec<dine_proto::control::GrantProof>,
+) -> Request {
+    Request::CpCredentials {
+        names: Some(names.iter().map(|n| n.to_string()).collect()),
+        workspace: workspace.map(|w| w.parse().unwrap()),
+        proofs,
+    }
+}
+
+/// A compromised worker holds the worker's own key. However it asks the
+/// control plane, it gets the value of no credential that no sandbox on
+/// it was granted. A device's signed request grants one sandbox there
+/// exactly what it asked; that proof opens nothing else, once.
+#[tokio::test]
+async fn a_worker_cannot_fetch_a_credential_no_sandbox_on_it_holds() {
+    const OTHER: &str = "db-password-never-granted-91f3";
+    let f = fleet_with(|_| {}, |_| {});
+    for (name, preset, value) in [
+        ("anthropic", "anthropic", VALUE),
+        ("github", "github", OTHER),
+    ] {
+        let add = run(
+            &f.cp.d,
+            &["cred", "add", name, "--preset", preset],
+            &format!("{value}\n"),
+        );
+        assert!(
+            add.status.success(),
+            "{}",
+            String::from_utf8_lossy(&add.stderr)
+        );
+    }
+    let both = ["anthropic", "github"];
+    let worker_key = common::machine_key(&f.worker.d.home);
+
+    // Every way of asking without a grant.
+    let mut forged = serde_json::to_value(Request::New {
+        projects: vec![],
+        agent: dine_proto::AgentSpec {
+            harness: dine_proto::Harness::Claude,
+            prompt: Some("x".into()),
+        },
+        credentials: Some(vec!["github".into()]),
+        files: vec![],
+        network: None,
+        delegate: 0,
+        browser_profiles: vec![],
+        bare: None,
+        tune: Default::default(),
+    })
+    .unwrap();
+    // Signed with the worker's own key, which is no device.
+    dine::grants::sign(&worker_key, &f.keys[1].to_string(), None, &mut forged);
+    let forged = dine::grants::proof_of(&forged).unwrap();
+    for req in [
+        Request::CpCredentials {
+            names: None,
+            workspace: None,
+            proofs: vec![],
+        },
+        cp_credentials(&both, None, vec![]),
+        cp_credentials(&both, Some("w0000000"), vec![]),
+        cp_credentials(&both, Some("w0000001"), vec![forged]),
+    ] {
+        let r = as_worker(&f, &req).await;
+        assert!(
+            !carries(&r, VALUE) && !carries(&r, OTHER),
+            "{req:?} handed out a value"
+        );
+    }
+
+    // A device starts a sandbox on the worker with one of them.
+    let device = common::device::add(&f).await;
+    let new = Request::New {
+        projects: vec![],
+        agent: dine_proto::AgentSpec {
+            harness: dine_proto::Harness::Claude,
+            prompt: Some(PROMPT.into()),
+        },
+        credentials: Some(vec!["anthropic".into()]),
+        files: vec![],
+        network: None,
+        delegate: 0,
+        browser_profiles: vec![],
+        bare: None,
+        tune: Default::default(),
+    };
+    let signed = common::device::signed(&device, f.keys[1], &new);
+    let proof = dine::grants::proof_of(&signed).unwrap();
+    let r = common::device::send(&device, &f.worker.d, f.keys[1], &signed).await;
+    let Response::Created { agent, .. } = r else {
+        panic!("{r:?}\n{}\n{}", f.worker.d.log(), f.cp.d.log())
+    };
+    wait_running(&f.worker.d, &agent).await;
+    let sha = data_encoding::HEXLOWER.encode(&sha2::Sha256::digest(VALUE.as_bytes()));
+    assert!(
+        events(&f.worker.msb)
+            .lines()
+            .any(|l| l.starts_with("secret-value ") && l.ends_with(&sha[..16])),
+        "the sandbox never got its credential\n{}\n{}",
+        f.worker.d.log(),
+        f.cp.d.log()
+    );
+    let w = agent.workspace.to_string();
+
+    // That sandbox gets what it was granted and nothing more.
+    let r = as_worker(&f, &cp_credentials(&both, Some(&w), vec![])).await;
+    assert!(carries(&r, VALUE), "{r:?}");
+    assert!(!carries(&r, OTHER), "a credential the device never granted");
+    // Another sandbox of the worker gets nothing.
+    let r = as_worker(&f, &cp_credentials(&both, Some("w0000002"), vec![])).await;
+    assert!(!carries(&r, VALUE) && !carries(&r, OTHER));
+    // The device's proof, used again, opens nothing.
+    let r = as_worker(&f, &cp_credentials(&both, Some("w0000003"), vec![proof])).await;
+    assert!(
+        !carries(&r, VALUE) && !carries(&r, OTHER),
+        "a replayed proof opened a grant"
+    );
+
+    // The owner reads who was granted what, and what was refused.
+    let Response::GrantLedger { ledger } = f.cp.d.request(Request::GrantLedger).await else {
+        panic!()
+    };
+    let l: dine::grants::Ledger = serde_json::from_value(ledger).unwrap();
+    let row = l.row(&f.keys[1].to_string(), &agent.workspace).unwrap();
+    assert_eq!(row.credentials.iter().collect::<Vec<_>>(), ["anthropic"]);
+    assert!(l.audit.iter().any(|e| e.what == "granted"), "{:?}", l.audit);
+    assert!(
+        l.audit.iter().filter(|e| e.what == "refused").count() >= 2,
+        "{:?}",
+        l.audit
+    );
+}
+
+/// A signed start that chose no credentials but asks for the agent's
+/// model sign-in (a handoff approved without the person's defaults) gets
+/// that sign-in on a worker, and nothing else.
+#[tokio::test]
+async fn a_signed_start_with_only_the_sign_in_gets_it_on_a_worker() {
+    const OTHER: &str = "github-token-never-granted-5d2e";
+    let f = fleet_with(|_| {}, |_| {});
+    for (name, preset, value) in [("claude", "claude", VALUE), ("github", "github", OTHER)] {
+        let add = run(
+            &f.cp.d,
+            &["cred", "add", name, "--preset", preset],
+            &format!("{value}\n"),
+        );
+        assert!(
+            add.status.success(),
+            "{}",
+            String::from_utf8_lossy(&add.stderr)
+        );
+        // Both given to new agents by default, as the person set them.
+        let on = run(&f.cp.d, &["cred", "default", name, "on"], "");
+        assert!(
+            on.status.success(),
+            "{}",
+            String::from_utf8_lossy(&on.stderr)
+        );
+    }
+    let device = common::device::add(&f).await;
+    let new = Request::New {
+        projects: vec![],
+        agent: dine_proto::AgentSpec {
+            harness: dine_proto::Harness::Claude,
+            prompt: Some(PROMPT.into()),
+        },
+        credentials: Some(vec![]),
+        files: vec![],
+        network: None,
+        delegate: 0,
+        browser_profiles: vec![],
+        bare: None,
+        tune: dine_proto::StartTune {
+            sign_in: true,
+            ..Default::default()
+        },
+    };
+    let signed = common::device::signed(&device, f.keys[1], &new);
+    let r = common::device::send(&device, &f.worker.d, f.keys[1], &signed).await;
+    let Response::Created { agent, .. } = r else {
+        panic!("{r:?}\n{}\n{}", f.worker.d.log(), f.cp.d.log())
+    };
+    wait_running(&f.worker.d, &agent).await;
+    let got = |value: &str| {
+        let sha = data_encoding::HEXLOWER.encode(&sha2::Sha256::digest(value.as_bytes()));
+        events(&f.worker.msb)
+            .lines()
+            .any(|l| l.starts_with("secret-value ") && l.ends_with(&sha[..16]))
+    };
+    assert!(
+        got(VALUE),
+        "the sandbox never got its sign-in\n{}\n{}",
+        f.worker.d.log(),
+        f.cp.d.log()
+    );
+    assert!(!got(OTHER), "a default credential it was not given");
+    let Response::GrantLedger { ledger } = f.cp.d.request(Request::GrantLedger).await else {
+        panic!()
+    };
+    let l: dine::grants::Ledger = serde_json::from_value(ledger).unwrap();
+    let row = l.row(&f.keys[1].to_string(), &agent.workspace).unwrap();
+    assert_eq!(row.credentials.iter().collect::<Vec<_>>(), ["claude"]);
+}
+
+/// A run the control plane starts on a worker holds the credentials the
+/// schedule gives it, granted by the control plane itself. The worker's
+/// one report after the upgrade cannot widen that, and is taken once.
+#[tokio::test]
+async fn a_run_started_on_a_worker_holds_its_credentials_and_the_worker_cannot_import_grants() {
+    use dine_proto::schedule::{Keep, Schedule, Target, When};
+    const OTHER: &str = "never-granted-value-77ab";
+    let f = fleet_with(|_| {}, |_| {});
+    for (name, preset, value) in [
+        ("anthropic", "anthropic", VALUE),
+        ("github", "github", OTHER),
+    ] {
+        let add = run(
+            &f.cp.d,
+            &["cred", "add", name, "--preset", preset],
+            &format!("{value}\n"),
+        );
+        assert!(
+            add.status.success(),
+            "{}",
+            String::from_utf8_lossy(&add.stderr)
+        );
+    }
+    let worker = f.keys[1].to_string();
+    let s = Schedule {
+        id: "s1".into(),
+        name: "nightly".into(),
+        machine: f.keys[0].to_string(),
+        target: Target {
+            repos: vec![],
+            harness: dine_proto::Harness::Claude,
+            prompt: PROMPT.into(),
+            credentials: Some(vec!["anthropic".into()]),
+            machine: Some(worker.clone()),
+            size: None,
+            keep: Keep::All,
+            network: None,
+            agent_def: None,
+            delegate: 0,
+            browser_profiles: vec![],
+            bare: None,
+        },
+        when: When::At { at: 1_600_000_000 },
+        tz: "Europe/Lisbon".into(),
+        paused: false,
+        idle_wait_secs: 600,
+        created_ms: 0,
+        updated_ms: 0,
+        deleted: false,
+        owner: None,
+        overlap: false,
+        files: vec![],
+        shared: Vec::new(),
+        lend_credentials: false,
+        auto_nudge: false,
+    };
+    let r =
+        f.cp.d
+            .request(Request::ScheduleSave {
+                schedule: Box::new(s),
+            })
+            .await;
+    assert!(!matches!(r, Response::Error { .. }), "{r:?}");
+    // Due already, so it runs at once.
+    let sha = data_encoding::HEXLOWER.encode(&sha2::Sha256::digest(VALUE.as_bytes()));
+    let until = Instant::now() + Duration::from_secs(120);
+    while !events(&f.worker.msb)
+        .lines()
+        .any(|l| l.starts_with("secret-value ") && l.ends_with(&sha[..16]))
+    {
+        assert!(
+            Instant::now() < until,
+            "the run's sandbox never got its credential\n{}\n{}",
+            f.worker.d.log(),
+            f.cp.d.log()
+        );
+        tokio::time::sleep(Duration::from_millis(300)).await;
+    }
+    let Response::GrantLedger { ledger } = f.cp.d.request(Request::GrantLedger).await else {
+        panic!()
+    };
+    let l: dine::grants::Ledger = serde_json::from_value(ledger).unwrap();
+    let rows = &l.rows[&worker];
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    let (w, row) = rows.iter().next().unwrap();
+    assert_eq!(row.credentials.iter().collect::<Vec<_>>(), ["anthropic"]);
+    assert!(row.asked_by.contains("run"), "{row:?}");
+
+    // The worker reports, for that sandbox, more than it was granted: ignored.
+    let r = as_worker(
+        &f,
+        &Request::CpGrantImport {
+            grants: vec![dine_proto::control::ImportedGrant {
+                workspace: w.clone(),
+                credentials: vec!["github".into()],
+                chrome: vec![],
+            }],
+        },
+    )
+    .await;
+    assert!(!matches!(r, Response::Error { .. }), "{r:?}");
+    let r = as_worker(
+        &f,
+        &cp_credentials(&["anthropic", "github"], Some(&w.to_string()), vec![]),
+    )
+    .await;
+    assert!(carries(&r, VALUE), "{r:?}");
+    assert!(!carries(&r, OTHER), "an import widened a proved grant");
+    // A second report, for a sandbox the ledger does not know: ignored.
+    let r = as_worker(
+        &f,
+        &Request::CpGrantImport {
+            grants: vec![dine_proto::control::ImportedGrant {
+                workspace: "w0000009".parse().unwrap(),
+                credentials: vec!["github".into()],
+                chrome: vec![],
+            }],
+        },
+    )
+    .await;
+    assert!(!matches!(r, Response::Error { .. }), "{r:?}");
+    let r = as_worker(&f, &cp_credentials(&["github"], Some("w0000009"), vec![])).await;
+    assert!(!carries(&r, OTHER), "a second report was taken");
+}
+
+/// The control plane signs an AWS call with an account's long-lived key
+/// only for a machine one of whose sandboxes holds that account.
+#[tokio::test]
+async fn a_worker_cannot_have_an_account_it_holds_nowhere_sign_a_call() {
+    let f = fleet_with(|_| {}, |_| {});
+    let relayed = serde_json::json!({
+        "credential": "aws-prod",
+        "method": "POST",
+        "path_query": "/",
+        "headers": [],
+        "signed": [],
+        "payload_hash": "",
+        "service": "iam",
+        "region": "us-east-1",
+        "body": "",
+    });
+    let r = as_worker(
+        &f,
+        &Request::CpAwsSign {
+            request: dine_proto::control::Secret(relayed.to_string()),
+        },
+    )
+    .await;
+    let Response::Error { message } = r else {
+        panic!("{r:?}")
+    };
+    assert!(
+        message.contains("no sandbox of this machine holds aws-prod"),
+        "{message}"
+    );
+}
+
+const ALICE: &str = "alice@example.com";
+
+/// `req` from `email`, the fleet's owner signed in to the app, as the sign-in
+/// gateway (device `gateway`) sends it to the machine `d` (key `to`): wrapped,
+/// and signed for them when it grants.
+async fn as_person(
+    gateway: &iroh::SecretKey,
+    d: &Dine,
+    to: iroh::PublicKey,
+    email: &str,
+    req: &Request,
+) -> Response {
+    let body = serde_json::to_vec(req).unwrap();
+    let mut raw = (body.len() as u32).to_be_bytes().to_vec();
+    raw.extend(body);
+    let p = dine::authz::Principal::User {
+        email: email.into(),
+        role: dine_proto::profile::Role::Owner,
+    };
+    let out = dine::gateway::vouch(raw, &p, gateway, &to.to_string()).unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&out[4..]).unwrap();
+    common::device::send(gateway, d, to, &v).await
+}
+
+/// Whether the sandbox was handed `value` (the stand-in msb logs a hash).
+fn handed(f: &Fleet, value: &str) -> usize {
+    let sha = data_encoding::HEXLOWER.encode(&sha2::Sha256::digest(value.as_bytes()));
+    events(&f.worker.msb)
+        .lines()
+        .filter(|l| l.starts_with("secret-value ") && l.ends_with(&sha[..16]))
+        .count()
+}
+
+async fn restart(f: &Fleet, agent: &dine_proto::AgentId) {
+    let w = agent.workspace.clone();
+    let r = f
+        .worker
+        .d
+        .request(Request::Stop {
+            workspace: w.clone(),
+        })
+        .await;
+    assert!(!matches!(r, Response::Error { .. }), "{r:?}");
+    let r = f.worker.d.request(Request::Start { workspace: w }).await;
+    assert!(
+        !matches!(r, Response::Error { .. }),
+        "{r:?}\n{}\n{}",
+        f.worker.d.log(),
+        f.cp.d.log()
+    );
+    wait_running(&f.worker.d, agent).await;
+}
+
+/// A sandbox a device started on a worker (the CLI as a machine user) is
+/// the fleet's, no one person's. The owner, signed in to the app, may
+/// change its credentials, but may not lend it one of their own: that is
+/// refused at once, and nothing of it is kept. The sandbox restarts with
+/// what it holds, and a later grant by the device works.
+#[tokio::test]
+async fn a_persons_own_credential_is_refused_for_a_device_started_sandbox_which_keeps_starting() {
+    const WORK: &str = "alices-own-claude-value-3b7e";
+    const EXTRA: &str = "extra-token-value-9d41";
+    let f = fleet_with(|_| {}, |_| {});
+    let r =
+        f.cp.d
+            .request(Request::ProfileUpdate {
+                change: dine_proto::profile::ProfileChange::SetUser {
+                    email: ALICE.into(),
+                    role: dine_proto::profile::Role::Owner,
+                },
+            })
+            .await;
+    assert!(!matches!(r, Response::Error { .. }), "{r:?}");
+    for (name, preset, value) in [
+        ("claude", "claude", VALUE),
+        ("github", "github", "github-value-0c52"),
+        ("extra", "anthropic", EXTRA),
+    ] {
+        let add = run(
+            &f.cp.d,
+            &["cred", "add", name, "--preset", preset],
+            &format!("{value}\n"),
+        );
+        assert!(add.status.success(), "{}", stderr(&add));
+    }
+    let device = common::device::add(&f).await;
+    // The worker serves alice once it has the list of people.
+    let until = Instant::now() + Duration::from_secs(30);
+    while matches!(
+        as_person(&device, &f.worker.d, f.keys[1], ALICE, &Request::List).await,
+        Response::Error { .. }
+    ) {
+        assert!(Instant::now() < until, "{}", f.worker.d.log());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    // alice's own credential, kept under her prefix.
+    let r = as_person(
+        &device,
+        &f.cp.d,
+        f.keys[0],
+        ALICE,
+        &Request::CredAdd {
+            name: "claude-work".into(),
+            env: "ANTHROPIC_API_KEY".into(),
+            hosts: vec!["api.anthropic.com".into()],
+            value: Some(WORK.into()),
+            headers: vec![],
+        },
+    )
+    .await;
+    assert!(!matches!(r, Response::Error { .. }), "{r:?}");
+    let own = format!("{}claude-work", dine::scope::tag(ALICE));
+
+    let agent = common::device::new_agent(
+        &device,
+        &f.worker.d,
+        f.keys[1],
+        &["--cred", "claude", "--cred", "github", PROMPT],
+    )
+    .await;
+    wait_running(&f.worker.d, &agent).await;
+    let w = agent.workspace.clone();
+    let grant = |credential: &str| Request::UpdatePolicy {
+        workspace: w.clone(),
+        change: dine_proto::PolicyChange::Grant {
+            credential: credential.into(),
+        },
+    };
+
+    // alice lends it her own: refused at once, saying why.
+    let r = as_person(&device, &f.worker.d, f.keys[1], ALICE, &grant(&own)).await;
+    let Response::Error { message } = r else {
+        panic!("her own credential was lent: {r:?}")
+    };
+    assert!(
+        message.contains("claude-work") && message.contains("you start"),
+        "{message}"
+    );
+    // She switches back to the fleet's, which it holds already.
+    let r = as_person(&device, &f.worker.d, f.keys[1], ALICE, &grant("claude")).await;
+    assert!(
+        !matches!(r, Response::Error { .. }),
+        "{r:?}\n{}\n{}",
+        f.worker.d.log(),
+        f.cp.d.log()
+    );
+    restart(&f, &agent).await;
+    let (info, _) = f.worker.d.agent(&agent).await;
+    assert_eq!(info.policy.credentials, ["claude", "github"]);
+    assert_eq!(handed(&f, WORK), 0, "alice's own credential reached it");
+
+    // The device grants it another, as `dine cred grant` does.
+    let signed = common::device::signed(&device, f.keys[1], &grant("extra"));
+    let r = common::device::send(&device, &f.worker.d, f.keys[1], &signed).await;
+    assert!(
+        !matches!(r, Response::Error { .. }),
+        "{r:?}\n{}\n{}",
+        f.worker.d.log(),
+        f.cp.d.log()
+    );
+    restart(&f, &agent).await;
+    assert!(handed(&f, EXTRA) > 0, "the device's grant never reached it");
+    let Response::GrantLedger { ledger } = f.cp.d.request(Request::GrantLedger).await else {
+        panic!()
+    };
+    let l: dine::grants::Ledger = serde_json::from_value(ledger).unwrap();
+    let row = l.row(&f.keys[1].to_string(), &w).unwrap();
+    assert_eq!(
+        row.credentials.iter().collect::<Vec<_>>(),
+        ["claude", "extra", "github"]
+    );
+}
+
+/// A proof the control plane refuses (forged, replayed, too old) is
+/// logged as refused and opens nothing, but never stops the sandbox from
+/// getting what the ledger already grants it: otherwise one bad proof,
+/// resent at every start, keeps it from ever starting again.
+#[tokio::test]
+async fn a_refused_proof_does_not_withhold_what_the_sandbox_already_holds() {
+    const OTHER: &str = "never-granted-value-4c90";
+    let f = fleet_with(|_| {}, |_| {});
+    for (name, preset, value) in [
+        ("anthropic", "anthropic", VALUE),
+        ("github", "github", OTHER),
+    ] {
+        let add = run(
+            &f.cp.d,
+            &["cred", "add", name, "--preset", preset],
+            &format!("{value}\n"),
+        );
+        assert!(add.status.success(), "{}", stderr(&add));
+    }
+    let device = common::device::add(&f).await;
+    let agent = common::device::new_agent(
+        &device,
+        &f.worker.d,
+        f.keys[1],
+        &["--cred", "anthropic", PROMPT],
+    )
+    .await;
+    wait_running(&f.worker.d, &agent).await;
+    let w = agent.workspace.to_string();
+    // A grant of the other, signed by a key that is no device.
+    let mut forged = serde_json::to_value(Request::UpdatePolicy {
+        workspace: agent.workspace.clone(),
+        change: dine_proto::PolicyChange::Grant {
+            credential: "github".into(),
+        },
+    })
+    .unwrap();
+    let stranger = iroh::SecretKey::generate();
+    dine::grants::sign(&stranger, &f.keys[1].to_string(), None, &mut forged);
+    let forged = dine::grants::proof_of(&forged).unwrap();
+
+    let r = as_worker(
+        &f,
+        &cp_credentials(&["anthropic", "github"], Some(&w), vec![forged]),
+    )
+    .await;
+    assert!(carries(&r, VALUE), "{r:?}");
+    assert!(!carries(&r, OTHER), "a refused proof opened a grant");
+    let Response::GrantLedger { ledger } = f.cp.d.request(Request::GrantLedger).await else {
+        panic!()
+    };
+    let l: dine::grants::Ledger = serde_json::from_value(ledger).unwrap();
+    assert!(
+        l.audit
+            .iter()
+            .any(|e| e.what == "refused" && e.detail.contains("no device")),
+        "{:?}",
+        l.audit
+    );
+}

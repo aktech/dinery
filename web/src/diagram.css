@@ -1,0 +1,61 @@
+/* Mermaid diagrams (diagrams.ts, diagram-draw.ts). */
+
+/* A drawing: an image on its own light panel, in dark mode too. */
+.run-answer .diagram {
+	margin: 0 0 1em;
+	padding: var(--s4);
+	overflow-x: auto;
+	border-radius: var(--r-control);
+	background: #f5f3ff;
+}
+
+/* Scaled down to the panel when wider, never up past its own size. A click
+   shows it at its own size (labels at 18px), scrolling sideways; another
+   fits it again (diagram-draw.ts). */
+.run-answer .diagram img {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	margin: 0 auto;
+	cursor: zoom-in;
+}
+
+.run-answer .diagram.full img {
+	max-width: none;
+	cursor: zoom-out;
+}
+
+.run-answer .diagram-error {
+	color: var(--danger);
+	font-size: var(--fs-sm);
+}
+
+/* Where mermaid lays a drawing out, out of sight, before it becomes an image.
+   Mermaid sizes each box from its label as set here, and in the image none of
+   the app's styles apply, so none may apply here either: the app's own classes
+   (.label, .section, .tick...) also name parts of a drawing, and its text
+   settings would be inherited. The id outranks any app rule; :where keeps
+   mermaid's own rules (#<drawing> ...) above these. */
+#dine-diagram-work {
+	all: initial;
+	position: absolute;
+	top: 0;
+	left: -100000px;
+	pointer-events: none;
+}
+
+#dine-diagram-work :where(*) {
+	box-sizing: content-box;
+}
+
+#dine-diagram-work :where(svg *) {
+	font-size: inherit;
+	font-weight: inherit;
+	line-height: inherit;
+	letter-spacing: inherit;
+}
+
+/* As the image sets bold label text (styledSvg). */
+#dine-diagram-work :where(b, strong) {
+	font-weight: 600;
+}

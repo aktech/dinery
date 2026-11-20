@@ -1,0 +1,62 @@
+---
+title: Artifacts
+weight: 20
+description: Get reports, summaries, pages and images from agents as documents you open in the app.
+---
+
+# Artifacts
+
+At the end of this guide an agent hands you its report as a formatted page in the app, kept after its sandbox is gone, instead of a file buried in the sandbox.
+
+## Steps
+
+1. Ask an agent for a document: "write up what you found as a report".
+2. Every agent has a `dine-artifact` skill, so it writes the file and publishes it from inside its sandbox, with:
+
+   ```sh
+   dine artifact publish report.md
+   ```
+
+   It prints the document's address, `https://<app>/artifacts/<id>`.
+3. Open **Artifacts** in the app's sidebar, or the link on the agent's header.
+
+**What you should see:** the report, formatted, with the agent that wrote it, when, and links to its agent and run.
+
+What an agent can publish:
+
+```sh
+dine artifact publish report.md
+dine artifact publish page.html --title "Q3 review"
+dine artifact publish chart.png
+dine artifact list
+```
+
+- **Markdown** (`.md`, `.markdown`, `.txt`) or **HTML** (`.html`, `.htm`), with any images they refer to by a relative path, which are sent along.
+- **Images**: PNG, JPEG, GIF, WebP, SVG.
+- A ```` ```mermaid ```` block in Markdown is drawn as a diagram.
+
+Without `--title`, the title is the first heading, else the file name.
+
+## On the document's page
+
+**Copy**, **Download .md** (Markdown), **Download image**, **Download .html** (one self-contained file), and **Delete**. Search (Ctrl K) finds documents by title and agent. A document stays until someone deletes it.
+
+## Safe to open
+
+The app shows documents inside its own page, so nothing in one may run:
+
+- Markdown is shown with raw HTML turned off.
+- HTML is cleaned on the machine: scripts, styles, forms, frames and event handlers are removed; text, headings, lists, tables, code, links and images stay. Colours and sizes are dropped so a page cannot cover the app.
+- Images, diagrams included, are only ever shown as images, which run nothing.
+
+Pages that need JavaScript (interactive charts, apps) are out of scope: render a chart to a PNG, use a Mermaid diagram, or publish Markdown. A [bare agent](bare.md)'s documents are labelled "Untrusted output".
+
+## Limits
+
+- 100 documents and 4 GiB per sandbox; an HTML page at most 64 MiB; at most 500 images per document.
+- Members see and delete their own sandboxes' documents; viewers only read ([users](users.md)).
+
+## Related
+
+- [Send files to an agent](files.md)
+- [Notifications](notifications.md)

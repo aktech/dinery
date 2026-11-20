@@ -1,0 +1,45 @@
+{
+	"about": "What `dine new` / `dine schedule add` network flags and the app's Network section must agree on. \"@dev\" in an expected list stands for net-presets.json's dev hosts.",
+	"requests": [
+		{ "cli": ["--net", "open"], "form": { "preset": "open", "allow": [], "deny": [] }, "network": { "allowlist": false, "allow": [], "deny": [] } },
+		{ "cli": ["--deny", "ads.example.com", "--allow", "10.0.0.20"], "form": { "preset": "open", "allow": ["10.0.0.20"], "deny": ["ads.example.com"] }, "network": { "allowlist": false, "allow": ["10.0.0.20"], "deny": ["ads.example.com"] } },
+		{ "cli": ["--net", "only", "--allow", "example.com", "--allow", "*.example.org"], "form": { "preset": "only", "allow": ["example.com", "*.example.org"], "deny": [] }, "network": { "allowlist": true, "allow": ["example.com", "*.example.org"], "deny": [] } },
+		{ "cli": ["--net", "none"], "form": { "preset": "none", "allow": [], "deny": [] }, "network": { "allowlist": true, "allow": [], "deny": [] } },
+		{ "cli": ["--net", "dev", "--allow", "nas.home.arpa"], "form": { "preset": "dev", "allow": ["nas.home.arpa"], "deny": [] }, "network": { "allowlist": true, "allow": ["@dev", "nas.home.arpa"], "deny": [] } },
+		{ "cli": ["--net", "dev"], "form": { "preset": "dev", "allow": [], "deny": [] }, "network": { "allowlist": true, "allow": ["@dev"], "deny": [] } }
+	],
+	"refused": [
+		{ "cli": ["--net", "none", "--allow", "example.com"], "why": "no network takes no hosts" },
+		{ "cli": ["--net", "only", "--deny", "example.com"], "why": "blocking a host needs the open internet" },
+		{ "cli": ["--net", "dev", "--deny", "example.com"], "why": "blocking a host needs the open internet" }
+	],
+	"hosts": [
+		{ "host": "example.com", "ok": true },
+		{ "host": "*.example.org", "ok": true },
+		{ "host": "api.example.co.uk", "ok": true },
+		{ "host": "10.0.0.20", "ok": true },
+		{ "host": "10.0.0.0/24", "ok": true },
+		{ "host": "fd00::1", "ok": true },
+		{ "host": "nas.home.arpa", "ok": true },
+		{ "host": "localhost", "ok": false },
+		{ "host": "*.com", "ok": false },
+		{ "host": "*", "ok": false },
+		{ "host": "a,b.example.com", "ok": false },
+		{ "host": "exa mple.com", "ok": false },
+		{ "host": "-x.example.com", "ok": false },
+		{ "host": "x-.example.com", "ok": false },
+		{ "host": "10.0.0.0/33", "ok": false },
+		{ "host": "10.0.0.0/+8", "ok": false },
+		{ "host": "https://example.com", "ok": false },
+		{ "host": "example.com:443", "ok": false },
+		{ "host": "example.123", "ok": false },
+		{ "host": "", "ok": false }
+	],
+	"defaults": [
+		{ "about": "nothing set: the public internet", "networks": {}, "who": null, "network": { "allowlist": false, "allow": [], "deny": [] } },
+		{ "about": "the owner's default", "networks": { "owner": { "allowlist": true, "allow": [], "deny": [] } }, "who": null, "network": { "allowlist": true, "allow": [], "deny": [] } },
+		{ "about": "a person without their own gets the owner's", "networks": { "owner": { "allowlist": true, "allow": [], "deny": [] } }, "who": "alice@example.com", "network": { "allowlist": true, "allow": [], "deny": [] } },
+		{ "about": "a person's own wins", "networks": { "owner": { "allowlist": true, "allow": [], "deny": [] }, "alice@example.com": { "allowlist": false, "allow": [], "deny": ["ads.example.com"] } }, "who": "alice@example.com", "network": { "allowlist": false, "allow": [], "deny": ["ads.example.com"] } },
+		{ "about": "never another person's", "networks": { "alice@example.com": { "allowlist": true, "allow": [], "deny": [] } }, "who": "bob@example.com", "network": { "allowlist": false, "allow": [], "deny": [] } }
+	]
+}

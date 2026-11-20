@@ -1,0 +1,5 @@
+name = "hello-dine"
+main = "index.js"
+compatibility_date = "2026-11-01"
+account_id = "0123456789abcdef0123456789abcdef"
+workers_dev = false

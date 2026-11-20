@@ -1,0 +1,831 @@
+/* The GitHub section: the sidebar's rows, the lists, and a pull request's page.
+   Colours come from the theme's tokens, so light and dark both work. */
+
+.gh-dot {
+	display: inline-block;
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--needs-mark);
+}
+
+/* The lists. */
+.gh-page {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s5);
+	max-width: 880px;
+}
+
+.gh-account {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s5);
+}
+
+.gh-account + .gh-account {
+	padding-top: var(--s5);
+	border-top: 1px solid var(--line);
+}
+
+.gh-account-head {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	margin: 0;
+	font-size: var(--fs-lg);
+	font-weight: var(--weight-medium);
+}
+
+.gh-section h2 {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	margin: 0 0 var(--s2);
+	font-size: var(--fs-md);
+	font-weight: var(--weight-medium);
+}
+
+.gh-section h2 b {
+	font: var(--weight-regular) var(--fs-2xs) var(--font-mono);
+	color: var(--ink-3);
+}
+
+.gh-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--line);
+	border-radius: var(--r-control);
+	background: var(--surface);
+	overflow: hidden;
+}
+
+/* One 64px line, as every list: the item, then its chips (why, which agent)
+   and the GitHub link on the same line. */
+.gh-row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto auto;
+	align-items: center;
+	height: 64px;
+}
+
+.gh-row > .gh-chips {
+	grid-row: 1;
+	grid-column: 2;
+	display: flex;
+	flex-wrap: nowrap;
+	gap: 6px;
+	max-width: 320px;
+	margin: 0 12px 0 0;
+	overflow: hidden;
+}
+
+.gh-row > .gh-out {
+	grid-row: 1;
+	grid-column: 3;
+}
+
+.gh-row + .gh-row {
+	border-top: 1px solid var(--line);
+}
+
+/* New: its dot before the title says so. */
+
+.gh-row-main {
+	display: flex;
+	align-items: center;
+	gap: var(--s3);
+	min-width: 0;
+	padding: var(--s3) var(--s4);
+	color: var(--ink);
+	text-decoration: none;
+}
+
+.gh-row-main:hover {
+	background: var(--hover);
+}
+
+.gh-row-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.gh-row-title {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	overflow: hidden;
+	font-size: var(--fs-sm);
+	font-weight: var(--weight-regular);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.gh-row-sub {
+	overflow: hidden;
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.gh-when {
+	flex: none;
+	width: 3ch;
+	color: var(--ink-3);
+	font: var(--weight-regular) var(--fs-2xs) var(--font-mono);
+	text-align: right;
+}
+
+.gh-out {
+	display: grid;
+	place-items: center;
+	width: 40px;
+	height: 40px;
+	margin-right: var(--s2);
+	color: var(--ink-3);
+}
+
+.gh-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	grid-column: 1 / -1;
+	margin: 0;
+	padding: 0 var(--s4) var(--s3) calc(var(--s4) + 20px + var(--s3));
+}
+
+.gh-pull .gh-chips {
+	padding: 0;
+}
+
+.gh-chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px 8px;
+	border-radius: var(--r-badge);
+	background: var(--needs-soft);
+	color: var(--needs);
+	font-size: var(--fs-2xs);
+	line-height: 18px;
+	text-decoration: none;
+}
+
+.gh-chip.reason-checks_failing,
+.gh-chip.reason-conflicts {
+	background: var(--danger-soft);
+	color: var(--danger);
+}
+
+.gh-chip.reason-review_requested {
+	background: var(--accent-soft);
+	color: var(--accent-text);
+}
+
+.gh-chip-agent {
+	background: var(--hover);
+	color: var(--ink-2);
+}
+
+.gh-empty {
+	margin: 0;
+}
+
+.gh-note {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: 0;
+	font-size: var(--fs-xs);
+}
+
+/* Status marks. */
+.gh-marks {
+	display: inline-flex;
+	flex: none;
+	gap: 4px;
+	align-items: center;
+}
+
+.gh-mark {
+	display: inline-grid;
+	place-items: center;
+	color: var(--ink-3);
+}
+
+/* Only the marks and the checks' own words take a state's colour, never text people wrote. */
+:is(.gh-mark, .gh-checks li).checks-pass,
+.gh-mark.review-approved {
+	color: var(--ok);
+}
+
+:is(.gh-mark, .gh-checks li).checks-fail,
+.gh-mark.review-changes_requested {
+	color: var(--danger);
+}
+
+:is(.gh-mark, .gh-checks li).checks-pending {
+	color: var(--needs);
+}
+
+/* One pull request. */
+.gh-pull-head h1 {
+	margin: 0 0 var(--s2);
+	font-size: var(--fs-2xl);
+	line-height: 34px;
+	font-weight: var(--weight-medium);
+	overflow-wrap: anywhere;
+}
+
+.gh-num {
+	color: var(--ink-3);
+	font-weight: var(--weight-regular);
+}
+
+.gh-pull-sub {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s2);
+	margin: 0 0 var(--s3);
+	color: var(--ink-2);
+	font-size: var(--fs-sm);
+	overflow-wrap: anywhere;
+}
+
+.gh-pull-sub code {
+	font-size: var(--fs-xs);
+}
+
+.gh-state {
+	padding: 2px 10px;
+	border-radius: 999px;
+	background: var(--ok);
+	color: var(--accent-ink);
+	font-size: var(--fs-xs);
+	font-weight: var(--weight-regular);
+}
+
+.gh-state.draft,
+.gh-state.state-closed {
+	background: var(--ink-3);
+}
+
+.gh-state.state-merged {
+	background: var(--accent);
+}
+
+.gh-diffstat .add {
+	color: var(--ok);
+}
+
+.gh-diffstat .del {
+	color: var(--danger);
+}
+
+.gh-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s2);
+	margin-top: var(--s3);
+}
+
+.gh-actions .btn {
+	text-decoration: none;
+}
+
+.gh-checks {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border: 1px solid var(--line);
+	border-radius: var(--r-control);
+	background: var(--surface);
+}
+
+.gh-checks li {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	min-height: 40px;
+	padding: 0 var(--s3);
+}
+
+.gh-checks li + li {
+	border-top: 1px solid var(--line);
+}
+
+.gh-checks .lbl {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--ink);
+	font-size: var(--fs-sm);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.gh-checks small {
+	font-size: var(--fs-2xs);
+}
+
+.gh-checks a {
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	color: var(--ink-3);
+}
+
+.gh-review,
+.gh-thread {
+	margin-bottom: var(--s2);
+	padding: var(--s3);
+	border: 1px solid var(--line);
+	border-radius: var(--r-control);
+	background: var(--surface);
+}
+
+.gh-review.review-changes_requested {
+	border-color: var(--danger-mark);
+}
+
+.gh-thread summary {
+	cursor: pointer;
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+	overflow-wrap: anywhere;
+}
+
+.gh-thread.resolved summary {
+	color: var(--ink-3);
+}
+
+.gh-comment {
+	margin-top: var(--s3);
+}
+
+.gh-comment-head {
+	margin: 0 0 var(--s1);
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+}
+
+.gh-comment-head small {
+	color: var(--ink-3);
+}
+
+.gh-md {
+	overflow-wrap: anywhere;
+}
+
+.gh-foot {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+}
+
+@media (max-width: 640px) {
+	.gh-row-main {
+		gap: var(--s2);
+		padding: var(--s3);
+	}
+
+	.gh-chips {
+		padding-left: var(--s3);
+	}
+
+	.gh-pull-head h1 {
+		font-size: var(--fs-xl);
+		line-height: 28px;
+	}
+
+	.gh-actions .btn {
+		flex: 1 1 100%;
+		justify-content: center;
+	}
+}
+
+/* New agent, started on a pull request: which branch is checked out. */
+.new-branch {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin: calc(-1 * var(--s2)) 0 0;
+}
+
+/* The filter bar above a list: words, organization, repository and kind on one
+   line of 32px controls, the same height as the kind's segmented track. On a
+   phone the words take their own line and the rest wrap under them. */
+.gh-filters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+.gh-find {
+	display: flex;
+	flex: 1 1 120px;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+	height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--control-edge);
+	border-radius: var(--r-control);
+	background: var(--field);
+	color: var(--ink-3);
+	transition: border-color var(--t-fast);
+}
+
+.gh-find:focus-within {
+	border-color: var(--ink);
+	box-shadow: inset 0 0 0 var(--seam) var(--ink);
+}
+
+.gh-find > svg {
+	flex: none;
+}
+
+.gh-find input {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: var(--fs-sm);
+}
+
+.gh-find input::placeholder {
+	color: var(--ink-4);
+}
+
+.cbx-trigger.gh-pick {
+	flex: 0 1 auto;
+	width: auto;
+	max-width: 220px;
+	min-height: 32px;
+	height: 32px;
+	padding: 0 8px 0 10px;
+	gap: 6px;
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+}
+
+.cbx-trigger.gh-pick.set {
+	color: var(--ink);
+}
+
+.gh-pick > svg {
+	flex: none;
+	color: var(--ink-3);
+}
+
+.gh-pick-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gh-filters .gh-kinds {
+	align-self: center;
+}
+
+.gh-filters .gh-clear {
+	min-height: 32px;
+	height: 32px;
+	padding: 0 10px;
+}
+
+/* A list the filters emptied: why, and the way back. */
+.gh-nomatch {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--s2);
+	padding: var(--s8) var(--s4);
+	border: 1px dashed var(--line);
+	border-radius: 12px;
+	text-align: center;
+}
+
+.gh-nomatch > svg {
+	color: var(--ink-3);
+}
+
+.gh-nomatch .hint {
+	margin: 0;
+}
+
+@media (max-width: 719px) {
+	.gh-find {
+		flex-basis: 100%;
+		height: 40px;
+	}
+
+	/* 16px: a phone does not zoom into the field. */
+	.gh-find input {
+		font-size: var(--fs-input);
+	}
+
+	/* Organization and repository share a line; the kind takes the next. */
+	.cbx-trigger.gh-pick {
+		flex: 1 1 calc(50% - var(--s1));
+		max-width: none;
+		height: 40px;
+	}
+}
+
+/* ---------- The lists as in the designs: title with what waits, Synced on the right, kind tabs with counts,
+   search and repository menu, then rows in one bordered list. ---------- */
+
+.gh-page {
+	max-width: 1040px;
+}
+
+.gh-head {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 24px;
+	flex-wrap: wrap;
+}
+
+.gh-title {
+	display: flex;
+	align-items: baseline;
+	gap: 12px;
+}
+
+.gh-title h1 {
+	margin: 0;
+	font-size: var(--fs-3xl);
+	font-weight: var(--weight-medium);
+	letter-spacing: -0.02em;
+}
+
+.gh-waiting {
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.gh-waiting.warn {
+	color: var(--needs);
+}
+
+.gh-head .sub {
+	margin: 10px 0 0;
+	color: var(--ink-3);
+}
+
+.btn.gh-sync {
+	border-color: transparent;
+	background: transparent;
+	box-shadow: none;
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.gh-page .gh-filters {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 24px 0 16px;
+}
+
+.gh-gap {
+	flex: 1;
+}
+
+.gh-page .gh-find {
+	width: 260px;
+	height: 36px;
+	padding: 0 12px;
+	border: 1px solid var(--seg-edge);
+	border-radius: 9px;
+	background: var(--field);
+}
+
+.gh-n {
+	margin-left: 6px;
+	color: var(--ink-4);
+	font: var(--fs-2xs) var(--font-mono);
+}
+
+/* Created by me: a chip that stays pressed, an ink edge and ink words while on. */
+.fchip-btn.gh-byme {
+	padding: 0 12px 0 10px;
+	border-color: var(--seg-edge);
+	color: var(--ink-2);
+}
+
+.fchip-btn.gh-byme[aria-pressed="true"] {
+	border-color: var(--ink);
+	background: var(--seg-plate);
+	box-shadow: inset 0 0 0 var(--seam) var(--ink);
+	color: var(--ink);
+}
+
+.fchip.quiet.gh-repos .fchip-btn {
+	border-color: var(--seg-edge);
+	color: var(--ink-2);
+}
+
+.gh-items {
+	margin: 0;
+	padding: 0;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	list-style: none;
+}
+
+.gh-item {
+	position: relative;
+}
+
+.gh-item + .gh-item {
+	border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.gh-item-main {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 16px 20px;
+	color: inherit;
+	text-decoration: none;
+	transition: background-color var(--m-fast, 150ms) var(--m-out, ease-out);
+}
+
+.gh-item-main:hover {
+	background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+.gh-unread {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+}
+
+.gh-item.fresh .gh-unread {
+	background: var(--needs);
+}
+
+.gh-kind {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 32px;
+	height: 32px;
+	border-radius: 8px;
+	background: var(--surface-3);
+	color: var(--ink-2);
+}
+
+.gh-kind.is-issue {
+	color: var(--ok);
+}
+
+.gh-item-text {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+}
+
+.gh-item-title {
+	overflow: hidden;
+	color: var(--ink);
+	font-size: var(--fs-md);
+	font-weight: var(--weight-medium);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.gh-item-sub {
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+}
+
+.gh-pill {
+	flex: none;
+	padding: 3px 9px;
+	border-radius: 999px;
+	background: var(--surface-3);
+	color: var(--ink-2);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-medium);
+	white-space: nowrap;
+}
+
+.gh-pill.reason-changes_requested,
+.gh-pill.reason-new_comments,
+.gh-pill.reason-assigned {
+	background: color-mix(in srgb, var(--needs) 14%, transparent);
+	color: var(--needs);
+}
+
+.gh-pill.reason-review_requested {
+	background: color-mix(in srgb, #b4a5f5 14%, transparent);
+	color: color-mix(in srgb, #9a85f0 60%, var(--ink));
+}
+
+.gh-pill.reason-conflicts,
+.gh-pill.reason-checks_failing {
+	background: color-mix(in srgb, var(--danger) 14%, transparent);
+	color: color-mix(in srgb, var(--danger) 80%, var(--ink));
+}
+
+.gh-extra {
+	flex: none;
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+	white-space: nowrap;
+}
+
+.gh-item-time {
+	flex: none;
+	width: 36px;
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+	text-align: right;
+}
+
+.gh-agents {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+	margin: -8px 0 0;
+	padding: 0 20px 14px 90px;
+}
+
+/* An issue opens on GitHub from an icon at the row's end; the row keeps room for it. */
+.gh-item:has(.gh-out) .gh-item-main {
+	padding-right: 60px;
+}
+
+.gh-item .gh-out {
+	position: absolute;
+	top: 50%;
+	right: 16px;
+	transform: translateY(-50%);
+}
+
+@media (max-width: 719px) {
+	.gh-page .gh-find {
+		width: 100%;
+	}
+
+	.gh-gap {
+		display: none;
+	}
+
+	.gh-extra {
+		display: none;
+	}
+
+	/* On a phone the title gets the row: the reason (or the marks) goes under it, the time stays top right. */
+	.gh-item-main {
+		display: grid;
+		grid-template-columns: 6px 32px minmax(0, 1fr) auto;
+		column-gap: 12px;
+		row-gap: 8px;
+		padding: 14px;
+	}
+
+	.gh-item-main > :is(.gh-unread, .gh-kind) {
+		grid-row: 1 / span 2;
+	}
+
+	.gh-item-main > .gh-item-text {
+		grid-column: 3;
+	}
+
+	.gh-item-main > :is(.gh-pill, .gh-marks) {
+		grid-column: 3;
+		grid-row: 2;
+		justify-self: start;
+	}
+
+	.gh-item-main > .gh-item-time {
+		grid-column: 4;
+		grid-row: 1;
+		align-self: start;
+	}
+}

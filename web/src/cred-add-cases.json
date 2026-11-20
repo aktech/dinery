@@ -1,0 +1,404 @@
+{
+	"about": "Each `requests` case is one credential stored two ways: `dine cred add` with `cli` (token on stdin), and the app's Add a credential form with `form`. Both must send dined exactly `request`. Each `checks` case is a custom credential (its hosts and headers as the request lists them) that dined stores (`ok`) or refuses; the form must refuse the same ones, naming the field (`field`). Read by crates/dine/src/cli_policy.rs, crates/dine/tests/vault.rs and web/src/cred-form.test.ts.",
+	"requests": [
+		{
+			"cli": ["grafana", "--env", "GRAFANA_CLOUD_API_KEY", "--host", "grafana.com", "--host", "*.grafana.net", "--header", "Authorization"],
+			"form": {
+				"kind": "custom",
+				"name": "grafana",
+				"env": "GRAFANA_CLOUD_API_KEY",
+				"hosts": "grafana.com, *.grafana.net",
+				"headers": "Authorization",
+				"value": "tok-1"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "grafana",
+				"env": "GRAFANA_CLOUD_API_KEY",
+				"hosts": ["grafana.com", "*.grafana.net"],
+				"value": "tok-1",
+				"headers": ["Authorization"]
+			}
+		},
+		{
+			"cli": ["ci", "--env", "CI_TOKEN", "--host", "ci.example.com"],
+			"form": {
+				"kind": "custom",
+				"name": "ci",
+				"env": "CI_TOKEN",
+				"hosts": "ci.example.com",
+				"headers": "",
+				"value": "tok-2"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "ci",
+				"env": "CI_TOKEN",
+				"hosts": ["ci.example.com"],
+				"value": "tok-2",
+				"headers": []
+			}
+		},
+		{
+			"cli": ["ci", "--env", "CI_TOKEN", "--host", "ci.example.com", "--host", "ci.example.org", "--header", "X-API-Key", "--keep-value"],
+			"form": {
+				"kind": "custom",
+				"name": "ci",
+				"env": "CI_TOKEN",
+				"hosts": "ci.example.com\nci.example.org",
+				"headers": "X-API-Key",
+				"value": "",
+				"keep": true
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "ci",
+				"env": "CI_TOKEN",
+				"hosts": ["ci.example.com", "ci.example.org"],
+				"headers": ["X-API-Key"]
+			}
+		},
+		{
+			"cli": ["github"],
+			"form": {
+				"kind": "github",
+				"name": "github",
+				"value": "tok-3"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "github",
+				"env": "GH_TOKEN",
+				"hosts": ["github.com", "api.github.com"],
+				"value": "tok-3",
+				"headers": ["Authorization"]
+			}
+		},
+		{
+			"cli": ["claude-work", "--preset", "claude"],
+			"form": {
+				"kind": "claude",
+				"name": "claude-work",
+				"value": "tok-4"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "claude-work",
+				"env": "CLAUDE_CODE_OAUTH_TOKEN",
+				"hosts": ["api.anthropic.com"],
+				"value": "tok-4",
+				"headers": ["Authorization"]
+			}
+		},
+		{
+			"cli": ["anthropic"],
+			"form": {
+				"kind": "anthropic",
+				"name": "anthropic",
+				"value": "tok-5"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "anthropic",
+				"env": "ANTHROPIC_API_KEY",
+				"hosts": ["api.anthropic.com"],
+				"value": "tok-5",
+				"headers": ["x-api-key"]
+			}
+		},
+		{
+			"cli": ["openai"],
+			"form": {
+				"kind": "openai",
+				"name": "openai",
+				"value": "tok-6"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "openai",
+				"env": "OPENAI_API_KEY",
+				"hosts": ["api.openai.com"],
+				"value": "tok-6",
+				"headers": ["Authorization"]
+			}
+		},
+		{
+			"cli": ["gemini"],
+			"form": {
+				"kind": "gemini",
+				"name": "gemini",
+				"value": "tok-7"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "gemini",
+				"env": "GEMINI_API_KEY",
+				"hosts": ["generativelanguage.googleapis.com"],
+				"value": "tok-7",
+				"headers": ["x-goog-api-key"]
+			}
+		},
+		{
+			"cli": ["grafana-cloud", "--preset", "grafana"],
+			"form": {
+				"kind": "grafana",
+				"name": "grafana-cloud",
+				"value": "tok-8"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "grafana-cloud",
+				"env": "GRAFANA_CLOUD_API_KEY",
+				"hosts": ["grafana.com", "*.grafana.net"],
+				"value": "tok-8",
+				"headers": ["Authorization"]
+			}
+		},
+		{
+			"cli": ["huggingface"],
+			"form": {
+				"kind": "huggingface",
+				"name": "huggingface",
+				"value": "tok-9"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "huggingface",
+				"env": "HF_TOKEN",
+				"hosts": ["huggingface.co", "*.huggingface.co"],
+				"value": "tok-9",
+				"headers": ["Authorization"]
+			}
+		},
+		{
+			"cli": ["openrouter"],
+			"form": {
+				"kind": "openrouter",
+				"name": "openrouter",
+				"value": "tok-10"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "openrouter",
+				"env": "OPENROUTER_API_KEY",
+				"hosts": ["openrouter.ai"],
+				"value": "tok-10",
+				"headers": ["Authorization"]
+			}
+		},
+		{
+			"cli": ["cloudflare"],
+			"form": {
+				"kind": "cloudflare",
+				"name": "cloudflare",
+				"value": "tok-11"
+			},
+			"request": {
+				"op": "cred_add",
+				"name": "cloudflare",
+				"env": "CLOUDFLARE_API_TOKEN",
+				"hosts": ["api.cloudflare.com"],
+				"value": "tok-11",
+				"headers": ["Authorization"]
+			}
+		}
+	],
+	"checks": [
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": true
+		},
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": ["*.example.com", "api.example.org"],
+			"headers": ["Authorization", "X-API-Key"],
+			"ok": true
+		},
+		{
+			"name": "ci",
+			"env": "GRAFANA_CLOUD_API_KEY",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": true
+		},
+		{
+			"name": "ci",
+			"env": "MY_PAT",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": true
+		},
+		{
+			"name": "Grafana",
+			"env": "CI_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "name"
+		},
+		{
+			"name": "-ci",
+			"env": "CI_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "name"
+		},
+		{
+			"name": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			"env": "CI_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "name"
+		},
+		{
+			"name": "ci_1",
+			"env": "CI_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "name"
+		},
+		{
+			"name": "ci",
+			"env": "ci_token",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "env"
+		},
+		{
+			"name": "ci",
+			"env": "CI",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "env"
+		},
+		{
+			"name": "ci",
+			"env": "_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "env"
+		},
+		{
+			"name": "ci",
+			"env": "1CI_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "env"
+		},
+		{
+			"name": "ci",
+			"env": "LD_PRELOAD_KEY",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "env"
+		},
+		{
+			"name": "ci",
+			"env": "DINE_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "env"
+		},
+		{
+			"name": "ci",
+			"env": "NODE_AUTH_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "env"
+		},
+		{
+			"name": "ci",
+			"env": "CI-TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "env"
+		},
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": [],
+			"headers": [],
+			"ok": false,
+			"field": "hosts"
+		},
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": ["localhost"],
+			"headers": [],
+			"ok": false,
+			"field": "hosts"
+		},
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": ["*.com"],
+			"headers": [],
+			"ok": false,
+			"field": "hosts"
+		},
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": ["http://ci.example.com"],
+			"headers": [],
+			"ok": false,
+			"field": "hosts"
+		},
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": ["10.0.0.1"],
+			"headers": [],
+			"ok": false,
+			"field": "hosts"
+		},
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": ["ci.example.com/api"],
+			"headers": [],
+			"ok": false,
+			"field": "hosts"
+		},
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": ["X API Key"],
+			"ok": false,
+			"field": "headers"
+		},
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": ["X:Key"],
+			"ok": false,
+			"field": "headers"
+		},
+		{
+			"name": "ci",
+			"env": "CI_TOKEN",
+			"hosts": ["ci.example.com"],
+			"headers": ["X.Key"],
+			"ok": false,
+			"field": "headers"
+		}
+	]
+}

@@ -1,0 +1,468 @@
+/* Settings > Connectors. */
+
+.conn-caps {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s1);
+	margin-top: var(--s1);
+}
+
+.conn-caps .badge {
+	margin-left: 0;
+}
+
+.conn-picker .toggle strong .badge,
+.conn-picker .toggle code {
+	margin-left: var(--s2);
+}
+
+.conn-picker .toggle > span {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	gap: var(--s1);
+	min-width: 0;
+}
+
+.conn-picker .toggle small {
+	color: var(--ink-2);
+}
+
+.conn-more > summary {
+	padding: var(--s2) 0;
+	color: var(--accent);
+	cursor: pointer;
+}
+
+.conn-warn {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	padding: var(--s3) var(--s4);
+	border-radius: var(--r-panel);
+	background: var(--danger-soft);
+	box-shadow: inset 0 0 0 var(--seam) var(--danger);
+}
+
+.conn-warn > p:first-child {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	margin: 0;
+	color: var(--danger);
+}
+
+.conn-warn ul {
+	margin: 0;
+	padding-left: var(--s5);
+}
+
+.conn-sure {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s2);
+	cursor: pointer;
+}
+
+.conn-sure input {
+	flex: none;
+	margin-top: 3px;
+}
+
+.conn-steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	margin: 0;
+	padding-left: var(--s5);
+}
+
+.conn-client code,
+.conn-picker code {
+	overflow-wrap: anywhere;
+}
+
+/* A client's ID, cut to one line, with its copy button beside it. */
+.conn-client-id {
+	display: flex;
+	align-items: center;
+	gap: var(--s1);
+	min-width: 0;
+	max-width: 100%;
+}
+
+.srow-main .conn-client-id {
+	overflow-wrap: normal;
+}
+
+.conn-client-id > code {
+	flex: 0 1 auto;
+	min-width: 0;
+}
+
+.conn-client-id > .icon-btn {
+	width: 28px;
+	height: 28px;
+}
+
+/* The client a new connection goes through unless another is picked. */
+.badge.conn-default {
+	display: inline-block;
+	padding: 0 6px;
+	border-radius: 5px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+	color: var(--ink-2);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+	line-height: 18px;
+}
+
+/* When a token connection's token stops working: neutral, then a warning within a week, then danger. */
+.badge.conn-expiry {
+	display: inline-block;
+	margin-left: var(--s2);
+	padding: 0 6px;
+	border-radius: 5px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+	color: var(--ink-2);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+	line-height: 18px;
+	vertical-align: 1px;
+	white-space: nowrap;
+}
+
+.badge.conn-expiry.is-soon {
+	background: var(--needs-soft);
+	box-shadow: inset 0 0 0 var(--seam) var(--needs-line);
+	color: var(--needs);
+}
+
+.badge.conn-expiry.is-expired {
+	background: var(--danger-soft);
+	box-shadow: inset 0 0 0 var(--seam) var(--danger);
+	color: var(--danger);
+}
+
+.cred-note.is-soon {
+	color: var(--needs);
+}
+
+/* A token connection's accounts and zones, one short line each. */
+.conn-reach {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 2px var(--s3);
+	min-width: 0;
+}
+
+.conn-reach > span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* The token to make: the service's permissions by group, each with why. */
+.token-perms {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+	margin: 0;
+}
+
+.token-perms h3 {
+	margin: 0 0 var(--s1);
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+	font-weight: var(--weight-medium);
+}
+
+.token-perms ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-radius: var(--r-panel);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+.token-perms li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 2px var(--s2);
+	padding: var(--s2) var(--s3);
+}
+
+.token-perms li + li {
+	border-top: var(--seam) solid var(--line);
+}
+
+.token-perms li small {
+	flex: 1 1 100%;
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.token-perms li .badge {
+	margin-left: 0;
+}
+
+.token-optional {
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.token-dialog .field {
+	margin: 0;
+}
+
+.srow-main > .conn-client-form {
+	margin-top: var(--s3);
+}
+
+.conn-client-form {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+}
+
+.conn-named {
+	color: var(--ink);
+}
+
+/* A connection its provider no longer accepts: the reason, then Reconnect beside it. */
+.conn-reconnect {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s2) var(--s3);
+	margin-top: var(--s1);
+}
+
+.conn-reconnect > .row-note {
+	flex: 1 1 14rem;
+	margin: 0;
+}
+
+/* Forms inside a provider card sit on the card, not in a second box. */
+.scard-pad > .panel,
+.scard-pad > .conn-client {
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.conn-client {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+}
+
+.conn-client > .btn {
+	align-self: flex-start;
+}
+
+.kube-limits {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s2);
+}
+
+.kube-limits .input {
+	flex: 1 1 12rem;
+	min-width: 0;
+}
+
+.kube-limits .toggle {
+	white-space: nowrap;
+}
+
+.kube-limits .field-error {
+	flex-basis: 100%;
+}
+
+.kube-config {
+	resize: vertical;
+	min-height: 7.5rem;
+}
+
+/* An SSH key's public key, which wraps, with its copy button beside it. */
+.ssh-public {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+.ssh-public > code {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow-wrap: anywhere;
+	font-size: var(--fs-xs);
+	color: var(--ink-2);
+}
+
+.ssh-public > .icon-btn {
+	flex: none;
+	width: 28px;
+	height: 28px;
+}
+
+.ssh-known {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+.ssh-known-list,
+.ssh-uses {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ssh-known-list li,
+.ssh-uses li {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+.ssh-known-what {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.ssh-known-what small {
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.ssh-use-mark {
+	display: inline-flex;
+	flex: none;
+	color: var(--ok);
+}
+
+.ssh-uses li.is-refused .ssh-use-mark,
+.ssh-uses li.is-refused .ssh-known-what > span {
+	color: var(--danger);
+}
+
+.ssh-pin {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	gap: var(--s2);
+}
+
+.ssh-pin .input {
+	flex: 1 1 12rem;
+	min-width: 0;
+}
+
+.ssh-pin .textarea {
+	flex: 2 1 16rem;
+	min-width: 0;
+	resize: vertical;
+}
+
+.ssh-pin .field-error {
+	flex-basis: 100%;
+}
+
+.kube-ro {
+	display: flex;
+	align-items: center;
+	min-height: var(--tap);
+}
+
+.db-switch {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--s2);
+	white-space: nowrap;
+	cursor: pointer;
+}
+
+.kube-limits .input.db-seconds {
+	flex: 0 0 7rem;
+}
+
+/* A cloud account's session policy: JSON shown whole, wrapped anywhere; typed in a resizable box. */
+.cloud-policy {
+	overflow-wrap: anywhere;
+}
+
+.cloud-policy-input {
+	resize: vertical;
+	min-height: 5rem;
+}
+
+/* A renewed token's last and next renewal: quiet, under the hosts. */
+.conn-renewal {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+
+/* Connect AWS: the rarely needed choice, out of the way. */
+.conn-advanced > summary {
+	width: fit-content;
+	font-size: var(--fs-xs);
+	color: var(--ink-3);
+	cursor: pointer;
+}
+
+.conn-advanced[open] > summary {
+	margin-bottom: var(--s3);
+}
+
+/* A muted caution under a card's lead line: its icon on the first line of text. */
+.conn-caution {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+}
+
+.conn-caution > svg {
+	flex: none;
+	margin-top: 3px;
+}
+
+/* Connect and Open Google again sit together; Cancel keeps the far end. */
+.conn-paste-go {
+	display: flex;
+	align-items: center;
+	gap: var(--s3);
+	flex-wrap: wrap;
+}
+
+/* Speech: the engines' fields, spaced like the panel without a fieldset's frame. */
+.speech-fields {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+/* Set up Azure: the code to type at Microsoft, big enough to read across a room. */
+.az-code {
+	font-size: 1.6em;
+	margin: 0.4em 0;
+	user-select: all;
+}

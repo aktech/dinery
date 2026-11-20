@@ -1,0 +1,151 @@
+/* A folded form section: one row, name then value, the chevron at the end. */
+
+.disclosure {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	border-radius: var(--r-control);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+	background: var(--surface);
+}
+
+.disclosure-head {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	width: 100%;
+	min-height: var(--tap);
+	padding: var(--s2) var(--s3);
+	border: 0;
+	border-radius: inherit;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: var(--fs-sm);
+	text-align: left;
+	cursor: pointer;
+}
+
+.disclosure-head:hover {
+	background: var(--surface-2);
+}
+
+.disclosure-head:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.disclosure-icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--ink-3);
+}
+
+.disclosure-title {
+	flex: none;
+	font-weight: var(--weight-regular);
+}
+
+.disclosure-value {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	color: var(--ink-3);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.disclosure-value::before {
+	content: "·";
+	margin-right: var(--s2);
+	color: var(--ink-4);
+}
+
+.disclosure-chevron {
+	display: inline-flex;
+	flex: none;
+	margin-left: auto;
+	color: var(--ink-3);
+	transition: transform var(--t-fast) var(--ease);
+}
+
+.disclosure.open .disclosure-chevron {
+	transform: rotate(90deg);
+}
+
+.disclosure-attention {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--s2);
+	margin: 0 var(--s3) var(--s2);
+	font-size: var(--fs-sm);
+	line-height: 20px;
+	color: var(--ink);
+}
+
+.disclosure-attention > svg {
+	flex: none;
+	margin-top: 2px;
+	color: var(--needs-mark, var(--needs));
+}
+
+.disclosure.needs {
+	box-shadow: inset 0 0 0 var(--seam) var(--needs-line);
+	background: var(--needs-soft);
+}
+
+.disclosure-body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s4);
+	padding: var(--s2) var(--s3) var(--s3);
+	min-width: 0;
+}
+
+.disclosure-body[hidden] {
+	display: none;
+}
+
+/* The row already names the section: the field's own label stays for screen readers only. */
+.disclosure-body > .field > .label:first-child,
+.disclosure-body > .field > label:first-child {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.disclosure-chevron {
+		transition: none;
+	}
+}
+
+/* The folded sections under the always-open ones, close together. */
+.disclosures {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+/* On a phone the value wraps under the name rather than lose its end. */
+@media (max-width: 520px) {
+	.disclosure-head {
+		flex-wrap: wrap;
+		row-gap: 2px;
+	}
+
+	.disclosure-value {
+		flex-basis: 100%;
+		order: 3;
+		padding-left: 22px;
+		white-space: normal;
+	}
+
+	.disclosure-value::before {
+		content: none;
+	}
+}

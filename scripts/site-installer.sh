@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# Puts the newest release's install.sh into the website at DEST/install.sh,
+# so `curl -fsSL https://dinery.aktech.app/install.sh | sh` installs the
+# newest release. The file is checked against that release's SHA256SUMS
+# first; a missing or mismatched line fails. With no release yet it
+# publishes nothing and says so. Needs gh signed in (GH_TOKEN).
+#
+#   scripts/site-installer.sh DEST      (DINE_INSTALLER_REPO, default aktech/dinery)
+set -euo pipefail
+dest=${1:?usage: scripts/site-installer.sh DEST}
+repo=${DINE_INSTALLER_REPO:-aktech/dinery}
+
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+if ! tag=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>"$t/err"); then
+	err=$(cat "$t/err")
+	case $err in
+	*"HTTP 404"*)
+		echo "::warning::$repo has no release yet (or this token cannot see it): /install.sh is not published"
+		exit 0
+		;;
+	*) echo "site-installer: cannot read the newest release of $repo: $err" >&2; exit 1 ;;
+	esac
+fi
+
+gh release download "$tag" -R "$repo" -p install.sh -p SHA256SUMS -D "$t"
+line=$(grep -E '^[0-9a-f]{64}  install\.sh$' "$t/SHA256SUMS" || true)
+[ -n "$line" ] || { echo "site-installer: $repo $tag: SHA256SUMS has no install.sh line" >&2; exit 1; }
+(cd "$t" && printf '%s\n' "$line" | sha256sum -c -) || { echo "site-installer: $repo $tag: install.sh does not match SHA256SUMS" >&2; exit 1; }
+cp "$t/install.sh" "$dest/install.sh"
+echo "published install.sh of $repo $tag"

@@ -1,0 +1,12 @@
+{{/* dinery: no Google Fonts request; diagrams use the site font (css.html). Loaded only on pages that contain a ```mermaid fence (set via Page.Store).
+     cdnUrl is forced to null below, so the plugin can never fall back to a
+     third-party CDN if the vendored mermaid script fails to load. Both
+     scripts are deferred, which preserves order, so mermaid is on window
+     by the time the plugin mounts. */}}
+<script>window.mermaidDoodleConfig = { cdnUrl: null };</script>
+{{ $mer := resources.Get "js/lib/mermaid.min.js" }}
+{{ if hugo.IsProduction }}{{ $mer = $mer | fingerprint }}{{ end }}
+<script src="{{ $mer.RelPermalink }}" defer></script>
+{{ $doodle := resources.Get "js/lib/mermaid-doodle.iife.js" }}
+{{ if hugo.IsProduction }}{{ $doodle = $doodle | fingerprint }}{{ end }}
+<script src="{{ $doodle.RelPermalink }}" defer></script>

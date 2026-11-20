@@ -1,0 +1,94 @@
+//! Whose stored credentials a request may see and use. A signed-in person
+//! sees their own, which the vault keeps under a private prefix made from
+//! their email; a person with the owner role also sees the machine's
+//! unprefixed ones. The owner at the machine and the fleet's devices are
+//! the fleet owner: they see the unprefixed ones only. Nobody ever sees,
+//! grants, checks or changes a credential under another person's prefix.
+
+use crate::authz::Principal;
+use dine_proto::profile::Role;
+use sha2::{Digest, Sha256};
+
+/// The vault-name prefix of one person's credentials: `u-` and eight hex
+/// digits of the SHA-256 of their (lower case) email, then `-`.
+pub fn tag(email: &str) -> String {
+    let h = Sha256::digest(email.trim().to_lowercase().as_bytes());
+    format!("u-{}-", data_encoding::HEXLOWER.encode(&h[..4]))
+}
+
+/// Whether a vault name carries some person's prefix.
+pub fn is_tagged(name: &str) -> bool {
+    let b = name.as_bytes();
+    b.len() >= 11
+        && name.starts_with("u-")
+        && b[2..10]
+            .iter()
+            .all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())
+        && b[10] == b'-'
+}
+
+/// The longest name a person can give a credential: the vault allows 40
+/// characters in all, and their prefix takes 11.
+pub const MAX_OWN_NAME: usize = 29;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Scope {
+    /// The fleet owner at the machine or on a device: the unprefixed ones.
+    All,
+    Person {
+        email: String,
+        owner: bool,
+    },
+}
+
+impl Scope {
+    pub fn of(p: &Principal) -> Scope {
+        match p {
+            Principal::User { email, role } => Scope::Person {
+                email: email.clone(),
+                owner: *role == Role::Owner,
+            },
+            _ => Scope::All,
+        }
+    }
+
+    /// Whether the credential stored as `vault_name` is this scope's to see and use.
+    pub fn sees(&self, vault_name: &str) -> bool {
+        match self {
+            Scope::All => !is_tagged(vault_name),
+            Scope::Person { email, owner } => {
+                vault_name.starts_with(&tag(email)) || (*owner && !is_tagged(vault_name))
+            }
+        }
+    }
+
+    /// The name to store a credential the scope adds, from the name it gave.
+    pub fn stored_name(&self, given: &str) -> Result<String, String> {
+        match self {
+            // A prefixed name is a person's: never made or replaced here.
+            Scope::All if is_tagged(given) => Err(format!(
+                "{given} is named like a person's credential; choose another name"
+            )),
+            Scope::All => Ok(given.to_owned()),
+            Scope::Person { email, .. } => {
+                if given.len() > MAX_OWN_NAME {
+                    return Err(format!(
+                        "credential names are at most {MAX_OWN_NAME} characters"
+                    ));
+                }
+                Ok(format!("{}{given}", tag(email)))
+            }
+        }
+    }
+
+    /// The name as its owner knows it: their prefix left off.
+    pub fn shown(&self, vault_name: &str) -> String {
+        match self {
+            Scope::Person { email, .. } => vault_name
+                .strip_prefix(&tag(email))
+                .unwrap_or(vault_name)
+                .to_owned(),
+            Scope::All => vault_name.to_owned(),
+        }
+    }
+}

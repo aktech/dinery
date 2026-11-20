@@ -1,0 +1,513 @@
+/* Picking several agents: a checkbox over each row's logo, the bar while
+   anything is picked, and the bulk delete confirmation. */
+
+.pick {
+	display: grid;
+	flex: none;
+	place-content: center;
+	width: 20px;
+	height: 20px;
+	margin: 0;
+	border: 1.5px solid var(--line-strong);
+	border-radius: 6px;
+	background: var(--surface);
+	cursor: pointer;
+	appearance: none;
+	transition: background var(--t-fast), border-color var(--t-fast);
+}
+
+.pick::before {
+	content: "";
+	width: 11px;
+	height: 11px;
+	background: var(--action-ink);
+	clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+	transform: scale(0);
+	transition: transform var(--t-fast) var(--ease);
+}
+
+.pick:checked,
+.pick:indeterminate {
+	border-color: var(--action);
+	background: var(--action);
+}
+
+.pick:checked::before {
+	transform: scale(1);
+}
+
+.pick:indeterminate::before {
+	height: 2px;
+	clip-path: none;
+	transform: scale(1);
+}
+
+.pick:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 2px;
+}
+
+.pick-row {
+	position: relative;
+}
+
+/* The box takes the logo's place: on hover, and on every row once anything is picked. */
+.pick-row > .pick {
+	position: absolute;
+	z-index: 1;
+	opacity: 0;
+	pointer-events: none;
+}
+
+.ag-row > .pick {
+	top: 50%;
+	left: calc(var(--s4) + 6px);
+	transform: translateY(-50%);
+}
+
+.picking .pick-row > .pick {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+.picking .ag-row .kind-tile {
+	visibility: hidden;
+}
+
+@media (hover: hover) {
+	.pick-row:hover > .pick {
+		opacity: 1;
+		pointer-events: auto;
+	}
+	.ag-row.pick-row:hover .kind-tile {
+		visibility: hidden;
+	}
+}
+
+.ag-row.picked,
+.ag-row.picked:hover {
+	background: var(--accent-soft);
+}
+
+/* Holding a row on a phone picks it instead of selecting its text. */
+.ag-row-btn {
+	-webkit-touch-callout: none;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+.page-head:has(.pick-all) {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--s4);
+}
+
+.pick-all {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: var(--s2);
+	min-height: var(--tap);
+	padding: 0 var(--s2);
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+	font-weight: var(--weight-regular);
+	cursor: pointer;
+}
+
+.pick-all:hover,
+.pick-all.on {
+	color: var(--ink);
+}
+
+/* ---------- The bar ---------- */
+
+.shell-body:has(> .bulk-bar) {
+	display: flex;
+	flex-direction: column;
+}
+
+.shell-body:has(> .bulk-bar) > .page {
+	flex: 1;
+}
+
+.bulk-bar {
+	position: sticky;
+	bottom: calc(12px + var(--safe-b));
+	z-index: 15;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s2);
+	width: max-content;
+	max-width: calc(100% - 2 * var(--s4));
+	margin: 0 auto 12px;
+	padding: 6px 6px 6px var(--s4);
+	border-radius: var(--r-plate);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong), var(--shadow-3);
+	animation: menu-in 200ms var(--ease);
+}
+
+.bulk-top,
+.bulk-actions {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+}
+
+/* A panel narrower than every action in one row takes them on two. */
+.bulk-actions {
+	flex-wrap: wrap;
+}
+
+.bulk-count {
+	min-width: 10ch;
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.bulk-done {
+	display: none;
+}
+
+.bulk-act b {
+	min-width: 2ch;
+	padding: 0 5px;
+	border-radius: 6px;
+	background: var(--surface-2);
+	font-size: var(--fs-2xs);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.bulk-act:disabled b {
+	background: transparent;
+}
+
+/* Delete stands apart from the other actions. */
+.bulk-delete {
+	margin-left: var(--s3);
+}
+
+@media (max-width: 760px) {
+	.shell-body:has(> .bulk-bar) > .page {
+		padding-bottom: 84px;
+	}
+	.bulk-bar {
+		position: static;
+		display: contents;
+	}
+	.bulk-top {
+		position: fixed;
+		inset: 0 0 auto;
+		z-index: 40;
+		justify-content: space-between;
+		height: calc(var(--bar) + var(--safe-t));
+		padding: var(--safe-t) calc(var(--s2) + var(--safe-r, 0px)) 0 calc(var(--s4) + var(--safe-l, 0px));
+		background: var(--surface);
+		box-shadow: 0 var(--seam) 0 var(--line);
+		animation: menu-in 200ms var(--ease);
+	}
+	.bulk-count {
+		font-size: var(--fs-lg);
+	}
+	.bulk-done {
+		display: inline-flex;
+	}
+	.bulk-actions {
+		position: fixed;
+		inset: auto 0 0;
+		z-index: 40;
+		justify-content: space-around;
+		gap: var(--s2);
+		padding: 6px var(--s2) calc(6px + var(--safe-b));
+		background: var(--surface);
+		box-shadow: 0 calc(var(--seam) * -1) 0 var(--line);
+	}
+	/* A row of plain actions like a tab bar, as quiet as the wide screen's strip: no boxes, the words in ink under a
+	   grey icon, only Delete in red. A press tints the action. */
+	.bulk-bar .bulk-act {
+		flex: 1;
+		flex-direction: column;
+		gap: 4px;
+		min-height: 52px;
+		padding: 4px;
+		border: 0;
+		border-radius: 10px;
+		background: transparent;
+		box-shadow: none;
+		color: var(--ink);
+		font-size: var(--fs-2xs);
+	}
+
+	.bulk-bar .bulk-act > svg {
+		color: var(--ink-3);
+	}
+
+	.bulk-bar .bulk-act:active:not(:disabled) {
+		background: color-mix(in srgb, var(--ink) 7%, transparent);
+	}
+
+	.bulk-bar .bulk-act.bulk-delete,
+	.bulk-bar .bulk-act.bulk-delete > svg {
+		color: var(--danger);
+	}
+
+	.bulk-bar .bulk-act:disabled,
+	.bulk-bar .bulk-act:disabled > svg {
+		color: var(--ink-4);
+	}
+	.bulk-act b {
+		display: none;
+	}
+	.bulk-delete {
+		margin-left: 0;
+	}
+	.bulk-clear {
+		display: none;
+	}
+}
+
+/* ---------- Bulk delete ---------- */
+
+.bulk-dialog-wrap {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	display: grid;
+	place-items: center;
+	padding: calc(var(--s4) + var(--safe-t)) calc(var(--s4) + var(--safe-r)) calc(var(--s4) + var(--safe-b)) calc(var(--s4) + var(--safe-l));
+}
+
+.bulk-dialog {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+	width: min(560px, 100%);
+	max-height: calc(100dvh - 2 * var(--s4));
+	overflow-y: auto;
+	padding: var(--s5);
+	border-radius: var(--r-plate);
+	background: var(--surface);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong), var(--shadow-3);
+	animation: menu-in 200ms var(--ease);
+}
+
+.bulk-dialog h2 {
+	margin: 0;
+	font-size: var(--fs-xl);
+	line-height: 26px;
+}
+
+.bulk-dialog .lead {
+	margin: 0;
+	color: var(--ink-2);
+}
+
+.bulk-list {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	border-radius: var(--radius-sm, 10px);
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+.bulk-list li {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px var(--s2);
+	padding: var(--s3) var(--s4);
+}
+
+.bulk-list li + li {
+	border-top: var(--seam) solid var(--line);
+}
+
+.bulk-name {
+	display: flex;
+	flex: 1 1 100%;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+.bulk-name strong {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.bulk-flag {
+	padding: 1px 6px;
+	border-radius: 6px;
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+	color: var(--ink-2);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+}
+
+.bulk-flag.working {
+	box-shadow: none;
+	background: var(--ok-soft);
+	color: var(--ok);
+}
+
+.bulk-list small {
+	flex: 1 1 100%;
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.bulk-list small.lossy {
+	color: var(--danger);
+	font-weight: var(--weight-regular);
+}
+
+.bulk-dialog .hint {
+	margin: 0;
+}
+
+.bulk-dialog-foot {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: var(--s2);
+	margin-top: var(--s2);
+}
+
+.bulk-dialog-delete {
+	margin-left: var(--s3);
+	border-color: var(--danger);
+}
+
+@media (max-width: 760px) {
+	.bulk-dialog-wrap {
+		place-items: end stretch;
+		padding: 0;
+	}
+	.bulk-dialog {
+		width: 100%;
+		max-height: 88dvh;
+		padding-bottom: calc(var(--s5) + var(--safe-b));
+		border-radius: var(--r-plate) var(--r-plate) 0 0;
+	}
+	.bulk-dialog-foot {
+		flex-direction: column-reverse;
+	}
+	.bulk-dialog-foot .btn {
+		width: 100%;
+	}
+	.bulk-dialog-delete {
+		margin-left: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.bulk-bar,
+	.bulk-top,
+	.bulk-dialog {
+		animation: none;
+	}
+}
+
+/* While picking on a phone, a row's own buttons give way to its title. */
+@media (max-width: 760px) {
+	.picking .ag-row .card-actions {
+		display: none;
+	}
+}
+
+/* ---------- The selection bar, on a wide screen: one quiet floating strip.
+   The count, then plain text actions split by hairlines (counts only where
+   an action covers fewer than are selected), and a close icon. ---------- */
+@media (min-width: 761px) {
+	.bulk-bar {
+		gap: 0;
+		padding: 4px;
+		border-radius: 14px;
+		background: var(--surface);
+		box-shadow: inset 0 0 0 var(--seam) var(--line-strong), 0 12px 32px -8px rgb(0 0 0 / 0.28);
+	}
+
+	.bulk-count {
+		min-width: 0;
+		padding: 0 14px 0 12px;
+		color: var(--ink-2);
+		font-weight: var(--weight-regular);
+	}
+
+	.bulk-actions {
+		gap: 0;
+		flex-wrap: nowrap;
+	}
+
+	.bulk-bar .btn {
+		height: 34px;
+		min-height: 34px;
+		padding: 0 12px;
+		gap: 8px;
+		border: 0;
+		border-radius: 9px;
+		box-shadow: none;
+		background: transparent;
+		color: var(--ink);
+		font-size: var(--fs-sm);
+	}
+
+	.bulk-bar .btn:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--ink) 7%, transparent);
+	}
+
+	.bulk-bar .btn > svg {
+		color: var(--ink-3);
+	}
+
+	.bulk-bar .bulk-delete,
+	.bulk-bar .bulk-delete > svg {
+		color: var(--danger);
+	}
+
+	.bulk-bar .bulk-delete:hover:not(:disabled) {
+		background: color-mix(in srgb, var(--danger) 10%, transparent);
+	}
+
+	.bulk-bar .btn:disabled {
+		color: var(--ink-4);
+	}
+
+	.bulk-actions > * + * {
+		margin-left: 1px;
+		position: relative;
+	}
+
+	.bulk-actions > * + *::before {
+		content: "";
+		position: absolute;
+		left: -1px;
+		top: 9px;
+		bottom: 9px;
+		width: 1px;
+		background: var(--line);
+	}
+
+	.bulk-delete {
+		margin-left: 1px;
+	}
+
+	.bulk-bar .bulk-clear {
+		width: 34px;
+		padding: 0;
+		justify-content: center;
+	}
+
+	.bulk-act b {
+		padding: 0 6px;
+		background: var(--surface-3);
+		color: var(--ink-2);
+	}
+}

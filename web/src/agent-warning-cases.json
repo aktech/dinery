@@ -1,0 +1,53 @@
+{
+	"about": "Least-privilege warnings for custom agents. dine-proto's agents::warnings and web/src/agent-defs.ts are both tested against these: each case lists the warning codes expected, in order.",
+	"cases": [
+		{
+			"about": "an agent that reads nothing untrusted gets no warnings, whatever it holds",
+			"def": { "untrusted_input": false, "network": { "allowlist": false, "allow": [], "deny": [] }, "credentials": ["google", "github"], "delegate": true },
+			"creds": [
+				{ "id": "google", "name": "google", "hosts": ["gmail.googleapis.com"], "scopes": ["https://www.googleapis.com/auth/gmail.modify"] },
+				{ "id": "github", "name": "github", "hosts": ["api.github.com", "github.com"], "scopes": null }
+			],
+			"expect": []
+		},
+		{
+			"about": "read-only Gmail, Google API hosts only: only the note that Google's APIs remain a path",
+			"def": { "untrusted_input": true, "network": { "allowlist": true, "allow": ["gmail.googleapis.com", "www.googleapis.com"], "deny": [] }, "credentials": ["google"], "delegate": false },
+			"creds": [{ "id": "google", "name": "google", "hosts": ["gmail.googleapis.com", "www.googleapis.com"], "scopes": ["https://www.googleapis.com/auth/gmail.readonly"] }],
+			"expect": ["google-apis"]
+		},
+		{
+			"about": "a token that may send mail is a warning, and the open internet is another",
+			"def": { "untrusted_input": true, "network": { "allowlist": false, "allow": [], "deny": [] }, "credentials": ["google"], "delegate": false },
+			"creds": [{ "id": "google", "name": "google", "hosts": ["gmail.googleapis.com"], "scopes": ["https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"] }],
+			"expect": ["open-network", "can-send:google"]
+		},
+		{
+			"about": "a plain key that is not a model sign-in may write; a sign-in is fine; starting agents is a warning",
+			"def": { "untrusted_input": true, "network": { "allowlist": true, "allow": ["api.anthropic.com"], "deny": [] }, "credentials": ["claude", "github"], "delegate": true },
+			"creds": [
+				{ "id": "claude", "name": "claude", "hosts": ["api.anthropic.com"], "scopes": null, "sign_in": true },
+				{ "id": "github", "name": "github", "hosts": ["api.github.com", "github.com"], "scopes": null }
+			],
+			"expect": ["may-write:github", "delegates"]
+		},
+		{
+			"about": "sign-in and metadata scopes only read",
+			"def": { "untrusted_input": true, "network": { "allowlist": true, "allow": [], "deny": [] }, "credentials": ["google"], "delegate": false },
+			"creds": [{ "id": "google", "name": "google", "hosts": ["gmail.googleapis.com"], "scopes": ["openid", "https://www.googleapis.com/auth/userinfo.email", "https://www.googleapis.com/auth/gmail.metadata"] }],
+			"expect": ["google-apis"]
+		},
+		{
+			"about": "a credential the machine does not hold is named",
+			"def": { "untrusted_input": true, "network": { "allowlist": true, "allow": ["example.com"], "deny": [] }, "credentials": ["gone"], "delegate": false },
+			"creds": [],
+			"expect": ["unknown-credential:gone"]
+		},
+		{
+			"about": "Chrome profiles sign it in as you: content it reads could make it act on those sites",
+			"def": { "untrusted_input": true, "network": { "allowlist": true, "allow": ["github.com"], "deny": [] }, "credentials": [], "delegate": false, "browser_profiles": ["Work", "Personal"] },
+			"creds": [],
+			"expect": ["browser-profile"]
+		}
+	]
+}

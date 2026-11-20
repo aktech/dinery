@@ -1,0 +1,389 @@
+#!/bin/sh
+# Installs dine @VERSION@ for the current user and starts dined as a
+# systemd user service (on an Apple-silicon Mac, a launchd agent:
+# docs/macos.md). Every download is pinned and checked against the
+# SHA-256 written into this script when it was released.
+#
+#   curl -fsSL https://dinery.aktech.app/install.sh | sh
+#
+# That address serves the newest release's installer; this one, pinned to
+# @VERSION@, is also at
+# https://github.com/aktech/dinery/releases/download/v@VERSION@/install.sh.
+#
+# Run it again to upgrade or repair. Nothing is installed system-wide.
+# Machines with KVM run sandboxes as microsandbox VMs. Linux machines
+# without KVM (most cloud VMs) run them with gVisor,
+# which needs the installer and dined to run as root.
+# Environment:
+#   DINE_FROM=<dir>       install from local release files instead of downloading
+#   DINE_APP_URL=<url>    the web app's address, with a trailing slash, e.g.
+#                         https://dine.example.com/ (LAN-open mode accepts
+#                         its Origin; kept on upgrade)
+#   DINE_LAN_ADDR=<ip>    address for previews on the home network, or "off"
+#                         (see docs/previews.md; kept on upgrade)
+#   DINE_PREVIEW_DOMAIN=<domain>
+#                         previews at https://<port>-<sandbox>.<domain>/
+#                         (docs/previews.md; kept on upgrade, "off" removes
+#                         it and the two below)
+#   DINE_PREVIEW_LISTEN=<ip:port>
+#                         on the machine the HTTPS proxy reaches: where its
+#                         preview server listens (kept on upgrade)
+#   DINE_PREVIEW_PROXY=<ip>[,<ip>]
+#                         with DINE_PREVIEW_LISTEN: the only addresses that
+#                         may connect to it, the proxy's (kept on upgrade)
+#   DINE_LAN_OPEN=1       serve the app's requests on port 7435 with no sign-in:
+#                         only behind an authenticating proxy (see README;
+#                         kept on upgrade, DINE_LAN_OPEN=0 turns it off)
+#   DINE_NO_SETUP=1       skip building the sandbox base image now
+set -eu
+
+VERSION=@VERSION@
+DINE_SHA256=@DINE_SHA256@
+DINE_MACOS_SHA256=@DINE_MACOS_SHA256@
+MSB_VERSION=0.7.15
+MSB_SHA256=37ffc7bf7b2b977ab004f620f47ae4466f021a9b880c94f46f697c56cf6932b7
+MSB_MACOS_SHA256=99b1b0e1d5a30a30e12b4371a339e1683e57f7d12a57be32e63198c8809e1f3d
+RELEASES=https://github.com/aktech/dinery/releases/download/v$VERSION
+MSB_URL=https://github.com/superradcompany/microsandbox/releases/download/v$MSB_VERSION/microsandbox-linux-x86_64.tar.gz
+GVISOR_RELEASE=20261102
+GVISOR_SHA512=2e6671bb2d033b871c5811ab57e16ac570988b0e0054c525f911cfaf191bab3ca4efb08e0a98daa4b9e7d248f9e5776ef2ef2f8a6b82d829646a42924c98bb05
+GVISOR_URL=https://storage.googleapis.com/gvisor/releases/release/$GVISOR_RELEASE/x86_64/gvisor.tar.bz2
+
+say() { printf '%s\n' "$*"; }
+die() { printf 'dine install: %s\n' "$*" >&2; exit 1; }
+
+case "$(uname -s)/$(uname -m)" in
+Linux/x86_64) platform=x86_64-linux ;;
+Darwin/arm64) platform=aarch64-macos ;;
+Linux/*) die "only x86_64 is built so far" ;;
+Darwin/*) die "dine runs on Apple-silicon Macs only: microsandbox has no Intel Mac build" ;;
+*) die "this installer is for Linux and Apple-silicon Macs" ;;
+esac
+if [ "$platform" = aarch64-macos ]; then
+	# Hypervisor.framework runs the VMs: no KVM, no root, no systemd.
+	backend=msb
+	[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || die "microsandbox needs macOS 14 or newer"
+	[ -n "$DINE_MACOS_SHA256" ] || die "this release has no macOS build"
+	DINE_SHA256=$DINE_MACOS_SHA256
+	MSB_SHA256=$MSB_MACOS_SHA256
+	MSB_URL=https://github.com/superradcompany/microsandbox/releases/download/v$MSB_VERSION/microsandbox-darwin-aarch64.tar.gz
+	command -v launchctl >/dev/null || die "launchctl is needed to keep dined running"
+	command -v shasum >/dev/null || die "shasum is needed to check downloads"
+elif [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+	backend=msb
+elif [ -e /dev/kvm ]; then
+	die "/dev/kvm is not usable by $(id -un). Add yourself to the kvm group: sudo usermod -aG kvm $(id -un)"
+else
+	backend=gvisor
+	[ "$(id -u)" = 0 ] || die "this machine has no KVM, so dine runs sandboxes with gVisor, which needs root: run the installer as root"
+	for tool in ip iptables mount tar bzip2 sha512sum; do
+		command -v "$tool" >/dev/null || die "$tool is needed to run gVisor sandboxes"
+	done
+fi
+if [ "$platform" = x86_64-linux ]; then
+	command -v systemctl >/dev/null || die "systemd is needed to keep dined running"
+	command -v sha256sum >/dev/null || die "sha256sum is needed to check downloads"
+fi
+
+lib=$HOME/.local/lib
+bin=$HOME/.local/bin
+mkdir -p "$lib" "$bin"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
+fetch() { # url-or-file name checksum [sha256sum|sha512sum]
+	if [ -n "${DINE_FROM:-}" ] && [ -f "$DINE_FROM/$2" ]; then
+		cp "$DINE_FROM/$2" "$tmp/$2"
+	else
+		curl -fsSL --proto '=https' --tlsv1.2 -o "$tmp/$2" "$1"
+	fi
+	echo "$3  $tmp/$2" | sum_check "${4:-sha256sum}" || die "$2 does not match its pinned checksum; not installing it"
+}
+
+sum_check() { # sha256sum|sha512sum, reading "<sum>  <file>" lines
+	if [ "$platform" = aarch64-macos ]; then
+		# shasum picks the algorithm from the sum's length, not from -a:
+		# only a full-length sum is accepted.
+		line=$(cat)
+		bits=${1#sha}
+		bits=${bits%sum}
+		sum=${line%% *}
+		[ "${#sum}" -eq $((bits / 4)) ] || return 1
+		printf '%s\n' "$line" | shasum -a "$bits" -c -s -
+		return
+	fi
+	"$1" -c --status
+}
+
+# gVisor runs the sandboxes on machines without KVM.
+if [ "$backend" = gvisor ] && [ ! -x "$lib/gvisor-$GVISOR_RELEASE/runsc" ]; then
+	say "Installing gVisor release-$GVISOR_RELEASE"
+	fetch "$GVISOR_URL" gvisor.tar.bz2 "$GVISOR_SHA512" sha512sum
+	rm -rf "$lib/gvisor-$GVISOR_RELEASE.tmp"
+	mkdir -p "$lib/gvisor-$GVISOR_RELEASE.tmp"
+	tar -xjf "$tmp/gvisor.tar.bz2" -C "$lib/gvisor-$GVISOR_RELEASE.tmp"
+	mv "$lib/gvisor-$GVISOR_RELEASE.tmp" "$lib/gvisor-$GVISOR_RELEASE"
+fi
+if [ "$backend" = gvisor ]; then
+	ln -sf "$lib/gvisor-$GVISOR_RELEASE/runsc" "$bin/runsc"
+fi
+
+# microsandbox runs the VMs. On a Mac dined's PATH has only ~/.local/bin
+# for it, so only the pinned copy there counts.
+msb_now=$(command -v msb || true)
+if [ "$platform" = aarch64-macos ]; then
+	msb_now=$bin/msb
+fi
+if [ "$backend" = msb ] && { [ ! -x "$msb_now" ] || [ "$("$msb_now" --version 2>/dev/null)" != "msb $MSB_VERSION" ]; }; then
+	say "Installing microsandbox $MSB_VERSION"
+	fetch "$MSB_URL" microsandbox.tar.gz "$MSB_SHA256"
+	mkdir -p "$lib/microsandbox-$MSB_VERSION"
+	tar -xzf "$tmp/microsandbox.tar.gz" -C "$lib/microsandbox-$MSB_VERSION"
+	# msb finds libkrunfw beside its own binary; its installer also gives
+	# the library its unversioned name.
+	if [ "$platform" = aarch64-macos ]; then
+		ln -sf libkrunfw.5.dylib "$lib/microsandbox-$MSB_VERSION/libkrunfw.dylib"
+	fi
+	ln -sf "$lib/microsandbox-$MSB_VERSION/msb" "$bin/msb"
+fi
+
+say "Installing dine $VERSION"
+fetch "$RELEASES/dine-$VERSION-$platform.tar.gz" "dine-$VERSION-$platform.tar.gz" "$DINE_SHA256"
+mkdir -p "$lib/dine-$VERSION"
+if [ "$platform" = aarch64-macos ]; then
+	# Each file is replaced, never written over: macOS kills a running
+	# program whose signed pages change underneath it (dined, reinstalled).
+	mkdir "$tmp/dine"
+	tar -xzf "$tmp/dine-$VERSION-$platform.tar.gz" -C "$tmp/dine"
+	for f in "$tmp/dine"/*; do
+		mv -f "$f" "$lib/dine-$VERSION/"
+	done
+else
+	tar -xzf "$tmp/dine-$VERSION-$platform.tar.gz" -C "$lib/dine-$VERSION"
+fi
+ln -sf "$lib/dine-$VERSION/dine" "$bin/dine"
+
+# On a Mac, a launchd agent keeps dined running while you are logged in
+# (docs/macos.md). launchd hands over no socket: dined opens its own.
+# AbandonProcessGroup: stopping or restarting dined leaves the VMs it
+# started running (they are its children; macOS has no cgroups to move
+# them out to). KeepAlive restarts it when it fails, like Restart=on-failure.
+launchd_service() {
+	label=io.github.aktech.dine.dined
+	plist=$HOME/Library/LaunchAgents/$label.plist
+	logs=$HOME/Library/Logs/dine
+	mkdir -p "$(dirname "$plist")" "$logs"
+	# An upgrade keeps the settings this Mac already uses.
+	for var in DINE_APP_URL DINE_LAN_ADDR DINE_PREVIEW_DOMAIN DINE_PREVIEW_LISTEN DINE_PREVIEW_PROXY; do
+		eval "given=\${$var:-}"
+		if [ -z "$given" ] && [ -f "$plist" ]; then
+			eval "$var=\$(plist_env \"\$plist\" $var)"
+		fi
+	done
+	if [ "${DINE_PREVIEW_DOMAIN:-}" = off ]; then
+		DINE_PREVIEW_DOMAIN= DINE_PREVIEW_LISTEN= DINE_PREVIEW_PROXY=
+	fi
+	if [ -z "${DINE_LAN_OPEN:-}" ] && [ -f "$plist" ] && grep -q '<string>--lan-open</string>' "$plist"; then
+		DINE_LAN_OPEN=1
+	fi
+	lan_arg=
+	if [ "${DINE_LAN_OPEN:-}" = 1 ]; then
+		lan_arg="<string>--lan-open</string>"
+	fi
+	env=$(
+		env_entry PATH "$bin:/usr/bin:/bin:/usr/sbin:/sbin"
+		env_entry DINE_APP_URL "${DINE_APP_URL:-http://127.0.0.1:7433/}"
+		for var in DINE_LAN_ADDR DINE_PREVIEW_DOMAIN DINE_PREVIEW_LISTEN DINE_PREVIEW_PROXY; do
+			eval "val=\${$var:-}"
+			[ -z "$val" ] || env_entry "$var" "$val"
+		done
+	)
+	cat >"$plist.tmp" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key><string>$label</string>
+	<key>ProgramArguments</key>
+	<array><string>$(xml "$bin/dine")</string><string>daemon</string>$lan_arg</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+$env
+	</dict>
+	<key>RunAtLoad</key><true/>
+	<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+	<key>ThrottleInterval</key><integer>2</integer>
+	<key>AbandonProcessGroup</key><true/>
+	<key>ExitTimeOut</key><integer>90</integer>
+	<key>StandardOutPath</key><string>$(xml "$logs/dined.log")</string>
+	<key>StandardErrorPath</key><string>$(xml "$logs/dined.log")</string>
+</dict>
+</plist>
+PLIST
+	mv "$plist.tmp" "$plist"
+	domain=gui/$(id -u)
+	launchctl bootout "$domain/$label" 2>/dev/null || true
+	# bootout returns before the old job is gone; bootstrap fails until then.
+	i=0
+	until launchctl bootstrap "$domain" "$plist" 2>/dev/null; do
+		i=$((i + 1))
+		[ $i -lt 50 ] || die "launchctl could not start dined from $plist"
+		sleep 0.2
+	done
+	log_hint="$logs/dined.log"
+}
+
+# Text for a plist <string>.
+xml() {
+	printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'
+}
+
+# One EnvironmentVariables entry, on a line of its own so plist_env finds it.
+env_entry() {
+	printf '\t\t<key>%s</key><string>%s</string>\n' "$1" "$(xml "$2")"
+}
+
+# The value env_entry wrote for variable $2 in plist $1.
+plist_env() {
+	sed -n "s|^[[:space:]]*<key>$2</key><string>\(.*\)</string>\$|\1|p" "$1" |
+		sed -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&amp;/\&/g'
+}
+
+# On Linux, systemd user units (the body is not indented: its heredocs are
+# written out as they stand).
+systemd_service() {
+# dined runs as you. Each sandbox runs in a unit of its own under
+# dine-sandboxes.slice, never in dined's (docs/notes/sandbox-units.md).
+# KillMode=process: a stop or restart signals dined alone, and never a VM an
+# older dined left in this unit. OOMPolicy=continue: a helper dined runs
+# being OOM-killed does not stop dined. On SIGTERM dined lets work in
+# progress reach a saved step for up to 60 s, so the stop timeout is longer.
+unit=$HOME/.config/systemd/user/dined.service
+mkdir -p "$(dirname "$unit")"
+# An upgrade keeps the app URL this machine already uses.
+if [ -z "${DINE_APP_URL:-}" ] && [ -f "$unit" ]; then
+	DINE_APP_URL=$(sed -n 's/^Environment=DINE_APP_URL=//p' "$unit")
+fi
+if [ -z "${DINE_LAN_ADDR:-}" ] && [ -f "$unit" ]; then
+	DINE_LAN_ADDR=$(sed -n 's/^Environment=DINE_LAN_ADDR=//p' "$unit")
+fi
+for var in DINE_PREVIEW_DOMAIN DINE_PREVIEW_LISTEN DINE_PREVIEW_PROXY; do
+	eval "given=\${$var:-}"
+	if [ -z "$given" ] && [ -f "$unit" ]; then
+		eval "$var=\$(sed -n 's/^Environment=$var=//p' \"\$unit\")"
+	fi
+done
+if [ "${DINE_PREVIEW_DOMAIN:-}" = off ]; then
+	DINE_PREVIEW_DOMAIN= DINE_PREVIEW_LISTEN= DINE_PREVIEW_PROXY=
+fi
+if [ -z "${DINE_LAN_OPEN:-}" ] && [ -f "$unit" ] && grep -q '^ExecStart=.* --lan-open$' "$unit"; then
+	DINE_LAN_OPEN=1
+fi
+lan_open=
+if [ "${DINE_LAN_OPEN:-}" = 1 ]; then
+	lan_open=" --lan-open"
+fi
+# The listening sockets are systemd's (socket activation), so they stay
+# open while dined restarts: a client that connects during a deploy waits
+# for the next dined instead of being refused, and the app re-attaches its
+# terminals at once (docs/deploy.md).
+units=$(dirname "$unit")
+cat >"$units/dined.socket" <<UNIT
+[Unit]
+Description=dine: dined's socket
+
+[Socket]
+ListenStream=%t/dine/dined.sock
+SocketMode=0600
+DirectoryMode=0700
+FileDescriptorName=api
+Service=dined.service
+
+[Install]
+WantedBy=sockets.target
+UNIT
+sockets=dined.socket
+if [ -n "$lan_open" ]; then
+	cat >"$units/dined-lan.socket" <<UNIT
+[Unit]
+Description=dine: dined's LAN-open WebSocket port
+
+[Socket]
+ListenStream=0.0.0.0:7435
+FileDescriptorName=lan
+Service=dined.service
+
+[Install]
+WantedBy=sockets.target
+UNIT
+	sockets="$sockets dined-lan.socket"
+else
+	systemctl --user disable --now dined-lan.socket >/dev/null 2>&1 || true
+	rm -f "$units/dined-lan.socket"
+fi
+cat >"$unit" <<UNIT
+[Unit]
+Description=dine: coding agents in sandboxes
+After=network-online.target $sockets
+Requires=$sockets
+
+[Service]
+ExecStart=$bin/dine daemon$lan_open
+Sockets=$sockets
+Restart=on-failure
+RestartSec=2
+KillMode=process
+TimeoutStopSec=90
+OOMPolicy=continue
+Environment=PATH=$bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+Environment=DINE_APP_URL=${DINE_APP_URL:-http://127.0.0.1:7433/}
+${DINE_LAN_ADDR:+Environment=DINE_LAN_ADDR=$DINE_LAN_ADDR}
+${DINE_PREVIEW_DOMAIN:+Environment=DINE_PREVIEW_DOMAIN=$DINE_PREVIEW_DOMAIN}
+${DINE_PREVIEW_LISTEN:+Environment=DINE_PREVIEW_LISTEN=$DINE_PREVIEW_LISTEN}
+${DINE_PREVIEW_PROXY:+Environment=DINE_PREVIEW_PROXY=$DINE_PREVIEW_PROXY}
+
+[Install]
+WantedBy=default.target
+UNIT
+systemctl --user daemon-reload
+# dined runs under your systemd user manager, not this shell. A manager
+# started before you could use /dev/kvm (say, before you joined the kvm
+# group) keeps your old groups, and dined would find no KVM.
+if [ "$backend" = msb ] && ! systemd-run --user --wait --quiet --pipe --collect sh -c '[ -r /dev/kvm ] && [ -w /dev/kvm ]' </dev/null >/dev/null 2>&1; then
+	die "you can use /dev/kvm, but your systemd user manager, which runs dined, cannot: it started before you could (for example, before you joined the kvm group). Reboot, or log out of every session, then run the installer again"
+fi
+systemctl --user enable dined.service $sockets >/dev/null 2>&1
+# dined is stopped before its sockets start, so the port and path are free.
+systemctl --user stop dined.service 2>/dev/null || true
+rm -f "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/dine/dined.sock"
+systemctl --user restart $sockets
+systemctl --user start dined.service
+# Keep agents running after you log out.
+loginctl enable-linger "$(id -un)" 2>/dev/null || say "Note: could not enable lingering; dined stops when you log out. Run: sudo loginctl enable-linger $(id -un)"
+log_hint="journalctl --user -u dined"
+}
+
+if [ "$platform" = aarch64-macos ]; then
+	launchd_service
+else
+	systemd_service
+fi
+
+i=0
+until "$bin/dine" ls >/dev/null 2>&1; do
+	i=$((i + 1))
+	[ $i -lt 100 ] || die "dined did not start; see: $log_hint"
+	sleep 0.2
+done
+say "dined is running."
+
+if [ -z "${DINE_NO_SETUP:-}" ]; then
+	"$bin/dine" setup
+fi
+
+case ":$PATH:" in *":$bin:"*) ;; *) say "Add $bin to your PATH to use the dine command." ;; esac
+say ""
+say "Next (docs/quickstart.md):"
+say "  dine app                      the web app on http://127.0.0.1:7433/"
+say "  dine device approve <CODE>    sign in the browser or app showing CODE"
+say "  dine lan-app on               a phone on the same Wi-Fi opens the app"

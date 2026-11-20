@@ -1,0 +1,16 @@
+# The fresh-machine suite's shards in CI (.github/workflows/e2e-fresh.yml):
+# each runs on a fresh runner of its own, installing dine (and building the
+# sandbox base image, for those with setup) itself. Steps that leave state
+# for others share a shard: net_audit turns the audit on, admission runs
+# under it, guest_rollout turns it off. shards.py checks that every step of
+# run.sh is in a shard with the steps it needs.
+#
+# name          minutes  rust  steps (run in run.sh's order)
+basics          2        -     install,fresh_state,device_admit,connectors,connect_zero_config,fleet_join,relay_public
+agents          15       -     install,setup,agent_shell,connector_github,workflows,schedules
+harness-1       40       -     install,setup,harness_claude,harness_codex
+harness-2       40       -     install,setup,harness_gemini,harness_opencode
+harness-3       40       -     install,setup,harness_pi,harness_antigravity
+lifecycle       20       -     install,setup,pause_resume_rm,reinstall,cred_swap
+audit-rollout   20       -     install,setup,net_audit,admission,guest_rollout
+source          40       rust  install,setup,signin_relay,relay_self_hosted,sharing,voice

@@ -1,0 +1,13 @@
+# Pinned environment for Piper (GPL-3.0, runs as its own service). uv.lock
+# pins every wheel by SHA-256. install.sh refuses this profile while the
+# onnxruntime source repository cannot be checked (see docs/speech-services.md).
+[project]
+name = "dine-speech-piper"
+version = "0"
+requires-python = ">=3.11,<3.15"
+dependencies = ["piper-tts[http]==1.8.0"]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux'"]
+exclude-newer = "2026-11-13T00:00:00Z"

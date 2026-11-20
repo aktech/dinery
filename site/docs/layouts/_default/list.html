@@ -1,0 +1,16 @@
+{{ define "main" }}
+<div class="layout">
+  {{ partial "sidebar.html" . }}
+  <article class="doc">
+    <h1>{{ .Title }}</h1>
+    {{ with .Description }}<p class="lead">{{ . }}</p>{{ end }}
+    {{ .Content }}
+    <ul class="section-index">
+      {{ range .Pages.ByWeight }}
+      <li><a href="{{ .RelPermalink }}"><strong>{{ .LinkTitle }}</strong></a>{{ with .Description }}<br><span>{{ . }}</span>{{ end }}</li>
+      {{ end }}
+    </ul>
+  </article>
+  <div class="toc-col"></div>
+</div>
+{{ end }}

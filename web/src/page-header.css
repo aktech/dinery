@@ -1,0 +1,285 @@
+/* The page header: Back, the breadcrumb, a line under it and the page's own controls. */
+
+.page-bar {
+	position: sticky;
+	/* safe-area: its phone rule (design.css, terminal-view.css) pads by the status bar and the notch */
+	top: 0;
+	z-index: 20;
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	min-height: var(--bar);
+	padding: var(--s1) var(--s3) var(--s1) var(--s2);
+	border-bottom: var(--seam) solid var(--line);
+	border-radius: 16px 16px 0 0;
+	background: color-mix(in srgb, var(--surface) 88%, transparent);
+	backdrop-filter: saturate(180%) blur(20px);
+	container: page-bar / inline-size;
+}
+
+.page-back {
+	color: var(--ink);
+	text-decoration: none;
+}
+
+.page-back[aria-disabled="true"] {
+	color: var(--ink-4);
+	cursor: not-allowed;
+}
+
+@media (hover: hover) {
+	.page-back:not([aria-disabled="true"]):hover {
+		background: var(--surface-2);
+	}
+}
+
+.page-bar-main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.page-bar-sub {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+	padding: 0 6px;
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+	line-height: 18px;
+	white-space: nowrap;
+}
+
+.page-bar-sub:empty,
+.page-bar-lead:empty,
+.page-bar-actions:empty {
+	display: none;
+}
+
+.page-bar-lead {
+	flex: none;
+	display: flex;
+	align-items: center;
+}
+
+.page-bar-note {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.page-bar-actions {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: var(--s1);
+}
+
+.page-crumbs ol {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.page-crumbs li {
+	display: flex;
+	align-items: center;
+	min-width: 0;
+	flex: 0 1 auto;
+}
+
+/* Every segment before the page's own keeps at least its icon, and gives way
+   first: the page's own name is the last to shrink. The "…" button keeps its size. */
+.page-crumbs li:not(:last-child) {
+	min-width: 48px;
+	flex-shrink: 1000;
+}
+
+.page-crumbs li:has(> .crumb-fold) {
+	flex: none;
+	min-width: 0;
+}
+
+.crumb {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	min-height: 32px;
+	max-width: 28ch;
+	padding: 0 6px;
+	border: 0;
+	border-radius: var(--r-control);
+	background: none;
+	color: var(--ink-3);
+	font: inherit;
+	font-size: var(--fs-sm);
+	text-decoration: none;
+	white-space: nowrap;
+}
+
+.crumb svg {
+	flex: none;
+}
+
+.crumb-text {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+@media (hover: hover) {
+	a.crumb:hover,
+	.crumb-more:hover {
+		background: var(--surface-2);
+		color: var(--ink);
+	}
+}
+
+.crumb.current {
+	max-width: none;
+	color: var(--ink);
+	font-weight: var(--weight-regular);
+}
+
+.crumb-sep {
+	flex: none;
+	display: flex;
+	color: var(--ink-4);
+}
+
+.crumb-fold {
+	position: relative;
+	display: flex;
+}
+
+.crumb-more {
+	cursor: pointer;
+}
+
+.crumb-pop {
+	position: absolute;
+	top: calc(100% + 4px);
+	left: 0;
+	z-index: 30;
+	min-width: 200px;
+	max-width: min(320px, 80vw);
+	margin: 0;
+	padding: 4px;
+	list-style: none;
+	border-radius: 12px;
+	background: var(--surface);
+	box-shadow: var(--shadow-2), inset 0 0 0 var(--seam) var(--line);
+}
+
+.crumb-pop a {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: var(--tap);
+	padding: 0 10px;
+	border-radius: 8px;
+	color: var(--ink);
+	text-decoration: none;
+}
+
+.crumb-pop a span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+@media (hover: hover) {
+	.crumb-pop a:hover {
+		background: var(--surface-2);
+	}
+}
+
+.crumb-branch {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+	max-width: 40%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+/* The terminal and the browser: the page fills the centre panel, header on top. */
+.shell-body .page-frame.term {
+	position: relative;
+	inset: auto;
+	display: flex;
+	flex-direction: column;
+	height: 100dvh;
+	overflow: hidden;
+}
+
+.page-frame.term > .page-bar {
+	position: relative;
+	top: auto;
+	background: var(--term-2);
+	backdrop-filter: none;
+}
+
+.shell-body .page-frame.term > .term-screen {
+	flex: 1;
+	min-height: 0;
+	height: auto;
+	border-radius: 0;
+}
+
+@media (max-width: 760px) {
+	/* Under the phone's top bar. */
+	.page-bar {
+		top: calc(var(--bar) + var(--safe-t));
+		border-radius: 0;
+	}
+
+	.shell-body .page-frame.term {
+		height: calc(100dvh - var(--bar) - var(--safe-t));
+		border-radius: 0;
+	}
+
+	/* The status says itself with its mark alone; the word stays for screen readers. */
+	.page-frame.term .pill-word {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+
+	.page-bar {
+		gap: var(--s1);
+		padding-right: var(--s2);
+	}
+}
+
+/* A narrow header with controls of its own shows the page's own name alone:
+   Back goes up, and the controls keep their room. */
+@container page-bar (max-width: 700px) {
+	.page-bar:has(> .page-bar-actions:not(:empty)) .page-crumbs li:not(:last-child),
+	.page-bar:has(> .page-bar-actions:not(:empty)) .page-crumbs li:last-child > .crumb-sep {
+		display: none;
+	}
+
+	/* The line under the name keeps the prompt; the agent's documents are in the sidebar's Artifacts. */
+	.page-bar-sub .agent-artifacts {
+		display: none;
+	}
+}
+
+/* On a phone the terminal's footer states the agent's status: the header drops its pill. */
+@container page-bar (max-width: 480px) {
+	.page-frame.term > .page-bar .pill {
+		display: none;
+	}
+}

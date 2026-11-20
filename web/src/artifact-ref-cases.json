@@ -1,0 +1,31 @@
+{
+	"_": "How a document's reference to one of its own files is read, by dine in the sandbox (bundling), dined (HTML) and the app (Markdown): the file it names relative to the document's folder, \"escapes\" when it leaves that folder, null when it is not a local file at all.",
+	"cases": [
+		["diagram.png", "diagram.png"],
+		["./img/a.svg", "img/a.svg"],
+		["img//b.png", "img/b.png"],
+		["img/./c.png", "img/c.png"],
+		["img/x/../d.png", "img/d.png"],
+		["my%20chart.png", "my chart.png"],
+		["chart.png?v=2", "chart.png"],
+		["chart.png#top", "chart.png"],
+		["  spaced.png ", "spaced.png"],
+		["../secret.png", "escapes"],
+		["img/../../secret.png", "escapes"],
+		["%2e%2e/secret.png", "escapes"],
+		["/etc/passwd", null],
+		["//example.com/a.png", null],
+		["https://example.com/a.png", null],
+		["data:image/png;base64,AAAA", null],
+		["javascript:alert(1)", null],
+		["C:/a.png", null],
+		["img\\a.png", null],
+		["a%2fb.png", null],
+		["a%00.png", null],
+		["%zz.png", null],
+		["", null],
+		["#frag", null],
+		[".", null],
+		["img/..", null]
+	]
+}

@@ -1,0 +1,83 @@
+/* Settings > Browser profiles. Rows are the shared settings rows. */
+
+.cred-icon.cred-chrome {
+	background: #ffffff;
+	box-shadow: inset 0 0 0 var(--seam) var(--line);
+}
+
+.list-head-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--s2);
+}
+
+.chrome-new {
+	display: grid;
+	gap: var(--s3);
+	padding: var(--s4);
+}
+
+.chrome-new .hint {
+	margin: 0;
+}
+
+.chrome-uses {
+	width: 100%;
+	margin-top: var(--s3);
+	border-collapse: collapse;
+	font-size: var(--fs-xs);
+}
+
+.chrome-uses caption {
+	text-align: left;
+	color: var(--ink-3);
+	padding-bottom: var(--s1);
+}
+
+.chrome-uses th {
+	text-align: left;
+	font-weight: var(--weight-regular);
+	color: var(--ink-3);
+	padding: var(--s1) var(--s2) var(--s1) 0;
+	border-bottom: var(--seam) solid var(--line);
+}
+
+.chrome-uses td {
+	padding: var(--s1) var(--s2) var(--s1) 0;
+	border-bottom: var(--seam) solid var(--line);
+	color: var(--ink-2);
+	vertical-align: top;
+}
+
+.chrome-uses .num {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.chrome-use-by {
+	color: var(--ink-3);
+}
+
+/* The Save bar under a sign-in's Chrome. */
+.signin-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s3);
+	padding: var(--s3) var(--s4);
+	border-top: var(--seam) solid var(--term-line);
+	background: var(--term-2);
+	color: var(--term-ink-2);
+}
+
+.signin-bar p {
+	flex: 1 1 16rem;
+	margin: 0;
+	font-size: var(--fs-xs);
+}
+
+.signin-bar .btn-group,
+.signin-bar-actions {
+	display: flex;
+	gap: var(--s2);
+}

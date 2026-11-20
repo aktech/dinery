@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Keys the build settings cannot set; Xcode merges the generated ones
+     (GENERATE_INFOPLIST_FILE) into this. Kept outside Dine/, whose files all
+     go into the app. -->
+<plist version="1.0">
+<dict>
+	<!-- dinery://pair#..., the QR code of Add a device (docs/pairing.md). -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>dinery</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>dinery</string>
+			</array>
+		</dict>
+	</array>
+	<key>UILaunchScreen</key>
+	<dict>
+		<!-- The app's canvas and the logo on it, light and dark: scripts/ios-assets.py. -->
+		<key>UIColorName</key>
+		<string>LaunchBackground</string>
+		<key>UIImageName</key>
+		<string>LaunchLogo</string>
+	</dict>
+</dict>
+</plist>

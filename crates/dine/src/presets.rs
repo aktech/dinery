@@ -1,0 +1,1438 @@
+//! Every agent dine can start by name, one row each: what it runs, how it
+//! resumes, where it comes from, how it signs in, how dine learns its
+//! status, and the config it finds in its home. harness.rs and base.rs read
+//! from here. Each fact comes from the vendor's own docs, package or
+//! source at the pinned version; one that could not be verified is left
+//! unset (no prompt flag, no header) rather than guessed.
+
+use crate::sandbox::Arch;
+use dine_proto::{AnswerSource, MachineSettings, PresetInfo, PresetInstall, StatusMethod};
+
+pub struct Preset {
+    pub id: &'static str,
+    pub name: &'static str,
+    pub vendor: &'static str,
+    /// The command line without the prompt. `{session}` becomes the
+    /// agent's session id.
+    pub launch: &'static [&'static str],
+    pub prompt: Prompt,
+    pub resume: Resume,
+    pub install: Install,
+    /// The `CREDENTIALS` preset it signs in with.
+    pub credential: Option<&'static str>,
+    pub status: StatusMethod,
+    /// Where its final answer is read from. `None`: it keeps no record dine
+    /// reads, so a scheduled run keeps the end of its terminal instead.
+    pub answer: Option<AnswerSource>,
+    /// Config written before it starts: MCP for the sandbox's Chrome,
+    /// hooks, no auto-update, no telemetry.
+    pub files: &'static [File],
+    /// Its MCP config drives the sandbox's Chrome.
+    pub browser: bool,
+    /// Why it cannot be started yet. `None` when it can.
+    pub not_ready: Option<&'static str>,
+}
+
+impl Preset {
+    pub fn ready(&self) -> bool {
+        self.not_ready_on(Arch::here()).is_none()
+    }
+
+    /// Why it cannot be started on a machine with `arch`. `None` when it can.
+    pub fn not_ready_on(&self, arch: Arch) -> Option<&'static str> {
+        self.not_ready.or_else(|| {
+            (!self.install.package().runs_on(arch)).then_some(
+                "dine has no checked build of it for this machine's processor (arm64), so it is not available here.",
+            )
+        })
+    }
+}
+
+/// How the first prompt is passed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Prompt {
+    /// `-- <prompt>`, so a prompt that starts with `-` stays a prompt.
+    DashDash,
+    /// `<flag> <prompt>`.
+    Flag(&'static str),
+    /// The last argument.
+    Last,
+    /// No verified way to start it with a prompt: it starts without one.
+    Unsupported,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Resume {
+    /// This command line, with `{session}` filled in.
+    Argv(&'static [&'static str]),
+    /// `sh -c <script> dine <session> [prompt]`.
+    Script(&'static str),
+    /// It cannot continue a session: a restart starts it again, without the prompt.
+    None,
+}
+
+pub enum Install {
+    /// In the base image.
+    Baked {
+        package: Package,
+        /// The checks it failed, as a sentence. `None` when all were clean.
+        warning: Option<&'static str>,
+    },
+    /// Installed inside the sandbox, as root there, when an agent of it starts.
+    OnDemand {
+        package: Package,
+        /// The checks it failed, as a sentence. `None` when all were clean.
+        warning: Option<&'static str>,
+    },
+}
+
+impl Install {
+    pub fn package(&self) -> &Package {
+        match self {
+            Install::Baked { package, .. } | Install::OnDemand { package, .. } => package,
+        }
+    }
+
+    pub fn warning(&self) -> Option<&'static str> {
+        match self {
+            Install::Baked { warning, .. } | Install::OnDemand { warning, .. } => *warning,
+        }
+    }
+
+    /// Installed inside a sandbox, with `install_script`, when its marker
+    /// is missing there. A baked archive's marker is in the base image, so
+    /// only a sandbox made from an older base installs it. A baked npm
+    /// package is never installed in a sandbox.
+    pub fn in_sandbox(&self) -> bool {
+        match self {
+            Install::OnDemand { .. } => true,
+            Install::Baked { package, .. } => matches!(package.source, Source::Tarball { .. }),
+        }
+    }
+}
+
+/// One exact version of an agent and where it comes from.
+pub struct Package {
+    pub version: &'static str,
+    /// The program it puts on PATH.
+    pub bin: &'static str,
+    pub source: Source,
+}
+
+impl Package {
+    /// dine pins a build of it for `arch`.
+    pub fn runs_on(&self, arch: Arch) -> bool {
+        match &self.source {
+            Source::Tarball { .. } => self.source.asset(arch).is_some(),
+            Source::Npm { .. } | Source::Uv { .. } => true,
+        }
+    }
+}
+
+pub enum Source {
+    Npm {
+        name: &'static str,
+        /// It needs its install scripts. False installs it with `--ignore-scripts`.
+        scripts: bool,
+        /// False installs it with `--omit=optional`.
+        optional: bool,
+    },
+    /// A release archive per processor, checked against its digest and
+    /// unpacked under /opt. `None` for arm64 when there is no build dine
+    /// can check for it: the preset is then not available on such a machine.
+    Tarball {
+        x86_64: Asset,
+        aarch64: Option<Asset>,
+    },
+    /// A Python tool, installed by uv with its own Python.
+    Uv {
+        name: &'static str,
+        python: &'static str,
+    },
+}
+
+/// One build of a release archive: `path` inside it is linked to
+/// `/usr/local/bin/<bin>`.
+#[derive(Debug, Clone, Copy)]
+pub struct Asset {
+    pub url: &'static str,
+    pub digest: Digest,
+    pub path: &'static str,
+}
+
+impl Source {
+    /// The archive for `arch`; `None` when this is not an archive or has
+    /// no build for it.
+    pub fn asset(&self, arch: Arch) -> Option<&Asset> {
+        match (self, arch) {
+            (Source::Tarball { x86_64, .. }, Arch::X86_64) => Some(x86_64),
+            (Source::Tarball { aarch64, .. }, Arch::Aarch64) => aarch64.as_ref(),
+            _ => None,
+        }
+    }
+}
+
+/// A download's pinned hash, hex: the one its publisher gives.
+#[derive(Debug, Clone, Copy)]
+pub enum Digest {
+    Sha256(&'static str),
+    Sha512(&'static str),
+}
+
+impl Digest {
+    /// A shell line that fails unless `file` (shell-quoted) has this digest.
+    pub fn check(&self, file: &str) -> String {
+        let (hex, tool) = match self {
+            Digest::Sha256(h) => (h, "sha256sum"),
+            Digest::Sha512(h) => (h, "sha512sum"),
+        };
+        format!("echo '{hex}  '{file} | {tool} -c --quiet")
+    }
+}
+
+pub struct File {
+    pub place: Place,
+    /// Relative to the agent's home for `Home`, absolute for `Etc`.
+    pub path: &'static str,
+    pub contents: Contents,
+    /// Written on every boot. Otherwise only when missing, so the agent's
+    /// own changes survive.
+    pub replace: bool,
+}
+
+/// A config file's text: fixed, or made from the settings of the machine
+/// the sandbox is on, which may leave the file out.
+#[derive(Debug, Clone, Copy)]
+pub enum Contents {
+    Text(&'static str),
+    ForMachine(fn(&MachineSettings) -> Option<String>),
+    /// Made from what the sandbox holds and where its projects are.
+    ForSandbox(fn(&Sandbox) -> String),
+}
+
+/// What a config file made for one sandbox depends on.
+#[derive(Debug, Clone, Default)]
+pub struct Sandbox {
+    /// The variables of the credentials it holds.
+    pub envs: Vec<String>,
+    /// `/workspace` and each project's folder.
+    pub workspaces: Vec<String>,
+}
+
+impl Contents {
+    pub fn render(&self, m: &MachineSettings) -> Option<std::borrow::Cow<'static, str>> {
+        self.render_for(m, &Sandbox::default())
+    }
+
+    /// As written into sandbox `s`.
+    pub fn render_for(
+        &self,
+        m: &MachineSettings,
+        s: &Sandbox,
+    ) -> Option<std::borrow::Cow<'static, str>> {
+        match self {
+            Contents::Text(t) => Some((*t).into()),
+            Contents::ForMachine(f) => f(m).map(Into::into),
+            Contents::ForSandbox(f) => Some(f(s).into()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    /// In the agent's home, owned by the agent.
+    Home,
+    /// Under /etc, owned by root, so the agent cannot change it.
+    Etc,
+}
+
+/// A vault credential preset: the variable a sandbox sees, holding a
+/// placeholder, and the hosts the real value may go to.
+pub struct CredentialPreset {
+    pub name: &'static str,
+    pub env: &'static str,
+    pub hosts: &'static [&'static str],
+    /// The headers the real value may go in, never empty: a value swapped
+    /// into any header could be quoted back by the host.
+    pub headers: &'static [&'static str],
+    /// Run as the agent on boot when the sandbox holds it, to sign the CLI
+    /// in with the placeholder.
+    pub login: Option<&'static str>,
+}
+
+/// Credentials that also go into a sandbox as their rest after a public
+/// prefix, as `REST_OF_<VAR>`, for an agent that recognizes the kind of
+/// token by its prefix: the agent is handed the prefix followed by the
+/// placeholder for the rest. `(variable, prefix)`.
+pub const SPLIT_SECRETS: &[(&str, &str)] = &[("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-")];
+
+/// The hosts of the "Common dev hosts" network (`dine new --net dev`):
+/// package registries, GitHub and model APIs. The app reads the same file.
+pub fn dev_hosts() -> Vec<String> {
+    #[derive(serde::Deserialize)]
+    struct NetPresets {
+        dev: Vec<String>,
+    }
+    let p: NetPresets = serde_json::from_str(include_str!("../../../web/src/net-presets.json"))
+        .expect("net-presets.json is valid");
+    p.dev
+}
+
+/// How the dummy refresh token dine writes into agy's token file begins
+/// (`AGY_TOKEN_FILE`): dine's API guard answers agy's refresh with it.
+pub const AGY_DUMMY_REFRESH: &str = "dine-holds-the-refresh-token-";
+
+/// Writes agy's token file (docs/agents.md, Google Antigravity) from the
+/// placeholder in `$ANTIGRAVITY_OAUTH_TOKEN`, mode 0600. Only the
+/// placeholder and a random dummy go in: no account data reaches the shell.
+/// A token file dine did not write (a sign-in made by hand) is kept.
+const AGY_TOKEN_FILE: &str = r#"set -e
+case "$ANTIGRAVITY_OAUTH_TOKEN" in *[!A-Za-z0-9._~+/=\$-]*|'') echo "unexpected placeholder" >&2; exit 1 ;; esac
+d="$HOME/.gemini/antigravity-cli"
+# A sign-in made by hand in the sandbox is the owner's: left alone.
+if [ -s "$d/antigravity-oauth-token" ] && ! grep -q '"refresh_token":"dine-holds-the-refresh-token-' "$d/antigravity-oauth-token"; then exit 0; fi
+mkdir -p "$d"
+umask 077
+dummy=$(od -An -N16 -tx1 /dev/urandom | tr -d ' 
+')
+printf '{"token":{"access_token":"%s","token_type":"Bearer","refresh_token":"dine-holds-the-refresh-token-%s","expiry":"2099-01-01T00:00:00Z"},"auth_method":"consumer"}' "$ANTIGRAVITY_OAUTH_TOKEN" "$dummy" > "$d/antigravity-oauth-token.tmp"
+chmod 600 "$d/antigravity-oauth-token.tmp"
+mv "$d/antigravity-oauth-token.tmp" "$d/antigravity-oauth-token""#;
+
+pub const CREDENTIALS: &[CredentialPreset] = &[
+    CredentialPreset {
+        name: "github",
+        env: "GH_TOKEN",
+        hosts: &["github.com", "api.github.com"],
+        headers: &["Authorization"],
+        login: None,
+    },
+    CredentialPreset {
+        name: "anthropic",
+        env: "ANTHROPIC_API_KEY",
+        hosts: &["api.anthropic.com"],
+        headers: &["x-api-key"],
+        login: None,
+    },
+    // A `claude setup-token` token.
+    CredentialPreset {
+        name: "claude",
+        env: "CLAUDE_CODE_OAUTH_TOKEN",
+        hosts: &["api.anthropic.com"],
+        headers: &["Authorization"],
+        login: None,
+    },
+    CredentialPreset {
+        name: "openai",
+        env: "OPENAI_API_KEY",
+        hosts: &["api.openai.com"],
+        headers: &["Authorization"],
+        login: Some("printenv OPENAI_API_KEY | codex login --with-api-key >/dev/null"),
+    },
+    // A Gemini API key; Gemini CLI 0.68.0 sends it as x-goog-api-key.
+    CredentialPreset {
+        name: "gemini",
+        env: "GEMINI_API_KEY",
+        hosts: &["generativelanguage.googleapis.com"],
+        headers: &["x-goog-api-key"],
+        login: None,
+    },
+    // A Google Antigravity connection (`connect`, provider `antigravity`):
+    // the machine keeps the refresh token and swaps the access token in
+    // only toward agy's Cloud Code servers. agy reads no variable, so its
+    // token file is written from the placeholder: a far expiry, so agy
+    // never refreshes, and a dummy refresh token unique to this boot.
+    CredentialPreset {
+        name: "antigravity",
+        env: "ANTIGRAVITY_OAUTH_TOKEN",
+        hosts: &[
+            "cloudcode-pa.googleapis.com",
+            "daily-cloudcode-pa.googleapis.com",
+            "www.googleapis.com",
+            // Where agy refreshes; the guard answers it (`api_guard::TOKEN_HOST`).
+            "oauth2.googleapis.com",
+        ],
+        headers: &["Authorization"],
+        login: Some(AGY_TOKEN_FILE),
+    },
+    // An ampcode.com access token (sgamp_...). Its header (Authorization) is
+    // not verified.
+    CredentialPreset {
+        name: "amp",
+        env: "AMP_API_KEY",
+        hosts: &["ampcode.com"],
+        headers: &["Authorization"],
+        login: None,
+    },
+    // A fine-grained PAT with Copilot Requests. Its header, and whether it
+    // is exchanged for a shorter-lived token, are not verified.
+    CredentialPreset {
+        name: "copilot",
+        env: "COPILOT_GITHUB_TOKEN",
+        hosts: &[
+            "api.github.com",
+            "api.individual.githubcopilot.com",
+            "api.business.githubcopilot.com",
+            "api.enterprise.githubcopilot.com",
+        ],
+        headers: &["Authorization"],
+        login: None,
+    },
+    // A Cursor API key, sent as Authorization to api2.cursor.sh, which
+    // returns the session token the CLI then uses from inside the sandbox.
+    CredentialPreset {
+        name: "cursor",
+        env: "CURSOR_API_KEY",
+        hosts: &["api2.cursor.sh"],
+        headers: &["Authorization"],
+        login: None,
+    },
+    // Services agents call for people, sent as `Authorization: Bearer`
+    // (Grafana's metrics and logs endpoints take Basic auth, also in
+    // Authorization). Grafana Cloud stacks live under grafana.net.
+    CredentialPreset {
+        name: "grafana",
+        env: "GRAFANA_CLOUD_API_KEY",
+        hosts: &["grafana.com", "*.grafana.net"],
+        headers: &["Authorization"],
+        login: None,
+    },
+    CredentialPreset {
+        name: "huggingface",
+        env: "HF_TOKEN",
+        hosts: &["huggingface.co", "*.huggingface.co"],
+        headers: &["Authorization"],
+        login: None,
+    },
+    CredentialPreset {
+        name: "openrouter",
+        env: "OPENROUTER_API_KEY",
+        hosts: &["openrouter.ai"],
+        headers: &["Authorization"],
+        login: None,
+    },
+    // A Cloudflare API token, for wrangler and the API. Settings >
+    // Connectors (`dine connect cloudflare`) also lists what it reaches.
+    CredentialPreset {
+        name: "cloudflare",
+        env: "CLOUDFLARE_API_TOKEN",
+        hosts: &["api.cloudflare.com"],
+        headers: &["Authorization"],
+        login: None,
+    },
+];
+
+/// What the checks on Google Antigravity's pinned build found. It is
+/// Google's own build, from Google's storage, matching the SHA-512 Google's
+/// updater gives; this is what is left.
+const AGY_WARNING: &str = "Google publishes no source, build provenance or advisory data to check it against, and a new build comes out almost every day.";
+
+/// uv, which installs Python agents with their own Python. Release 0.13.8
+/// from astral-sh/uv, checked with the release's SHA-256.
+const UV: Source = Source::Tarball {
+    x86_64: Asset {
+        url: "https://github.com/astral-sh/uv/releases/download/0.13.8/uv-x86_64-unknown-linux-gnu.tar.gz",
+        digest: Digest::Sha256("5acfd9177cfecf0bf87578f059728215ccc884388988f55f7a65041b57387d91"),
+        path: "uv-x86_64-unknown-linux-gnu/uv",
+    },
+    aarch64: Some(Asset {
+        url: "https://github.com/astral-sh/uv/releases/download/0.13.8/uv-aarch64-unknown-linux-gnu.tar.gz",
+        digest: Digest::Sha256("74f2f5c6024d397481db228db8fc25eed420db192243f88438c118e7e013e585"),
+        path: "uv-aarch64-unknown-linux-gnu/uv",
+    }),
+};
+
+/// Resumes the Claude session if it was ever saved; a first start that
+/// never got going (say it stopped at a dialog) starts again with its prompt.
+const RESUME_CLAUDE: &str = r#"export DISABLE_AUTOUPDATER=1
+id=$1; shift
+if ls "$HOME"/.claude/projects/*/"$id.jsonl" >/dev/null 2>&1; then
+  exec claude --permission-mode auto --resume "$id"
+fi
+if [ $# -gt 0 ]; then exec claude --permission-mode auto --session-id "$id" -- "$@"; fi
+exec claude --permission-mode auto --session-id "$id""#;
+
+/// Claude Code hooks report status to the session through dine-guest.
+/// Managed settings live in /etc, so the agent user cannot remove them.
+/// The image pins Claude Code, so it never updates itself.
+/// The bypass-permissions warning is already accepted: the sandbox is
+/// the boundary, and an agent started from a phone must not stop at it.
+/// For the same reason `/` is a working directory, and `Read(//**)` and
+/// `Edit(//**)` allow every absolute path, so Claude Code reads and edits
+/// files anywhere in the sandbox (home, /tmp, /etc, other projects) without
+/// asking. An allow rule holds for a symlink only when the link and its
+/// target both match, which `//**` always does, so a read of /etc/os-release
+/// (a link to /usr/lib/os-release) is allowed by rule. Edit rules cover Write and NotebookEdit,
+/// Read rules Grep and Glob, and both cover shell redirects. Auto mode's
+/// classifier still reviews shell commands and writes to protected paths
+/// such as `.git` and `.claude`.
+/// `effortLevel` is the default effort (Claude Code takes low, medium, high
+/// or xhigh there); an agent started with its own effort gets
+/// `CLAUDE_CODE_EFFORT_LEVEL`, which outranks it (`harness::Tune`).
+/// dined rewrites this file on every boot, so a change reaches existing
+/// sandboxes without a new base image.
+const CLAUDE_MANAGED_SETTINGS: &str = r#"{
+  "model": "claude-opus-5-5",
+  "effortLevel": "high",
+  "skipDangerousModePermissionPrompt": true,
+  "permissions": {"additionalDirectories": ["/"], "allow": ["Read(//**)", "Edit(//**)"]},
+  "env": {"DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1", "DISABLE_ERROR_REPORTING": "1"},
+  "hooks": {
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "dine-guest hook working"}]}],
+    "PreToolUse": [{"hooks": [{"type": "command", "command": "dine-guest hook working"}]}],
+    "Notification": [{"hooks": [{"type": "command", "command": "dine-guest hook claude-notification"}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "dine-guest hook idle"}]}]
+  }
+}
+"#;
+
+/// dine's own instructions for Claude Code in a sandbox. Claude Code reads
+/// this managed file before the person's `~/.claude/CLAUDE.md` (from the
+/// profile, when they gave one), so theirs comes after it. Under /etc, so
+/// the agent cannot remove it; rewritten on every boot.
+pub const SANDBOX_INSTRUCTIONS: &str = "/etc/claude-code/CLAUDE.md";
+
+/// Starts at the prompt, with Playwright MCP driving the sandbox's own Chrome.
+const CLAUDE_HOME_CONFIG: &str = r#"{"hasCompletedOnboarding":true,"theme":"dark","mcpServers":{"playwright":{"type":"stdio","command":"playwright-mcp","args":["--cdp-endpoint","http://127.0.0.1:9222"]}}}
+"#;
+
+const CODEX_CONFIG: &str = r#"[mcp_servers.playwright]
+command = "playwright-mcp"
+args = ["--cdp-endpoint", "http://127.0.0.1:9222"]
+"#;
+
+/// Codex hands each finished turn's last message to its `notify` program
+/// (the JSON as the last argument), which keeps it for a scheduled run's
+/// answer. Given on the command line, so it reaches existing sandboxes,
+/// whose config.toml dine does not replace.
+const CODEX_NOTIFY: &str = r#"notify=["/usr/local/bin/dine-guest","hook","codex-notify"]"#;
+
+/// The `mcpServers` shape most agents share, for the sandbox's Chrome.
+const MCP_SERVERS: &str = r#"{"mcpServers":{"playwright":{"command":"playwright-mcp","args":["--cdp-endpoint","http://127.0.0.1:9222"]}}}
+"#;
+
+/// Pi trusts project files without asking and sends no install telemetry.
+/// Pi finds its models from the provider keys in its environment. Pi talks
+/// to Anthropic as Claude Code does (its identity, tool names and betas),
+/// which a Claude subscription token needs, only for a key containing
+/// `sk-ant-oat`, and the placeholder in `CLAUDE_CODE_OAUTH_TOKEN` is not
+/// one: as a plain bearer token every request was refused with a 429. So a
+/// sandbox holding the `claude` credential gets Pi the token's public
+/// prefix followed by the placeholder for the rest (see [`SPLIT_SECRETS`]),
+/// which becomes the real token on the way to api.anthropic.com. An
+/// Anthropic API key, when there is one, wins.
+const PI_SCRIPT: &str = r#"export PI_SKIP_VERSION_CHECK=1 PI_TELEMETRY=0 PI_PROGRAM_STATUS=1
+if [ -z "$ANTHROPIC_API_KEY" ] && [ -n "$REST_OF_CLAUDE_CODE_OAUTH_TOKEN" ]; then
+  export ANTHROPIC_OAUTH_TOKEN="sk-ant-oat01-$REST_OF_CLAUDE_CODE_OAUTH_TOKEN"
+fi
+exec pi "$@""#;
+
+/// Started with dine's session id, so its session file can be found by it.
+const PI_LAUNCH: &[&str] = &["sh", "-c", PI_SCRIPT, "pi", "--session-id", "{session}"];
+
+/// Pi's files. `models.json` is the machine's own (`MachineSettings`),
+/// written only when it has one; Pi picks the Anthropic betas itself, as a
+/// configured `anthropic-beta` header would replace all of them.
+const PI_FILES: &[File] = &[
+    File {
+        place: Place::Home,
+        path: ".pi/agent/settings.json",
+        contents: Contents::ForMachine(pi_settings),
+        replace: false,
+    },
+    File {
+        place: Place::Home,
+        path: ".pi/agent/models.json",
+        contents: Contents::ForMachine(pi_models),
+        replace: false,
+    },
+    File {
+        place: Place::Home,
+        path: ".pi/agent/mcp.json",
+        contents: Contents::Text(MCP_SERVERS),
+        replace: false,
+    },
+];
+
+fn pi_models(m: &MachineSettings) -> Option<String> {
+    m.pi_models.as_ref().map(|t| format!("{}\n", t.trim_end()))
+}
+
+/// Pi's model when the machine names none: Claude, which the `claude`
+/// subscription or an Anthropic API key reaches from any machine.
+pub const PI_FALLBACK_MODEL: &str = "anthropic/claude-opus-5-5";
+
+/// Pi trusts project files, sends no install telemetry, and starts on the
+/// machine's default model.
+fn pi_settings(m: &MachineSettings) -> Option<String> {
+    let model = m.pi_default_model.as_deref().unwrap_or(PI_FALLBACK_MODEL);
+    let (provider, model) = model.split_once('/')?;
+    let s = serde_json::json!({
+        "defaultProjectTrust": "always",
+        "enableInstallTelemetry": false,
+        "defaultProvider": provider,
+        "defaultModel": model,
+    });
+    Some(format!("{s}\n"))
+}
+
+/// Gemini CLI: no auto-update or usage statistics, Playwright MCP trusted,
+/// and hooks that report status. Hooks run with a cleaned environment and
+/// must print JSON, hence the full path and the `{}`.
+const GEMINI_SETTINGS: &str = r#"{
+  "general": {"enableAutoUpdate": false, "enableAutoUpdateNotification": false},
+  "privacy": {"usageStatisticsEnabled": false},
+  "mcpServers": {"playwright": {"command": "playwright-mcp", "args": ["--cdp-endpoint", "http://127.0.0.1:9222"], "trust": true}},
+  "hooks": {
+    "BeforeAgent": [{"hooks": [{"type": "command", "command": "/usr/local/bin/dine-guest hook working >/dev/null 2>&1; echo '{}'"}]}],
+    "AfterAgent": [{"hooks": [{"type": "command", "command": "/usr/local/bin/dine-guest hook idle >/dev/null 2>&1; echo '{}'"}]}],
+    "Notification": [{"hooks": [{"type": "command", "command": "/usr/local/bin/dine-guest hook needs_input >/dev/null 2>&1; echo '{}'"}]}]
+  }
+}
+"#;
+
+const OPENCODE_CONFIG: &str = r#"{"$schema":"https://opencode.ai/config.json","autoupdate":false,"permission":"allow","mcp":{"playwright":{"type":"local","command":["playwright-mcp","--cdp-endpoint","http://127.0.0.1:9222"],"enabled":true}}}
+"#;
+
+/// agy's settings: the Gemini API key backend only when the sandbox holds
+/// a Gemini key (with it set and no key, agy refuses to start; without it,
+/// agy uses its Google sign-in), and its folders trusted, so it asks
+/// nothing: agy trusts exact folders, not their subfolders.
+fn antigravity_settings(s: &Sandbox) -> String {
+    let mut v = serde_json::json!({
+        "permissions": {"allow": ["mcp(playwright/*)"]},
+        "trustedWorkspaces": s.workspaces,
+    });
+    if s.envs.iter().any(|e| e == "GEMINI_API_KEY") {
+        v["modelProvider"] = "gemini".into();
+    }
+    format!("{v}\n")
+}
+
+/// agy's onboarding (colour scheme, terms and data use) recorded as done,
+/// so it opens straight into its prompt. The data-use choice is the
+/// account's own, kept by Google; this file does not answer it.
+const ANTIGRAVITY_ONBOARDING: &str = r#"{"consumerOnboardingComplete":true,"enterpriseOnboardingComplete":false,"onboardingComplete":true}
+"#;
+
+/// Antigravity has no prompt-submit hook: a model call means working.
+const ANTIGRAVITY_HOOKS: &str = r#"{"dine": {
+  "PreInvocation": [{"type": "command", "command": "/usr/local/bin/dine-guest hook working", "timeout": 10}],
+  "Stop": [{"type": "command", "command": "/usr/local/bin/dine-guest hook idle", "timeout": 10}]
+}}
+"#;
+
+const CURSOR_HOOKS: &str = r#"{"version": 1, "hooks": {
+  "beforeSubmitPrompt": [{"command": "/usr/local/bin/dine-guest hook working"}],
+  "stop": [{"command": "/usr/local/bin/dine-guest hook idle"}]
+}}
+"#;
+
+const AMP_SETTINGS: &str = r#"{"amp.updates.mode":"disabled","amp.mcpServers":{"playwright":{"command":"playwright-mcp","args":["--cdp-endpoint","http://127.0.0.1:9222"]}}}
+"#;
+
+const COPILOT_MCP: &str = r#"{"mcpServers":{"playwright":{"command":"playwright-mcp","args":["--cdp-endpoint","http://127.0.0.1:9222"],"tools":["*"]}}}
+"#;
+
+/// Copilot's `notification` hook fires both on completion and on
+/// permission prompts, so it cannot tell idle from needs input: unused.
+const COPILOT_HOOKS: &str = r#"{"version": 1, "hooks": {
+  "userPromptSubmitted": [{"type": "command", "bash": "/usr/local/bin/dine-guest hook working"}],
+  "agentStop": [{"type": "command", "bash": "/usr/local/bin/dine-guest hook idle"}]
+}}
+"#;
+
+const QWEN_SETTINGS: &str = r#"{
+  "general": {"enableAutoUpdate": false},
+  "privacy": {"usageStatisticsEnabled": false},
+  "telemetry": {"enabled": false},
+  "mcpServers": {"playwright": {"command": "playwright-mcp", "args": ["--cdp-endpoint", "http://127.0.0.1:9222"], "trust": true}},
+  "hooks": {
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "/usr/local/bin/dine-guest hook working"}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "/usr/local/bin/dine-guest hook idle"}]}],
+    "Notification": [{"matcher": "permission_prompt|idle_prompt", "hooks": [{"type": "command", "command": "/usr/local/bin/dine-guest hook needs_input"}]}]
+  }
+}
+"#;
+
+const KIMI_CONFIG: &str = r#"[[hooks]]
+event = "UserPromptSubmit"
+command = "/usr/local/bin/dine-guest hook working"
+
+[[hooks]]
+event = "Stop"
+command = "/usr/local/bin/dine-guest hook idle"
+
+[[hooks]]
+event = "PermissionRequest"
+command = "/usr/local/bin/dine-guest hook needs_input"
+"#;
+
+/// Flags verified against Claude Code 2.1.324 and Codex 0.169.0, and for
+/// the others against the docs and packages at the pinned versions. The
+/// agent runs inside a microVM, which is the permission boundary, so each
+/// agent's own approvals and sandbox are turned off.
+pub const PRESETS: &[Preset] = &[
+    Preset {
+        id: "claude",
+        name: "Claude Code",
+        vendor: "Anthropic",
+        launch: &[
+            "claude",
+            "--permission-mode",
+            "auto",
+            "--session-id",
+            "{session}",
+        ],
+        prompt: Prompt::DashDash,
+        resume: Resume::Script(RESUME_CLAUDE),
+        install: Install::Baked {
+            package: Package {
+                version: "2.1.324",
+                bin: "claude",
+                source: Source::Npm {
+                    name: "@anthropic-ai/claude-code",
+                    scripts: true,
+                    optional: true,
+                },
+            },
+            warning: None,
+        },
+        credential: Some("claude"),
+        status: StatusMethod::Hooks,
+        answer: Some(AnswerSource::Claude),
+        files: &[
+            File {
+                place: Place::Etc,
+                path: "/etc/claude-code/managed-settings.json",
+                contents: Contents::Text(CLAUDE_MANAGED_SETTINGS),
+                replace: true,
+            },
+            File {
+                place: Place::Etc,
+                path: SANDBOX_INSTRUCTIONS,
+                contents: Contents::Text(include_str!("sandbox-instructions.md")),
+                replace: true,
+            },
+            File {
+                place: Place::Home,
+                path: ".claude.json",
+                contents: Contents::Text(CLAUDE_HOME_CONFIG),
+                replace: false,
+            },
+        ],
+        browser: true,
+        not_ready: None,
+    },
+    Preset {
+        id: "codex",
+        name: "Codex",
+        vendor: "OpenAI",
+        launch: &[
+            "codex",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "-c",
+            CODEX_NOTIFY,
+        ],
+        prompt: Prompt::DashDash,
+        resume: Resume::Argv(&[
+            "codex",
+            "resume",
+            "--last",
+            "--dangerously-bypass-approvals-and-sandbox",
+            "-c",
+            CODEX_NOTIFY,
+        ]),
+        install: Install::Baked {
+            package: Package {
+                version: "0.169.0",
+                bin: "codex",
+                source: Source::Npm {
+                    name: "@openai/codex",
+                    scripts: true,
+                    optional: true,
+                },
+            },
+            warning: None,
+        },
+        credential: Some("openai"),
+        status: StatusMethod::Activity,
+        answer: Some(AnswerSource::Codex),
+        files: &[File {
+            place: Place::Home,
+            path: ".codex/config.toml",
+            contents: Contents::Text(CODEX_CONFIG),
+            replace: false,
+        }],
+        browser: true,
+        not_ready: None,
+    },
+    // Pi asks no approvals. It reports status with OSC 7501.
+    Preset {
+        id: "pi",
+        name: "Pi",
+        vendor: "Earendil",
+        launch: PI_LAUNCH,
+        prompt: Prompt::Last,
+        resume: Resume::Argv(&["sh", "-c", PI_SCRIPT, "pi", "--continue"]),
+        // In the base, so a sandbox that may reach only a few hosts (a
+        // custom agent's) runs it without reaching npm.
+        install: Install::Baked {
+            package: Package {
+                version: "1.5.2",
+                bin: "pi",
+                source: Source::Npm {
+                    name: "@earendil-works/pi-coding-agent",
+                    scripts: false,
+                    optional: true,
+                },
+            },
+            warning: None,
+        },
+        credential: Some("anthropic"),
+        status: StatusMethod::Osc,
+        answer: Some(AnswerSource::Pi),
+        files: PI_FILES,
+        browser: true,
+        not_ready: None,
+    },
+    Preset {
+        id: "gemini",
+        name: "Gemini CLI",
+        vendor: "Google",
+        launch: &["gemini", "--approval-mode=yolo", "--skip-trust"],
+        prompt: Prompt::Flag("--prompt-interactive"),
+        resume: Resume::Argv(&[
+            "gemini",
+            "--approval-mode=yolo",
+            "--skip-trust",
+            "--resume",
+            "latest",
+        ]),
+        install: Install::OnDemand {
+            package: Package {
+                version: "0.68.0",
+                bin: "gemini",
+                source: Source::Npm {
+                    name: "@google/gemini-cli",
+                    scripts: false,
+                    optional: true,
+                },
+            },
+            warning: None,
+        },
+        credential: Some("gemini"),
+        status: StatusMethod::Hooks,
+        answer: None,
+        files: &[File {
+            place: Place::Home,
+            path: ".gemini/settings.json",
+            contents: Contents::Text(GEMINI_SETTINGS),
+            replace: false,
+        }],
+        browser: true,
+        not_ready: None,
+    },
+    Preset {
+        id: "opencode",
+        name: "opencode",
+        vendor: "Anomaly",
+        launch: &["opencode", "--auto"],
+        prompt: Prompt::Flag("--prompt"),
+        resume: Resume::Argv(&["opencode", "--auto", "--continue"]),
+        install: Install::OnDemand {
+            package: Package {
+                version: "1.19.5",
+                bin: "opencode",
+                source: Source::Tarball {
+                    x86_64: Asset {
+                        url: "https://github.com/anomalyco/opencode/releases/download/v1.19.5/opencode-linux-x64.tar.gz",
+                        digest: Digest::Sha256(
+                            "588310a336fa3b9df36b3f0225b26f679d453efaad0cf3d66c3651ef3ec1647a",
+                        ),
+                        path: "opencode",
+                    },
+                    aarch64: Some(Asset {
+                        url: "https://github.com/anomalyco/opencode/releases/download/v1.19.5/opencode-linux-arm64.tar.gz",
+                        digest: Digest::Sha256(
+                            "fae5be262d693b7c5e562856cc473e59e741772936db0c0600ac0d5ed5bd088b",
+                        ),
+                        path: "opencode",
+                    }),
+                },
+            },
+            warning: None,
+        },
+        credential: Some("anthropic"),
+        status: StatusMethod::Activity,
+        answer: None,
+        files: &[File {
+            place: Place::Home,
+            path: ".config/opencode/opencode.json",
+            contents: Contents::Text(OPENCODE_CONFIG),
+            replace: false,
+        }],
+        browser: true,
+        not_ready: None,
+    },
+    Preset {
+        id: "aider",
+        name: "aider",
+        vendor: "Aider AI",
+        launch: &[
+            "aider",
+            "--yes-always",
+            "--no-check-update",
+            "--analytics-disable",
+            "--no-show-release-notes",
+        ],
+        prompt: Prompt::Unsupported,
+        resume: Resume::Argv(&[
+            "aider",
+            "--yes-always",
+            "--no-check-update",
+            "--analytics-disable",
+            "--no-show-release-notes",
+            "--restore-chat-history",
+        ]),
+        install: Install::OnDemand {
+            package: Package {
+                version: "0.86.2",
+                bin: "aider",
+                source: Source::Uv {
+                    name: "aider-chat",
+                    python: "3.12",
+                },
+            },
+            warning: Some(
+                "aider-chat 0.86.2 has two advisories with no fix, 17 of the dependency versions it pins have advisories, it has a single owner and no release in 9 months.",
+            ),
+        },
+        credential: Some("anthropic"),
+        status: StatusMethod::Activity,
+        answer: None,
+        files: &[],
+        browser: false,
+        not_ready: None,
+    },
+    Preset {
+        id: "antigravity",
+        name: "Google Antigravity",
+        vendor: "Google",
+        launch: &[
+            "env",
+            "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+            "agy",
+            "--dangerously-skip-permissions",
+        ],
+        prompt: Prompt::Flag("--prompt-interactive"),
+        resume: Resume::Argv(&[
+            "env",
+            "AGY_CLI_DISABLE_AUTO_UPDATE=true",
+            "agy",
+            "--dangerously-skip-permissions",
+            "--continue",
+        ]),
+        // Google's own build, as Google's updater lists it: pick and check
+        // a new one with scripts/agy-pin.py. x86_64 only: dine takes agy's
+        // OAuth client from this build (antigravity.rs), and the arm64
+        // build's would need its own check.
+        install: Install::Baked {
+            package: Package {
+                version: "1.5.21",
+                bin: "agy",
+                source: Source::Tarball {
+                    x86_64: Asset {
+                        url: "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.21-6662629461196800/linux-x64/cli_linux_x64.tar.gz",
+                        digest: Digest::Sha512(
+                            "bc704c0539f15dcf6f9b0661a68a2a5c18d63ef5e87061b677200e0c2f44cb93ab8920fd3db609cd54b061559620734955112fdc64900ddaa7c48ad621dc06ae",
+                        ),
+                        path: "antigravity",
+                    },
+                    aarch64: None,
+                },
+            },
+            warning: Some(AGY_WARNING),
+        },
+        credential: Some("gemini"),
+        status: StatusMethod::Hooks,
+        answer: None,
+        files: &[
+            File {
+                place: Place::Home,
+                path: ".gemini/antigravity-cli/settings.json",
+                contents: Contents::ForSandbox(antigravity_settings),
+                replace: true,
+            },
+            File {
+                place: Place::Home,
+                path: ".gemini/antigravity-cli/cache/onboarding.json",
+                contents: Contents::Text(ANTIGRAVITY_ONBOARDING),
+                replace: false,
+            },
+            File {
+                place: Place::Home,
+                path: ".gemini/config/hooks.json",
+                contents: Contents::Text(ANTIGRAVITY_HOOKS),
+                replace: false,
+            },
+            File {
+                place: Place::Home,
+                path: ".gemini/config/mcp_config.json",
+                contents: Contents::Text(MCP_SERVERS),
+                replace: false,
+            },
+        ],
+        browser: true,
+        not_ready: None,
+    },
+    Preset {
+        id: "cursor",
+        name: "Cursor CLI",
+        vendor: "Cursor",
+        launch: &[
+            "cursor-agent",
+            "--force",
+            "--sandbox",
+            "disabled",
+            "--approve-mcps",
+        ],
+        prompt: Prompt::Last,
+        resume: Resume::Argv(&[
+            "cursor-agent",
+            "--force",
+            "--sandbox",
+            "disabled",
+            "--approve-mcps",
+            "--continue",
+        ]),
+        install: Install::OnDemand {
+            package: Package {
+                version: "2026.11.22-e9042b2",
+                bin: "cursor-agent",
+                source: Source::Tarball {
+                    x86_64: Asset {
+                        url: "https://downloads.cursor.com/lab/2026.11.22-e9042b2/linux/x64/agent-cli-package.tar.gz",
+                        digest: Digest::Sha256(
+                            "7663b1c5d1b56e095ef8e23bef38d66df6cfd665c4873470214e0e411f0f97b3",
+                        ),
+                        path: "dist-package/cursor-agent",
+                    },
+                    aarch64: Some(Asset {
+                        url: "https://downloads.cursor.com/lab/2026.11.22-e9042b2/linux/arm64/agent-cli-package.tar.gz",
+                        digest: Digest::Sha256(
+                            "7b7dd0020fb9a2a9e1e7e3f39e2f9f512d1dd9577174ecda8aa82ac31dbc9565",
+                        ),
+                        path: "dist-package/cursor-agent",
+                    }),
+                },
+            },
+            warning: Some(
+                "No build at least 7 days old could be found, so this pins one published on 2026-11-22; it has no advisory, maintainer, publish history or source to check, its bundled dependencies are not audited, and its session token lives inside the sandbox.",
+            ),
+        },
+        credential: Some("cursor"),
+        status: StatusMethod::Hooks,
+        answer: None,
+        files: &[
+            File {
+                place: Place::Home,
+                path: ".cursor/mcp.json",
+                contents: Contents::Text(MCP_SERVERS),
+                replace: false,
+            },
+            File {
+                place: Place::Home,
+                path: ".cursor/hooks.json",
+                contents: Contents::Text(CURSOR_HOOKS),
+                replace: false,
+            },
+        ],
+        browser: true,
+        not_ready: None,
+    },
+    // Amp asks no approvals. A first prompt only goes in through a pipe,
+    // which would take its terminal away, so it starts without one.
+    Preset {
+        id: "amp",
+        name: "Amp",
+        vendor: "Amp",
+        launch: &["amp"],
+        prompt: Prompt::Unsupported,
+        resume: Resume::Argv(&["amp", "threads", "continue", "--last"]),
+        install: Install::OnDemand {
+            package: Package {
+                version: "0.0.1794772833-g217332",
+                bin: "amp",
+                source: Source::Npm {
+                    name: "@ampcode/cli",
+                    scripts: true,
+                    optional: true,
+                },
+            },
+            warning: Some(
+                "Its source is not public, so the package cannot be checked against it; its install script links the prebuilt binary.",
+            ),
+        },
+        credential: Some("amp"),
+        status: StatusMethod::Activity,
+        answer: None,
+        files: &[File {
+            place: Place::Home,
+            path: ".config/amp/settings.json",
+            contents: Contents::Text(AMP_SETTINGS),
+            replace: false,
+        }],
+        browser: true,
+        not_ready: None,
+    },
+    Preset {
+        id: "copilot",
+        name: "GitHub Copilot CLI",
+        vendor: "GitHub",
+        launch: &[
+            "copilot",
+            "--yolo",
+            "--no-auto-update",
+            "--disable-client-telemetry",
+        ],
+        prompt: Prompt::Flag("-i"),
+        resume: Resume::Argv(&[
+            "copilot",
+            "--yolo",
+            "--no-auto-update",
+            "--disable-client-telemetry",
+            "--continue",
+        ]),
+        install: Install::OnDemand {
+            package: Package {
+                version: "1.0.112",
+                bin: "copilot",
+                source: Source::Npm {
+                    name: "@github/copilot",
+                    scripts: false,
+                    optional: true,
+                },
+            },
+            warning: Some(
+                "Its npm maintainer list changed in the last 90 days, and its dependency detect-libc is a version range, so that part is not pinned.",
+            ),
+        },
+        credential: Some("copilot"),
+        status: StatusMethod::Hooks,
+        answer: None,
+        files: &[
+            File {
+                place: Place::Home,
+                path: ".copilot/mcp-config.json",
+                contents: Contents::Text(COPILOT_MCP),
+                replace: false,
+            },
+            File {
+                place: Place::Home,
+                path: ".copilot/hooks/dine.json",
+                contents: Contents::Text(COPILOT_HOOKS),
+                replace: false,
+            },
+        ],
+        browser: true,
+        not_ready: None,
+    },
+    // Without its optional packages, so the vulnerable sharp is left out.
+    Preset {
+        id: "qwen",
+        name: "Qwen Code",
+        vendor: "Qwen",
+        launch: &["qwen", "--yolo"],
+        prompt: Prompt::Flag("--prompt-interactive"),
+        resume: Resume::Argv(&["qwen", "--yolo", "--continue"]),
+        install: Install::OnDemand {
+            package: Package {
+                version: "0.27.4",
+                bin: "qwen",
+                source: Source::Npm {
+                    name: "@qwen-code/qwen-code",
+                    scripts: false,
+                    optional: false,
+                },
+            },
+            warning: Some(
+                "Its optional dependency sharp 0.35.4 has a high-severity advisory (GHSA-wq5f-xc86-pv6w), so it is installed without optional packages, and two npm maintainers were added in the last 90 days.",
+            ),
+        },
+        credential: None,
+        status: StatusMethod::Hooks,
+        answer: None,
+        files: &[File {
+            place: Place::Home,
+            path: ".qwen/settings.json",
+            contents: Contents::Text(QWEN_SETTINGS),
+            replace: false,
+        }],
+        browser: true,
+        not_ready: None,
+    },
+    // Kimi takes no first prompt in its terminal. Its API key needs a
+    // model name next to it, which no credential preset can carry.
+    Preset {
+        id: "kimi",
+        name: "Kimi Code",
+        vendor: "Moonshot AI",
+        launch: &[
+            "env",
+            "KIMI_CODE_NO_AUTO_UPDATE=1",
+            "KIMI_DISABLE_TELEMETRY=1",
+            "KIMI_CODE_TRUST_WORKSPACE=1",
+            "kimi",
+            "--auto",
+        ],
+        prompt: Prompt::Unsupported,
+        resume: Resume::Argv(&[
+            "env",
+            "KIMI_CODE_NO_AUTO_UPDATE=1",
+            "KIMI_DISABLE_TELEMETRY=1",
+            "KIMI_CODE_TRUST_WORKSPACE=1",
+            "kimi",
+            "--continue",
+            "--auto",
+        ]),
+        install: Install::OnDemand {
+            package: Package {
+                version: "2.6.2",
+                bin: "kimi",
+                source: Source::Npm {
+                    name: "@moonshot-ai/kimi-code",
+                    scripts: false,
+                    optional: true,
+                },
+            },
+            warning: Some(
+                "Its install script writes outside its package (it is skipped), two npm maintainers were removed in the last 90 days, and its dependencies are version ranges, so they are not pinned.",
+            ),
+        },
+        credential: None,
+        status: StatusMethod::Hooks,
+        answer: None,
+        files: &[
+            File {
+                place: Place::Home,
+                path: ".kimi-code/config.toml",
+                contents: Contents::Text(KIMI_CONFIG),
+                replace: false,
+            },
+            File {
+                place: Place::Home,
+                path: ".kimi-code/mcp.json",
+                contents: Contents::Text(MCP_SERVERS),
+                replace: false,
+            },
+        ],
+        browser: true,
+        not_ready: None,
+    },
+];
+
+/// A config file as a bare sandbox (`dine_proto::bare`) gets it: without
+/// any MCP server. A file only for MCP servers is left out (`None`); in
+/// one that also holds other settings, the MCP tables (TOML) or keys
+/// (JSON) go and the rest stays.
+/// dine's sandbox instructions are left out too: a bare agent starts with
+/// only its program's own defaults.
+pub fn bare_contents(path: &str, text: &str) -> Option<String> {
+    if path == SANDBOX_INSTRUCTIONS {
+        return None;
+    }
+    let name = path.rsplit('/').next().unwrap_or(path).to_ascii_lowercase();
+    if name.contains("mcp") {
+        return None;
+    }
+    if !text.contains("mcp") {
+        return Some(text.to_owned());
+    }
+    if name.ends_with(".toml") {
+        let mut out = String::new();
+        let mut skipping = false;
+        for line in text.lines() {
+            let t = line.trim_start();
+            if t.starts_with('[') {
+                skipping = t.trim_start_matches('[').starts_with("mcp_servers");
+            }
+            if !skipping {
+                out.push_str(line);
+                out.push('\n');
+            }
+        }
+        return Some(out);
+    }
+    match serde_json::from_str::<serde_json::Value>(text) {
+        Ok(serde_json::Value::Object(mut o)) => {
+            let before = o.len();
+            o.retain(|k, v| !(k.to_ascii_lowercase().contains("mcp") && v.is_object()));
+            match o.len() == before {
+                true => Some(text.to_owned()),
+                false => serde_json::to_string(&o).ok(),
+            }
+        }
+        // Not a JSON object: nothing known to strip, so nothing is written.
+        _ => None,
+    }
+}
+
+pub fn find(id: &str) -> Option<&'static Preset> {
+    PRESETS.iter().find(|p| p.id == id)
+}
+
+pub fn credential(name: &str) -> Option<&'static CredentialPreset> {
+    CREDENTIALS.iter().find(|c| c.name == name)
+}
+
+/// The variables agents sign in with (`CLAUDE_CODE_OAUTH_TOKEN` for Claude
+/// Code), one per preset that has a sign-in.
+pub fn sign_in_envs() -> impl Iterator<Item = &'static str> {
+    PRESETS
+        .iter()
+        .flat_map(sign_ins)
+        .filter_map(credential)
+        .map(|c| c.env)
+}
+
+/// Other credentials a preset signs in with, besides its own, preferred
+/// first: Google Antigravity with its Google connection before a Gemini
+/// key; Pi with a Claude subscription after an Anthropic key.
+const OTHER_SIGN_INS: &[(&str, &str, bool)] = &[
+    ("antigravity", "antigravity", true),
+    ("pi", "claude", false),
+];
+
+/// The credential kinds preset `p` signs in with, preferred first.
+pub fn sign_ins(p: &Preset) -> Vec<&'static str> {
+    let mut out: Vec<&'static str> = OTHER_SIGN_INS
+        .iter()
+        .filter(|(id, _, first)| *id == p.id && *first)
+        .map(|(_, c, _)| *c)
+        .collect();
+    out.extend(p.credential);
+    out.extend(
+        OTHER_SIGN_INS
+            .iter()
+            .filter(|(id, _, first)| *id == p.id && !*first)
+            .map(|(_, c, _)| *c),
+    );
+    out
+}
+
+/// The presets in the base image of a machine with `arch`.
+pub fn baked(arch: Arch) -> impl Iterator<Item = &'static Preset> {
+    PRESETS.iter().filter(move |p| {
+        matches!(p.install, Install::Baked { .. }) && p.install.package().runs_on(arch)
+    })
+}
+
+/// Where on-demand presets go inside a sandbox, with a marker per version.
+pub const PRESET_DIR: &str = "/opt/dine-presets";
+
+/// The file that says this version is installed.
+pub fn marker(p: &Preset) -> String {
+    format!(
+        "{PRESET_DIR}/{}-{}.installed",
+        p.id,
+        p.install.package().version
+    )
+}
+
+/// The shell script, run as root inside the sandbox and never on the host,
+/// that installs exactly this version and then writes its marker. `None`
+/// when it has no build for a sandbox on `arch`.
+pub fn install_script(p: &Preset, arch: Arch) -> Option<String> {
+    let pkg = p.install.package();
+    let step = match &pkg.source {
+        Source::Npm {
+            name,
+            scripts,
+            optional,
+        } => {
+            let mut cmd = String::from("npm install -g --no-audit --no-fund");
+            if !scripts {
+                cmd += " --ignore-scripts";
+            }
+            if !optional {
+                cmd += " --omit=optional";
+            }
+            format!("{cmd} {name}@{}", pkg.version)
+        }
+        Source::Tarball { .. } => tarball(
+            &format!("{}-{}", p.id, pkg.version),
+            pkg.source.asset(arch)?,
+            pkg.bin,
+        ),
+        Source::Uv { name, python } => {
+            let uv = UV.asset(arch).expect("uv has a build for every processor");
+            format!(
+                "command -v uv >/dev/null || {{ {}; }}\n\
+                 UV_TOOL_DIR={PRESET_DIR}/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin \
+                 UV_PYTHON_INSTALL_DIR={PRESET_DIR}/python \
+                 uv tool install --quiet --python {python} {name}=={}",
+                tarball("uv-0.13.8", uv, "uv"),
+                pkg.version
+            )
+        }
+    };
+    Some(format!(
+        "set -e\nmkdir -p {PRESET_DIR}\n{step}\ntouch {}",
+        marker(p)
+    ))
+}
+
+fn tarball(dir: &str, a: &Asset, bin: &str) -> String {
+    let Asset { url, digest, path } = a;
+    format!(
+        "d={PRESET_DIR}/{dir}; rm -rf \"$d.part\"; mkdir -p \"$d.part\"\n\
+         curl -fsSL --retry 3 -o \"$d.part/pkg.tgz\" '{url}'\n\
+         {}\n\
+         tar -xzf \"$d.part/pkg.tgz\" -C \"$d.part\"; rm \"$d.part/pkg.tgz\"\n\
+         rm -rf \"$d\"; mv \"$d.part\" \"$d\"; chmod -R a+rX \"$d\"\n\
+         ln -sf \"$d/{path}\" /usr/local/bin/{bin}",
+        digest.check("\"$d.part/pkg.tgz\"")
+    )
+}
+
+/// What the app's agent picker shows: every preset, then any command.
+pub fn infos() -> Vec<PresetInfo> {
+    let mut out: Vec<PresetInfo> = PRESETS
+        .iter()
+        .map(|p| PresetInfo {
+            id: p.id.into(),
+            name: p.name.into(),
+            vendor: p.vendor.into(),
+            install: match p.install {
+                Install::Baked { .. } => PresetInstall::Baked,
+                Install::OnDemand { .. } => PresetInstall::OnDemand,
+            },
+            warning: p.install.warning().map(Into::into),
+            credential: p.credential.map(Into::into),
+            sign_ins: sign_ins(p).into_iter().map(Into::into).collect(),
+            status: p.status,
+            browser: p.browser,
+            resume: p.resume != Resume::None,
+            prompt: p.prompt != Prompt::Unsupported,
+            ready: p.ready(),
+            not_ready: p.not_ready_on(Arch::here()).map(Into::into),
+        })
+        .collect();
+    out.push(PresetInfo {
+        id: "command".into(),
+        name: "Any command".into(),
+        vendor: String::new(),
+        install: PresetInstall::Baked,
+        warning: None,
+        credential: None,
+        sign_ins: vec![],
+        status: StatusMethod::Activity,
+        browser: false,
+        resume: false,
+        prompt: true,
+        ready: true,
+        not_ready: None,
+    });
+    out
+}

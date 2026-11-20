@@ -1,0 +1,323 @@
+/* The redesigned pages' common look, for every page built from the shared pieces (Workflows, a workflow's page,
+   the settings lists and the like): a centred column like the redesigned pages, lists as one bordered panel with
+   hairlines between rows, titles in medium weight over quiet secondary lines, and icons on small square tiles. */
+
+.shell-body .content.settings-page {
+	max-width: 1040px;
+	margin-inline: auto;
+}
+
+html .shell-body :is(.rows, .run-history ol, .ag-rows.card) {
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 14px;
+	background: transparent;
+	box-shadow: none;
+}
+
+html .shell-body :is(.rows > .row, .run-history-row, .ag-rows.card > .ag-row) {
+	background: transparent;
+}
+
+html .shell-body :is(.rows > .row, .run-history-row, .ag-rows.card > .ag-row) + :is(.row, .run-history-row, .ag-row) {
+	border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+	box-shadow: none;
+}
+
+.shell-body .rows .row-title {
+	color: var(--ink);
+	font-size: var(--fs-md);
+	font-weight: var(--weight-medium);
+}
+
+.shell-body .rows .row-sub {
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+}
+
+.shell-body .def-icon {
+	width: 32px;
+	height: 32px;
+	border-radius: 8px;
+	background: var(--surface-3);
+	box-shadow: none;
+	font-size: var(--fs-lg);
+}
+
+.shell-body .def-link:hover,
+.shell-body .rows a.row-link:hover {
+	background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+/* New agent's column is centred like the other redesigned pages. */
+.shell-body .content.na-page {
+	margin-inline: auto;
+}
+
+/* One width per kind of page. Lists use the whole panel like Schedules (Workflows, Hosts); a form page sits in the
+   settings sections' 880px column (Profile). */
+html .shell-body .content.settings-page.wf-list-page {
+	max-width: none;
+	margin-inline: 0;
+}
+
+html .shell-body .content.settings-page.profile-page {
+	max-width: 880px;
+	padding-inline: 32px;
+}
+
+html .shell-body .hosts-page {
+	max-width: none;
+	margin-inline: 0;
+}
+
+/* A native select drawn like the Combobox trigger beside it: no browser arrow, the same up/down chevron at the right
+   (16px, 10px in). One mid grey reads on both themes, as a background image cannot take the text colour. */
+select.input {
+	appearance: none;
+	padding-right: 36px;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%238b8b91' stroke-width='1.75' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 15 5 5 5-5M7 9l5-5 5 5'/%3E%3C/svg%3E");
+	background-repeat: no-repeat;
+	background-position: right 10px center;
+	background-size: 16px;
+}
+
+/* Fingers need room. On a touch screen a small text button takes a press 8px beyond its words on every side, so it
+   looks the same and its target is at least 36px tall; the select boxes grow to 24px. */
+@media (pointer: coarse) {
+	:is(.na-settings-toggle, .net-review) {
+		position: relative;
+	}
+
+	:is(.na-all, .na-settings-toggle, .net-review)::after {
+		content: "";
+		position: absolute;
+		inset: -8px;
+	}
+
+	.pick {
+		width: 24px;
+		height: 24px;
+	}
+}
+
+/* ---------- A phone: one bar per screen, as phone apps have it (Linear, GitHub, Mail). ----------
+   The app's own top bar goes; the page's bar is the only one. A top-level page opens the menu from its left (a page
+   under another has Back there), then the page's name, its actions, search and the bell. The title is said once, in
+   the bar: not again as the page's heading, and the line under the heading goes. On the agents list the machines
+   card (the menu's fleet card says it) and the select boxes (a long press starts selecting) wait until needed. */
+@media (max-width: 760px) {
+	.app-col > .top {
+		display: none;
+	}
+
+	/* A phone's gutters, not the desk's 32px: the page's name needs the width more than the bar's edges do. */
+	.shell-body .page-bar {
+		top: 0;
+		gap: 4px;
+		padding: calc(8px + var(--safe-t, 0px)) 10px 8px 6px;
+	}
+
+	.shell-body .page-frame.term {
+		height: calc(100dvh - var(--safe-t, 0px));
+	}
+
+	.page-bar .page-menu {
+		display: grid;
+	}
+
+	.page-bar .page-back-root,
+	.page-bar .theme-btn {
+		display: none;
+	}
+
+	.shell-body .page-bar .bar-search {
+		display: grid;
+		place-items: center;
+		width: 38px;
+		height: 38px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		color: var(--ink-2);
+	}
+
+	.shell-body .page-bar .bar-search > :not(svg) {
+		display: none;
+	}
+
+	.page-bar .bar-bell {
+		display: inline-flex;
+	}
+
+	.shell-body :is(.page-head, .set-head-text) > h1,
+	.shell-body .page-head > .head-text > h1,
+	.shell-body :is(.page-head, .set-head-text) > .sub,
+	.shell-body .page-head > .head-text > .sub {
+		display: none;
+	}
+
+	.shell-body .main > .page-head:not(:has(> :not(.head-text))),
+	.shell-body .main .mc,
+	.shell-body .main:not(.picking) :is(.pick, .pick-all) {
+		display: none;
+	}
+
+	.shell-body .main:not(.picking) .ag-table .ag-row {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	/* The content starts under the bar, not a desk's 48px below it; the list's own All agents / By repository row
+	   says the title again, so it goes (the status filters above stay). */
+	.shell-body :is(.main, .content) {
+		padding-top: 12px;
+	}
+
+	.ag-table .tbl-tabs {
+		display: none;
+	}
+
+	/* Every page's own head says the title once more and explains it: the bar has the title, a phone skips the rest.
+	   The head's buttons (New workflow, Add machine) stay. */
+	.shell-body :is(.sched-head, .hosts-head, .gh-head, .arts-head) :is(h1, .sub, .gh-title),
+	.shell-body .hosts-head p {
+		display: none;
+	}
+
+	/* Summary tiles take a third of a phone for three numbers the list below shows. */
+	.shell-body .sched-sum {
+		display: none;
+	}
+
+	/* The bar names the page alone: the trail before it is what Back is for. */
+	.page-crumbs li:not(:last-child),
+	.page-crumbs li:last-child > .crumb-sep {
+		display: none;
+	}
+
+	/* The agent's screen keeps the terminal and the box: its footer (project, branch, files) and the empty ports
+	   line are the desk's. */
+	.term-screen .term-foot,
+	.port-rail-box:has(> .port-rail-wrap > .rail-empty) {
+		display: none;
+	}
+}
+
+@media (min-width: 761px) {
+	.page-bar .page-menu {
+		display: none;
+	}
+}
+
+/* ---------- All agents: one toolbar over the list (main.tsx AgentList), as Linear's lists have it. The status
+   filters on the left; search, the arrangement (one list or by repository) and Select all on the right. A phone
+   puts the tools under the filters. ---------- */
+.ag-toolbar {
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	flex-wrap: wrap;
+	margin-bottom: 16px;
+}
+
+.ag-toolbar .segmented.pills {
+	flex: 1 1 auto;
+	width: auto;
+	min-width: 0;
+}
+
+.ag-tools {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-left: auto;
+}
+
+.ag-tools .tbl-search {
+	width: 240px;
+	height: 36px;
+}
+
+.ag-tools .tbl-search input {
+	font-size: var(--fs-sm);
+}
+
+.ag-arrange {
+	display: flex;
+	padding: 2px;
+	border: var(--seam) solid var(--line-strong);
+	border-radius: 10px;
+}
+
+.ag-arrange .icon-btn {
+	width: 30px;
+	height: 30px;
+	border-radius: 8px;
+	color: var(--ink-3);
+}
+
+.ag-arrange .icon-btn[aria-pressed="true"] {
+	background: var(--surface-3);
+	color: var(--ink);
+}
+
+@media (max-width: 760px) {
+	.ag-toolbar {
+		gap: 10px;
+		margin-bottom: 12px;
+	}
+
+	.ag-toolbar .segmented.pills {
+		flex-basis: 100%;
+	}
+
+	.ag-tools {
+		flex: 1;
+		margin-left: 0;
+	}
+
+	.ag-tools .tbl-search {
+		flex: 1;
+		width: auto;
+		min-width: 0;
+		font-size: var(--fs-input);
+	}
+
+	/* 16px keeps iOS from zooming the page when the box is tapped. */
+	.ag-tools .tbl-search input {
+		font-size: var(--fs-input);
+	}
+}
+
+/* ---------- Dropdowns (combobox.tsx) in the newer menus' look (filter-chip.tsx): a plain panel with a hairline and a
+   soft shadow, a slim search, compact rows, the row under the pointer a faint tint (no boxed card), the chosen one
+   ticked. A phone's bottom sheet keeps its thumb-sized rows and 16px search (no iOS zoom). ---------- */
+.cbx-pop {
+	border-radius: 12px;
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong), var(--shadow-2);
+}
+
+.cbx-pop .cbx-search input {
+	height: 40px;
+	font-size: var(--fs-sm);
+}
+
+.cbx-pop .cbx-opt {
+	min-height: 34px;
+	padding: 6px 10px;
+	border-radius: 8px;
+	font-size: var(--fs-sm);
+}
+
+.cbx-opt[aria-selected="true"] {
+	background: color-mix(in srgb, var(--ink) 6%, transparent);
+	box-shadow: none;
+}
+
+.cbx-pop .cbx-detail {
+	font-size: var(--fs-xs);
+}
+
+.cbx-check {
+	color: var(--ink);
+}

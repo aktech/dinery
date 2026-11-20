@@ -1,0 +1,15 @@
+{
+ "_note": "A recorded reply of a local OpenAI-compatible model (local/model-a) to the command bar's request for \"create a workflow that triages my inbox every morning using only Google services\", with a catalog of example names. Only the reasoning trace is left out.",
+ "object": "chat.completion",
+ "model": "model-a.gguf",
+ "choices": [
+  {
+   "index": 0,
+   "finish_reason": "stop",
+   "message": {
+    "role": "assistant",
+    "content": "{\n  \"kind\": \"create_workflow\",\n  \"name\": \"Inbox triage\",\n  \"prompt\": \"triage my inbox\",\n  \"repos\": [],\n  \"agent\": null,\n  \"model\": null,\n  \"credentials\": [\"google-alice\"],\n  \"network\": {\n    \"kind\": \"connector\",\n    \"hosts\": [],\n    \"connector\": \"google\"\n  },\n  \"machine\": null,\n  \"delegate\": null,\n  \"workflow\": null,\n  \"when\": {\n    \"kind\": \"cron\",\n    \"cron\": \"0 9 * * *\",\n    \"at\": null\n  },\n  \"page\": null\n}"
+   }
+  }
+ ]
+}

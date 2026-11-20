@@ -1,0 +1,86 @@
+<!doctype html>
+<!-- Candidate state marks for agents, side by side in light and dark, with the app's own colour tokens.
+     Open it in a browser. Set B is the one the app uses (web/src/ui.tsx Glyph). -->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>State marks</title>
+<style>
+	body { margin: 0; font: 14px/1.4 system-ui, sans-serif; }
+	.theme { padding: 24px 32px; }
+	.light { --ground: #f6f7f5; --panel: #eef0ec; --ink: #14181d; --ink-2: #39414b; --ink-3: #5d6570; --ink-4: #8a919a; --needs: #8a5100; --needs-mark: #ffb547; --ok: #1a7a4f; --danger: #e0463c; --line: #d3d8d1; background: var(--ground); color: var(--ink); }
+	.dark { --ground: #0d1013; --panel: #1d2228; --ink: #eef0f1; --ink-2: #c3c8cd; --ink-3: #939ba5; --ink-4: #6d757f; --needs: #ffc56f; --needs-mark: #ffb547; --ok: #63d39d; --danger: #ff6f61; --line: #2c333a; background: var(--ground); color: var(--ink); }
+	h1 { margin: 0 0 16px; font-size: 16px; }
+	.sets { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+	.set { padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+	.set h2 { margin: 0 0 12px; font-size: 14px; }
+	.set p { margin: 0 0 12px; color: var(--ink-3); font-size: 12px; }
+	.legend { display: grid; grid-template-columns: 24px 1fr; gap: 8px 10px; align-items: center; margin-bottom: 16px; }
+	.legend .big svg { width: 24px; height: 24px; }
+	.counts { display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 12px; color: var(--ink-3); font-size: 13px; }
+	.counts span { display: inline-flex; align-items: center; gap: 6px; }
+	.counts .n { color: var(--needs); }
+	.rows div { display: flex; align-items: center; gap: 8px; height: 32px; border-top: 1px solid var(--line); }
+	svg.m { flex: none; width: 14px; height: 14px; overflow: visible; }
+	svg.m.needs { width: 16px; height: 16px; }
+	/* Set A: the working dot breathes. */
+	.breathe { animation: breathe 2.8s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+	@keyframes breathe { 50% { opacity: 0.45; transform: scale(0.8); } }
+	/* Set C: a slow halo leaves the working disc. */
+	.halo { animation: halo 3s ease-out infinite; transform-origin: center; transform-box: fill-box; }
+	@keyframes halo { from { opacity: 0.5; transform: scale(1); } to { opacity: 0; transform: scale(2); } }
+	@media (prefers-reduced-motion: reduce) { .breathe, .halo { animation: none; } }
+</style>
+</head>
+<body>
+<template id="A">
+	<svg data-t="needs" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="var(--needs-mark)" opacity=".3" /><circle cx="8" cy="8" r="4" fill="var(--needs-mark)" stroke="var(--needs)" stroke-width=".8" /></svg>
+	<svg data-t="working" viewBox="0 0 16 16"><circle class="breathe" cx="8" cy="8" r="4" fill="var(--ok)" /></svg>
+	<svg data-t="starting" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5" fill="none" stroke="var(--ink-3)" stroke-width="1.6" stroke-dasharray="2.4 2.3" /></svg>
+	<svg data-t="idle" viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5" fill="none" stroke="var(--ink-4)" stroke-width="1.6" /></svg>
+	<svg data-t="stopped" viewBox="0 0 16 16"><rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1.5" fill="var(--ink-4)" /></svg>
+	<svg data-t="failed" viewBox="0 0 16 16"><rect x="4.25" y="4.25" width="7.5" height="7.5" rx="1.5" fill="var(--danger)" /></svg>
+</template>
+<template id="B">
+	<svg data-t="needs" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7.25" fill="var(--needs-mark)" stroke="var(--needs)" stroke-width="1" /><path d="M8 4.4v4.3" stroke="#14181d" stroke-width="1.9" stroke-linecap="round" /><circle cx="8" cy="11.3" r="1.05" fill="#14181d" /></svg>
+	<svg data-t="working" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--ok)" stroke-width="1.6" /><path d="M8 4.5a3.5 3.5 0 0 1 0 7z" fill="var(--ok)" /></svg>
+	<svg data-t="starting" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--ink-3)" stroke-width="1.6" stroke-dasharray="2.6 2.1" /></svg>
+	<svg data-t="idle" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6" fill="none" stroke="var(--ink-4)" stroke-width="1.6" /></svg>
+	<svg data-t="stopped" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.8" fill="var(--ink-4)" /><rect x="5.6" y="5.6" width="4.8" height="4.8" rx="1" fill="var(--panel)" /></svg>
+	<svg data-t="failed" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.8" fill="var(--danger)" /><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="var(--panel)" stroke-width="1.7" stroke-linecap="round" /></svg>
+</template>
+<template id="C">
+	<svg data-t="needs" viewBox="0 0 16 16"><path d="M8 1 15 8 8 15 1 8z" fill="var(--needs-mark)" stroke="var(--needs)" stroke-width="1" stroke-linejoin="round" /></svg>
+	<svg data-t="working" viewBox="0 0 16 16"><circle class="halo" cx="8" cy="8" r="4" fill="var(--ok)" /><circle cx="8" cy="8" r="4" fill="var(--ok)" /></svg>
+	<svg data-t="starting" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="var(--ink-3)" stroke-width="1.6" stroke-dasharray="2.6 2.6" /></svg>
+	<svg data-t="idle" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5" fill="none" stroke="var(--ink-4)" stroke-width="1.6" /></svg>
+	<svg data-t="stopped" viewBox="0 0 16 16"><path d="M4 8h8" stroke="var(--ink-4)" stroke-width="2.4" stroke-linecap="round" /></svg>
+	<svg data-t="failed" viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="var(--danger)" stroke-width="2.2" stroke-linecap="round" /></svg>
+</template>
+<script>
+	const SETS = [
+		["A", "Halo dots", "Dots only. Needs you: amber dot with a soft ring. Working: a green dot that breathes slowly (2.8s)."],
+		["B", "Progress circles", "One circle family, static. Needs you: amber disc with an ink !. Working: a half-filled ring. Stopped: a disc with a stop square."],
+		["C", "Calm signage", "Today's shapes, recoloured. Needs you: amber diamond. Working: a disc with a slow halo (3s). Stopped: a dash."],
+	];
+	const WORDS = { needs: "Needs you", working: "Working", starting: "Starting", idle: "Idle", stopped: "Stopped", failed: "Failed" };
+	const mark = (set, t) => {
+		const s = document.getElementById(set).content.querySelector(`[data-t="${t}"]`).cloneNode(true);
+		s.setAttribute("class", `m ${t}`);
+		s.setAttribute("aria-hidden", "true");
+		return s.outerHTML;
+	};
+	for (const theme of ["light", "dark"]) {
+		const sec = document.createElement("section");
+		sec.className = `theme ${theme}`;
+		sec.innerHTML = `<h1>${theme === "light" ? "Light" : "Dark"}</h1><div class="sets">${SETS.map(
+			([id, name, note]) => `<div class="set"><h2>${id}. ${name}</h2><p>${note}</p>
+			<div class="legend">${Object.keys(WORDS).map((t) => `<span class="big">${mark(id, t)}</span><span>${WORDS[t]}</span>`).join("")}</div>
+			<div class="counts"><span class="n">${mark(id, "needs")}1 needs you</span><span>${mark(id, "working")}1 working</span><span>${mark(id, "idle")}6 idle</span><span>${mark(id, "stopped")}3 stopped</span></div>
+			<div class="rows">${["needs", "working", "idle", "failed"].map((t) => `<div>${mark(id, t)}${WORDS[t]}</div>`).join("")}</div></div>`,
+		).join("")}</div>`;
+		document.body.append(sec);
+	}
+</script>
+</body>
+</html>

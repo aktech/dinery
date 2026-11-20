@@ -1,0 +1,14 @@
+{{- /* The docs home sends readers to the first page of Get started. */ -}}
+{{- $first := "" -}}
+{{- $canonical := "" -}}
+{{- with site.GetPage "/start" }}{{ with index .Pages.ByWeight 0 }}{{ $first = .RelPermalink }}{{ $canonical = .Permalink }}{{ end }}{{ end -}}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>{{ site.Title }}</title>
+<meta http-equiv="refresh" content="0; url={{ $first }}">
+<link rel="canonical" href="{{ $canonical }}">
+</head>
+<body><p><a href="{{ $first }}">Read the docs</a></p></body>
+</html>

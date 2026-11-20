@@ -1,0 +1,953 @@
+/* The fleet Network page (net-page.tsx): a filter row, then one table whose
+   columns line up across every machine. Colours come from the shared tokens. */
+
+.net-tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--s2);
+	margin-block: var(--s3) var(--s4);
+	min-width: 0;
+}
+
+.net-find {
+	display: flex;
+	flex: 1 1 220px;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+	height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--control-edge);
+	border-radius: var(--r-control);
+	background: var(--field);
+	color: var(--ink-3);
+	transition: border-color var(--t-fast);
+}
+
+.net-find:focus-within {
+	border-color: var(--ink);
+	box-shadow: inset 0 0 0 var(--seam) var(--ink);
+}
+
+.net-find > svg {
+	flex: none;
+}
+
+.net-find input {
+	flex: 1;
+	min-width: 0;
+	height: 100%;
+	padding: 0;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: var(--fs-sm);
+}
+
+.net-find input::placeholder {
+	color: var(--ink-4);
+}
+
+.net-count {
+	margin: 0 0 var(--s2);
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.net-note {
+	margin-block: var(--s3);
+}
+
+/* The table scrolls sideways inside its own box on a narrow screen, never the page. */
+.net-table {
+	max-width: 100%;
+	overflow-x: auto;
+	border: 1px solid var(--line);
+	border-radius: var(--r-panel);
+	background: var(--surface);
+}
+
+.net-table table {
+	width: 100%;
+	border-collapse: collapse;
+	color: var(--ink);
+	font-size: var(--fs-xs);
+	font-variant-numeric: tabular-nums;
+}
+
+.net-table th {
+	padding: 8px 10px;
+	border-bottom: 1px solid var(--line);
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+	font-weight: var(--weight-regular);
+	text-align: left;
+	white-space: nowrap;
+}
+
+.net-table td {
+	padding: 8px 10px;
+	vertical-align: baseline;
+	white-space: nowrap;
+}
+
+.net-table tbody tr + tr td {
+	border-top: 1px solid var(--line);
+}
+
+.net-table tbody tr:hover td {
+	background: var(--surface-2);
+}
+
+.net-table .num {
+	text-align: right;
+}
+
+.net-machine,
+.net-when,
+.net-addr {
+	color: var(--ink-2);
+}
+
+.net-addr {
+	font-size: var(--fs-2xs);
+}
+
+/* Long names give way first: they end in an ellipsis, their title holds the whole. */
+.net-ellip {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+td.net-ellip {
+	display: table-cell;
+}
+
+.net-hostcell {
+	max-width: 13rem;
+}
+
+.net-hostcell.none {
+	color: var(--ink-4);
+}
+
+.net-sandbox {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-width: 11rem;
+}
+
+.net-sandbox small {
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.net-id {
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.net-creds {
+	max-width: 8rem;
+	color: var(--ink-2);
+}
+
+.net-table td.net-why {
+	min-width: 16rem;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+.net-refused {
+	color: var(--danger);
+}
+
+.net-notes {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s1);
+	margin: var(--s3) 0 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--fs-xs);
+}
+
+/* ---------- The table, at the app's standard: a plate with a visible edge,
+   a sticky heading row whose headings sort, 64px rows, a traffic bar under
+   Down, credentials as chips, and a totals strip for what the filters keep. */
+
+.net-tools {
+	margin-block: var(--s4) var(--s3);
+}
+
+/* One row: search, the filter chips, then time, Blocked only and CSV. Every control is 36px tall. */
+.net-find {
+	flex: 1 1 140px;
+	height: 36px;
+	padding: 0 12px;
+	border-color: var(--seg-edge);
+	border-radius: 10px;
+	background: var(--seg-track);
+}
+
+.net-tools .segmented {
+	align-self: center;
+}
+
+.net-tools .segmented button {
+	height: 30px;
+}
+
+.net-sep {
+	flex: none;
+	width: 1px;
+	height: 20px;
+	margin: 0 var(--s1);
+	background: var(--line-strong);
+}
+
+.net-tools .net-csv {
+	width: 36px;
+	height: 36px;
+	border: 1px solid var(--seg-edge);
+	border-radius: 10px;
+	background: var(--seg-track);
+}
+
+
+.net-totals {
+	display: grid;
+	grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(0, 1.6fr);
+	margin: 0 0 var(--s4);
+	overflow: hidden;
+	border-radius: 16px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+}
+
+.net-totals > div {
+	min-width: 0;
+	padding: 14px 18px;
+	box-shadow: -1px 0 0 var(--line-strong);
+}
+
+.net-totals dt {
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.net-totals dd {
+	margin: 4px 0 0;
+	color: var(--ink);
+	font-size: var(--fs-xl);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.net-totals .bad dd {
+	color: var(--danger);
+}
+
+.net-totals-scope dd {
+	color: var(--ink-2);
+	font-size: var(--fs-md);
+	line-height: 28px;
+}
+
+.net-table {
+	max-height: calc(100dvh - 120px);
+	overflow: auto;
+	border: 0;
+	border-radius: 16px;
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+}
+
+.net-table table {
+	font-size: var(--fs-sm);
+}
+
+.net-table thead th {
+	position: sticky;
+	/* safe-area: sticks to the top of its table */
+	top: 0;
+	z-index: 1;
+	height: 48px;
+	padding: 0 6px;
+	border-bottom: var(--seam) solid var(--line-strong);
+	background: var(--surface-2);
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+}
+
+.net-sort {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 32px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+	transition: background-color var(--m-fast, 150ms) var(--m-out, ease-out), color var(--m-fast, 150ms) var(--m-out, ease-out);
+}
+
+.net-sort > svg {
+	flex: none;
+	opacity: 0.45;
+}
+
+.net-sort:hover {
+	background: color-mix(in srgb, var(--ink) 6%, transparent);
+	color: var(--ink);
+}
+
+th.sorted .net-sort {
+	color: var(--ink);
+}
+
+th.sorted .net-sort > svg {
+	opacity: 1;
+}
+
+.net-table th.num .net-sort {
+	flex-direction: row-reverse;
+}
+
+.net-table th.num {
+	text-align: right;
+}
+
+.net-table td {
+	height: 64px;
+	padding: 0 10px;
+	vertical-align: middle;
+	background: color-mix(in srgb, var(--surface-2), var(--ink) 2%);
+	transition: background-color var(--m-fast, 150ms) var(--m-out, ease-out);
+}
+
+.net-table tbody tr + tr td {
+	border-top: var(--seam) solid var(--line-strong);
+}
+
+/* The first and last columns sit 20px in from the plate's rounded edge, headings and cells alike
+   (a heading's 12px plus its sort button's 8px). */
+.net-table thead th:first-child {
+	padding-left: 12px;
+}
+
+.net-table thead th:last-child {
+	padding-right: 12px;
+}
+
+.net-table td:first-child {
+	padding-left: 20px;
+}
+
+.net-table td:last-child {
+	padding-right: 20px;
+}
+
+.net-table tbody tr:hover td {
+	background: color-mix(in srgb, var(--surface-2), var(--ink) 4%);
+}
+
+.net-many {
+	color: var(--ink-3);
+}
+
+.net-hostcell {
+	max-width: 14rem;
+}
+
+.net-down {
+	position: relative;
+	min-width: 7rem;
+}
+
+.net-bar {
+	position: absolute;
+	right: 10px;
+	bottom: 14px;
+	max-width: calc(100% - 20px);
+	height: 3px;
+	border-radius: 2px;
+	background: var(--accent);
+	opacity: 0.7;
+}
+
+.net-creds {
+	max-width: 10rem;
+	white-space: normal;
+}
+
+.net-cred {
+	display: inline-block;
+	margin: 2px 4px 2px 0;
+	padding: 0 8px;
+	border-radius: 999px;
+	background: color-mix(in srgb, var(--ink) 7%, transparent);
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+	line-height: 22px;
+	white-space: nowrap;
+}
+
+@media (max-width: 900px) {
+	.net-totals {
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+	}
+
+	.net-totals > div {
+		box-shadow: -1px -1px 0 var(--line-strong);
+	}
+
+	.net-totals-scope {
+		grid-column: 1 / -1;
+	}
+
+}
+
+.net-table .net-sandbox {
+	max-width: 10rem;
+}
+
+
+/* A filter chip (filter-chip.tsx): icon, the filter's name dim, what it keeps, a chevron. */
+.fchip-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 36px;
+	padding: 0 10px 0 12px;
+	border: 1px solid var(--seg-edge);
+	border-radius: 10px;
+	background: var(--seg-track);
+	color: var(--ink-3);
+	font: inherit;
+	font-size: var(--fs-sm);
+	white-space: nowrap;
+	cursor: pointer;
+	transition: background-color var(--m-fast, 150ms) var(--m-out, ease-out), color var(--m-fast, 150ms) var(--m-out, ease-out);
+}
+
+.fchip-btn:hover,
+.fchip-btn[aria-expanded="true"] {
+	background: color-mix(in srgb, var(--seg-track), var(--ink) 5%);
+	color: var(--ink-2);
+}
+
+.fchip-value {
+	max-width: 16ch;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--ink);
+}
+
+.fchip-btn.active {
+	border-color: var(--line-strong);
+}
+
+.fchip-menu {
+	position: fixed;
+	/* safe-area: placed beside its chip by script, within the window */
+	right: auto;
+	width: max-content;
+	min-width: 200px;
+	/* The page gutter on both sides (filter-chip-text GUTTER). */
+	max-width: calc(100vw - 32px);
+}
+
+.fchip-item {
+	min-height: 34px;
+	gap: 10px;
+	padding: 0 10px;
+	font-size: var(--fs-sm);
+}
+
+.fchip-mark {
+	display: grid;
+	place-items: center;
+	flex: none;
+	width: 16px;
+	height: 16px;
+	color: var(--ink);
+}
+
+.fchip-mark.box {
+	border-radius: 4px;
+	box-shadow: inset 0 0 0 1.5px var(--ink-3);
+}
+
+.fchip-item[aria-checked="true"] .fchip-mark.box {
+	background: var(--ink);
+	box-shadow: none;
+	color: var(--surface);
+}
+
+/* The controls after the search: in the same row on a wide screen; on a phone, one row under the search that scrolls sideways. */
+.net-opts {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+	min-width: 0;
+}
+
+@media (max-width: 719px) {
+	.net-tools {
+		flex-direction: column;
+		flex-wrap: nowrap;
+		align-items: stretch;
+		width: 100%;
+	}
+
+	.net-find {
+		flex: none;
+	}
+
+	.net-opts {
+		overflow-x: auto;
+		scrollbar-width: none;
+		margin-inline: calc(-1 * var(--s4));
+		padding-inline: var(--s4);
+	}
+
+	.net-opts::-webkit-scrollbar {
+		display: none;
+	}
+
+	.net-opts > * {
+		flex: none;
+	}
+
+	.net-opts .net-sep {
+		display: none;
+	}
+}
+
+/* A row opens its calls in the details panel. */
+.net-table tbody tr.net-row {
+	cursor: pointer;
+}
+
+.net-table tbody tr.net-row:focus-visible {
+	outline: 1.5px solid var(--focus);
+	outline-offset: -1.5px;
+}
+
+.net-table tbody tr.is-open td {
+	background: color-mix(in srgb, var(--surface-2), var(--ink) 7%);
+}
+
+/* The details panel: the row's host and where, its facts, then each call with its time, newest first. */
+.net-detail {
+	position: fixed;
+	top: 0;
+	right: 0;
+	bottom: 0;
+	z-index: 40;
+	display: flex;
+	flex-direction: column;
+	gap: var(--s4);
+	width: min(520px, 100vw);
+	padding: calc(24px + var(--safe-t)) calc(24px + var(--safe-r)) calc(24px + var(--safe-b)) 24px;
+	overflow-y: auto;
+	background: var(--surface);
+	box-shadow: inset 1px 0 0 var(--line-strong), -24px 0 60px -20px rgb(0 0 0 / 0.6);
+	animation: net-detail-in 220ms var(--m-out, ease-out);
+}
+
+@keyframes net-detail-in {
+	from {
+		transform: translateX(24px);
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.net-detail {
+		animation: none;
+	}
+}
+
+.net-detail-head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--s3);
+}
+
+.net-detail-head h2 {
+	margin: 0;
+	font-size: var(--fs-lg);
+	font-weight: var(--weight-medium);
+	overflow-wrap: anywhere;
+}
+
+.net-detail-head p {
+	margin: 4px 0 0;
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+}
+
+.net-detail-facts {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+	gap: 1px;
+	margin: 0;
+	overflow: hidden;
+	border-radius: 12px;
+	background: var(--line);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
+}
+
+.net-detail-facts > div {
+	padding: 12px 14px;
+	background: var(--surface-2);
+}
+
+.net-detail-facts dt {
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.net-detail-facts dd {
+	margin: 4px 0 0;
+	font-size: var(--fs-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.net-detail-facts .bad dd {
+	color: var(--danger);
+}
+
+.net-calls {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.net-calls li {
+	display: grid;
+	grid-template-columns: 76px 64px minmax(0, 1fr);
+	gap: var(--s3);
+	align-items: baseline;
+	padding: 10px 0;
+	border-top: var(--seam) solid var(--line);
+	font-size: var(--fs-sm);
+}
+
+.net-calls time {
+	display: flex;
+	flex-direction: column;
+	font-variant-numeric: tabular-nums;
+}
+
+.net-calls time small {
+	margin-top: 2px;
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+}
+
+.net-call-kind {
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.net-call-what {
+	overflow-wrap: anywhere;
+	color: var(--ink-2);
+}
+
+.net-calls li.is-refused :is(.net-call-kind, .net-call-what) {
+	color: var(--danger);
+}
+
+.net-calls-sum {
+	margin: 0 0 calc(-1 * var(--s2));
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+/* ---------- As in the designs: one Filters button, Blocked only with a red dot, four summary cards, a slim table. ---------- */
+
+.net-page {
+	max-width: 1120px;
+}
+
+.net-page .page-head h1 {
+	font-size: var(--fs-3xl);
+}
+
+.filters .fchip-btn {
+	color: var(--ink-2);
+}
+
+.filters-n {
+	min-width: 18px;
+	padding: 0 5px;
+	border-radius: 9px;
+	background: var(--ink);
+	color: var(--surface);
+	font: var(--weight-medium) var(--fs-2xs) / 18px var(--font-mono);
+	text-align: center;
+}
+
+.filters-menu {
+	min-width: 240px;
+	padding: 6px;
+}
+
+.filters-sec + .filters-sec {
+	margin-top: 4px;
+	padding-top: 4px;
+	border-top: 1px solid var(--line);
+}
+
+.filters-title {
+	margin: 0;
+	padding: 8px 10px 4px;
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+}
+
+.net-blocked-btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	height: 36px;
+	padding: 0 12px;
+	border: 1px solid var(--seg-edge);
+	border-radius: 9px;
+	background: transparent;
+	color: var(--ink-2);
+	font: inherit;
+	font-size: var(--fs-xs);
+	cursor: pointer;
+}
+
+.net-blocked-btn i {
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--danger);
+}
+
+.net-blocked-btn.on {
+	border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+	background: color-mix(in srgb, var(--danger) 8%, transparent);
+	color: var(--ink);
+}
+
+.net-sums {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	margin: 0 0 var(--s4);
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+}
+
+.net-sums > div {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 16px 20px;
+}
+
+.net-sums > div + div {
+	border-left: 1px solid var(--line);
+}
+
+.net-sums > div.bad {
+	background: color-mix(in srgb, var(--danger) 6%, var(--surface));
+}
+
+.net-sums dt {
+	color: var(--ink-4);
+	font-size: var(--fs-xs);
+}
+
+.net-sums .bad dt,
+.net-sums .net-review {
+	color: color-mix(in srgb, var(--danger) 45%, var(--ink-3));
+}
+
+.net-sums dd {
+	margin: 0;
+	color: var(--ink);
+	font-size: var(--fs-xl);
+	font-weight: var(--weight-medium);
+	letter-spacing: -0.02em;
+	font-variant-numeric: tabular-nums;
+}
+
+.net-sums .bad dd {
+	color: var(--danger);
+}
+
+.net-sums dd small {
+	color: var(--ink-3);
+	font-size: var(--fs-sm);
+	font-weight: var(--weight-regular);
+	letter-spacing: 0;
+}
+
+.net-sums p {
+	margin: 0;
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+}
+
+.net-review {
+	align-self: flex-start;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--fs-2xs);
+	cursor: pointer;
+}
+
+.net-review:hover {
+	color: var(--danger);
+	text-decoration: underline;
+	text-underline-offset: 3px;
+}
+
+/* The table: no tinted cells, quiet headings, rows 12px tall in padding. */
+.net-page .net-table {
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: transparent;
+	box-shadow: none;
+}
+
+.net-page .net-table thead th {
+	height: 44px;
+	background: var(--surface);
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+	border-bottom: 1px solid var(--line);
+}
+
+.net-page .net-table th.sorted .net-sort {
+	color: var(--ink);
+}
+
+.net-page .net-table td {
+	height: auto;
+	padding-block: 12px;
+	background: transparent;
+	font-size: var(--fs-xs);
+}
+
+.net-page .net-table tbody tr + tr td {
+	border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+}
+
+.net-page .net-table tbody tr:hover td,
+.net-page .net-table tbody tr.is-open td {
+	background: color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+.net-sb {
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	min-width: 0;
+	max-width: 22rem;
+}
+
+.net-sb-top {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	color: var(--ink);
+	font-size: var(--fs-sm);
+}
+
+.net-machine-chip {
+	flex: none;
+	padding: 1px 6px;
+	border-radius: 5px;
+	background: var(--surface-3);
+	color: var(--ink-3);
+	font-size: var(--fs-2xs);
+}
+
+.net-sb small {
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+}
+
+.net-page .net-hostcell {
+	color: var(--ink-2);
+}
+
+.net-zero {
+	color: var(--ink-4);
+}
+
+.net-page .net-down {
+	min-width: 150px;
+}
+
+.net-page .net-down > span.mono {
+	display: block;
+}
+
+.net-bar-track {
+	display: block;
+	height: 3px;
+	margin-top: 5px;
+	overflow: hidden;
+	border-radius: 3px;
+	background: var(--line-strong);
+}
+
+.net-bar-track i {
+	display: block;
+	height: 100%;
+	border-radius: 3px;
+	background: var(--ink-2);
+}
+
+.net-page .net-cred {
+	padding: 2px 8px;
+	border-radius: 6px;
+	background: var(--surface-3);
+	color: var(--ink-2);
+	font-size: var(--fs-2xs);
+}
+
+.net-page .net-cred.warm {
+	background: color-mix(in srgb, #e8a07a 14%, transparent);
+	color: color-mix(in srgb, #e8a07a 60%, var(--ink));
+}
+
+@media (max-width: 900px) {
+	.net-sums {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.net-sums > div:nth-child(3) {
+		border-left: 0;
+	}
+
+	.net-sums > div:nth-child(n + 3) {
+		border-top: 1px solid var(--line);
+	}
+}

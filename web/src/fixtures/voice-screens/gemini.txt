@@ -1,0 +1,22 @@
+ ███            █████████  ██████████ ██████   ██████ █████ ██████   █████ █████
+░░░███         ███░░░░░███░░███░░░░░█░░██████ ██████ ░░███ ░░██████ ░░███ ░░███
+
+Tips for getting started:
+1. Ask questions, edit files, or run commands.
+2. Be specific for the best results.
+
+> what does the build script do
+
+ ╭──────────────────────────────────────────────────────────────╮
+ │ ✓  ReadFile scripts/package.sh                               │
+ ╰──────────────────────────────────────────────────────────────╯
+✦ It builds a release into dist/ and writes an install script next to it.
+  The script checks the download's SHA-256 before installing.
+
+⠏ Counting electrons... (esc to cancel, 7s)
+
+Using: 1 GEMINI.md file
+╭──────────────────────────────────────────────────────────────────╮
+│ >   Type your message or @path/to/file                           │
+╰──────────────────────────────────────────────────────────────────╯
+~/workspace/dine (main*)      no sandbox (see /docs)      gemini-2.5-pro (98% context left)

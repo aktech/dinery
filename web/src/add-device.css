@@ -1,0 +1,46 @@
+/* Add a device (docs/pairing.md). */
+.add-device-head {
+	display: flex;
+	align-items: center;
+	gap: var(--s2);
+}
+
+.add-device-head strong {
+	flex: 1;
+}
+
+.add-device-row {
+	display: flex;
+	gap: var(--s2);
+}
+
+.add-device-row .input {
+	flex: 1;
+	min-width: 0;
+}
+
+.add-device-code {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+}
+
+.add-device-found {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+}
+
+.add-device {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s3);
+}
+
+.add-device-qr {
+	width: min(260px, 100%);
+	aspect-ratio: 1;
+	align-self: center;
+	border-radius: var(--r-control);
+	shape-rendering: crispEdges;
+}

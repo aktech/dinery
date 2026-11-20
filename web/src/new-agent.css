@@ -1,0 +1,384 @@
+/* New agent as in the designs: the question as the title with Start from beside it, the prompt in one card with
+   Add repository and Attach files under it, the agents as a grid, the settings as rows under one toggle, and the
+   start line at the end of the form rather than pinned to the window. */
+
+.na-page {
+	max-width: 760px;
+	margin-inline: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 28px;
+}
+
+.na-head {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px;
+	flex-wrap: wrap;
+}
+
+.na-head h1 {
+	margin: 0;
+	font-size: var(--fs-3xl);
+	font-weight: var(--weight-medium);
+	letter-spacing: -0.02em;
+}
+
+.na-from.cbx-trigger,
+.na-page .na-from {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	width: auto;
+	height: 32px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	box-shadow: none;
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.na-from-v {
+	color: var(--ink);
+}
+
+.na-def {
+	margin: -16px 0 0;
+	color: var(--ink-3);
+}
+
+/* The prompt card. */
+.na-compose {
+	display: flex;
+	flex-direction: column;
+	border: 1px solid var(--line-strong);
+	border-radius: 16px;
+	background: var(--surface-2);
+}
+
+.na-compose > .field {
+	gap: 0;
+	margin: 0;
+}
+
+.na-compose > .field > label {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip: rect(0 0 0 0);
+	white-space: nowrap;
+}
+
+.na-compose .textarea {
+	min-height: 140px;
+	padding: 18px 20px 8px;
+	border: 0;
+	border-radius: 16px 16px 0 0;
+	background: transparent;
+	box-shadow: none;
+	font-size: var(--fs-input);
+	line-height: 1.55;
+}
+
+/* The prompt card is the mic's box (dictate-field.css): no second border, the text and the footer row padded as the card. */
+.na-compose .dictate {
+	border: 0;
+	border-radius: 16px 16px 0 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.na-compose .dictate > textarea.textarea {
+	min-height: 140px;
+	padding: 18px 20px 8px;
+}
+
+.na-compose .dictate > .attached {
+	padding: 0 20px 4px;
+}
+
+.na-compose .dictate-foot {
+	padding: 10px 12px 12px;
+}
+
+.na-compose .textarea:focus {
+	outline: none;
+	box-shadow: none;
+}
+
+.na-compose:focus-within {
+	border-color: var(--ink-4);
+}
+
+.na-compose .attach-row {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin: 0;
+}
+
+.na-compose .attach-row .btn {
+	height: 32px;
+	min-height: 32px;
+	padding: 0 10px;
+	border: 1px solid var(--line-strong);
+	border-radius: 8px;
+	background: transparent;
+	color: var(--ink-2);
+	font-size: var(--fs-xs);
+}
+
+.na-compose .attach-row .hint {
+	margin: 0 0 0 4px;
+	color: var(--ink-4);
+	font-size: var(--fs-2xs);
+}
+
+.na-repos {
+	padding: 4px 12px 14px;
+	border-top: 1px solid var(--line);
+}
+
+/* The agents: four across. */
+.na-page .choices {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.na-page .choice {
+	min-height: 56px;
+	padding: 10px 12px;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+	background: var(--surface-2);
+}
+
+.na-page .choice[aria-pressed="true"] {
+	border-color: var(--ink);
+}
+
+.na-page .field > .label {
+	color: var(--ink);
+	font-size: var(--fs-sm);
+	font-weight: var(--weight-medium);
+}
+
+.na-page .field > .label > svg {
+	display: none;
+}
+
+/* The settings: one toggle, then rows that open in place. */
+.na-settings-toggle {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ink);
+	font: inherit;
+	font-size: var(--fs-sm);
+	font-weight: var(--weight-medium);
+	cursor: pointer;
+}
+
+.na-settings-toggle span {
+	color: var(--ink-4);
+	font-size: var(--fs-xs);
+	font-weight: var(--weight-regular);
+}
+
+.na-settings-toggle svg {
+	transition: transform var(--m-fast, 150ms) var(--m-out, ease-out);
+}
+
+.na-settings-toggle[aria-expanded="true"] svg {
+	transform: rotate(90deg);
+}
+
+.na-settings {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+	margin-top: -16px;
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: 12px;
+}
+
+.na-settings[hidden] {
+	display: none;
+}
+
+.na-settings > .disclosure {
+	margin: 0;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.na-settings > .disclosure + .disclosure {
+	border-top: 1px solid var(--line);
+}
+
+.na-settings .disclosure-head {
+	gap: 12px;
+	min-height: 0;
+	padding: 14px 16px;
+}
+
+.na-settings .disclosure-icon {
+	display: none;
+}
+
+.na-settings .disclosure-title {
+	flex: none;
+	width: 96px;
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+	font-weight: var(--weight-regular);
+}
+
+.na-settings .disclosure-value {
+	flex: 1;
+	min-width: 0;
+	color: var(--ink);
+	font-size: var(--fs-xs);
+}
+
+.na-settings .disclosure-body {
+	padding: 0 16px 16px 124px;
+}
+
+/* The start line: right under the form, over a rule as wide as the form's column (880px less its 40px sides); the
+   summary and a compact Start at the right. The form no longer grows to the window's height, which kept it at the
+   bottom. */
+.na-page.content.form {
+	flex: none;
+	padding-bottom: 28px;
+}
+
+.na-start.actionbar {
+	position: static;
+	box-sizing: border-box;
+	width: calc(100% - 80px);
+	max-width: 800px;
+	margin: 0 auto 48px;
+	padding: 20px 0 0;
+	gap: 16px;
+	border: 0;
+	border-top: 1px solid var(--line);
+	background: transparent;
+	box-shadow: none;
+}
+
+.na-start.actionbar > .start-summary {
+	color: var(--ink-3);
+	font-size: var(--fs-xs);
+}
+
+.na-start.actionbar > .btn {
+	min-width: 0;
+	height: 42px;
+	padding: 0 8px 0 18px;
+	border-radius: 10px;
+}
+
+.na-start.actionbar::before {
+	display: none;
+}
+
+@media (max-width: 719px) {
+	.na-page .choices {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.na-settings .disclosure-body {
+		padding-left: 16px;
+	}
+
+	.na-start.actionbar {
+		width: calc(100% - 32px);
+	}
+}
+
+/* The agents' field sits on the page, not in a card; four show until Show all, and the chosen one always does. */
+.na-agents {
+	position: relative;
+}
+
+.na-agents > .field {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+.na-agents:not(.all) .choice:nth-child(n + 5):not([aria-pressed="true"]) {
+	display: none;
+}
+
+.na-all {
+	position: absolute;
+	top: 0;
+	right: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--ink-3);
+	font: inherit;
+	font-size: var(--fs-xs);
+	cursor: pointer;
+}
+
+.na-all:hover {
+	color: var(--ink);
+}
+
+/* The toggle's chevron (drawn pointing right) turns down when open. */
+.na-settings-toggle svg {
+	transform: none;
+}
+
+.na-settings-toggle[aria-expanded="true"] svg {
+	transform: rotate(90deg);
+}
+
+.na-settings .disclosure-value::before {
+	display: none;
+}
+
+/* Bring work from my computer: the handoff line and what it does, under its toggle. */
+.na-handoff {
+	display: flex;
+	flex-direction: column;
+	gap: var(--s2);
+	margin-top: -16px;
+}
+
+.na-handoff[hidden] {
+	display: none;
+}
+
+/* On a phone its second words go under it, not squeezed beside it. */
+.na-handoff-toggle {
+	flex-wrap: wrap;
+	text-align: left;
+}
+
+/* A chosen repository leads with its owner's avatar, as in the list it was picked from. */
+.repo-chip {
+	padding-left: 10px;
+}
+
+.repo-chip > :first-child {
+	flex: none;
+}

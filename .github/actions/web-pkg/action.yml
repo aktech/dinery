@@ -1,0 +1,61 @@
+name: web-pkg
+description: The web app's wasm client in web/pkg, restored from the Actions cache when nothing it is built from changed; otherwise built with a cached toolchain and target and the prebuilt, checksummed wasm-bindgen
+runs:
+  using: composite
+  steps:
+    # Everything the wasm client is built from. A hit skips Rust entirely.
+    - id: pkg
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: web/pkg
+        key: wasm-pkg-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/dine-web/**', 'crates/dine-proto/**') }}
+    - if: steps.pkg.outputs.cache-hit != 'true'
+      uses: ./.github/actions/rustup
+    # cargo's target dir, keyed on the dependencies and then the sources,
+    # so a miss starts from the newest build. The paths match the caches
+    # the web jobs saved before this action, which a miss can restore.
+    - if: steps.pkg.outputs.cache-hit != 'true'
+      id: target
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/bin/wasm-bindgen
+          target
+        key: web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', '.cargo/config.toml', 'crates/dine-web/**', 'crates/dine-proto/**') }}
+        restore-keys: |
+          web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+          web-
+    - if: steps.pkg.outputs.cache-hit != 'true'
+      shell: bash
+      env:
+        WASM_BINDGEN_VERSION: 0.2.130
+        WASM_BINDGEN_SHA256: 9687f3bb551b9f66f37ed32a40d7913a00f7962db653054e56857bc306c3227f
+      run: |
+        set -euo pipefail
+        # The release build from wasm-bindgen's own release workflow, not
+        # `cargo install` (minutes of compiling every run).
+        tmp=$(mktemp -d)
+        name=wasm-bindgen-$WASM_BINDGEN_VERSION-x86_64-unknown-linux-musl
+        curl -fsSL --retry 3 -o "$tmp/wb.tar.gz" "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WASM_BINDGEN_VERSION/$name.tar.gz"
+        echo "$WASM_BINDGEN_SHA256  $tmp/wb.tar.gz" | sha256sum -c -
+        tar -xzf "$tmp/wb.tar.gz" -C "$tmp" "$name/wasm-bindgen"
+        scripts/ci/in-time.sh cargo build --locked --release -p dine-web --target wasm32-unknown-unknown
+        "$tmp/$name/wasm-bindgen" --target web --out-dir web/pkg target/wasm32-unknown-unknown/release/dine_web.wasm
+    # Both saved at once, not at the end of the job, so a later failure or
+    # timeout in the job still leaves them for the next run.
+    - if: steps.pkg.outputs.cache-hit != 'true' && steps.target.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/bin/wasm-bindgen
+          target
+        key: ${{ steps.target.outputs.cache-primary-key }}
+    - if: steps.pkg.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: web/pkg
+        key: ${{ steps.pkg.outputs.cache-primary-key }}

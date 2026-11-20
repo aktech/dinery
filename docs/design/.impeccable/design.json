@@ -1,0 +1,811 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-23T12:00:00+00:00",
+  "title": "Design System: dine",
+  "extensions": {
+    "colorMeta": {
+      "amber": {
+        "role": "primary",
+        "displayName": "Mark Amber",
+        "canonical": "#ffb547",
+        "tonalRamp": [
+          "oklch(15% 0.022 73)",
+          "oklch(26% 0.022 73)",
+          "oklch(38% 0.043 73)",
+          "oklch(49% 0.070 73)",
+          "oklch(61% 0.097 73)",
+          "oklch(72% 0.124 73)",
+          "oklch(84% 0.146 73)",
+          "oklch(95% 0.119 73)"
+        ]
+      },
+      "coral": {
+        "role": "primary",
+        "displayName": "Mark Coral",
+        "canonical": "#ff6f61",
+        "tonalRamp": [
+          "oklch(15% 0.027 28)",
+          "oklch(26% 0.050 28)",
+          "oklch(38% 0.082 28)",
+          "oklch(49% 0.115 28)",
+          "oklch(61% 0.148 28)",
+          "oklch(72% 0.177 28)",
+          "oklch(84% 0.144 28)",
+          "oklch(95% 0.111 28)"
+        ]
+      },
+      "signal-blue": {
+        "role": "primary",
+        "displayName": "Signal Blue",
+        "canonical": "#3d63dd",
+        "tonalRamp": [
+          "oklch(15% 0.071 267)",
+          "oklch(26% 0.106 267)",
+          "oklch(38% 0.141 267)",
+          "oklch(49% 0.176 267)",
+          "oklch(61% 0.172 267)",
+          "oklch(72% 0.137 267)",
+          "oklch(84% 0.102 267)",
+          "oklch(95% 0.067 267)"
+        ]
+      },
+      "brand-ink": {
+        "role": "primary",
+        "displayName": "Brand Ink",
+        "canonical": "#14181d",
+        "tonalRamp": [
+          "oklch(15% 0.011 254)",
+          "oklch(26% 0.011 254)",
+          "oklch(38% 0.008 254)",
+          "oklch(49% 0.006 254)",
+          "oklch(61% 0.004 254)",
+          "oklch(72% 0.002 254)",
+          "oklch(84% 0.002 254)",
+          "oklch(95% 0.002 254)"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Enamel Ground",
+        "canonical": "#f6f7f5",
+        "tonalRamp": [
+          "oklch(15% 0.000 128)",
+          "oklch(26% 0.000 128)",
+          "oklch(38% 0.000 128)",
+          "oklch(49% 0.001 128)",
+          "oklch(61% 0.001 128)",
+          "oklch(72% 0.002 128)",
+          "oklch(84% 0.002 128)",
+          "oklch(95% 0.003 128)"
+        ]
+      },
+      "surface": {
+        "role": "neutral",
+        "displayName": "Plate White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(15% 0.000 90)",
+          "oklch(26% 0.000 90)",
+          "oklch(38% 0.000 90)",
+          "oklch(49% 0.000 90)",
+          "oklch(61% 0.000 90)",
+          "oklch(72% 0.000 90)",
+          "oklch(84% 0.000 90)",
+          "oklch(95% 0.000 90)"
+        ]
+      },
+      "surface-2": {
+        "role": "neutral",
+        "displayName": "Platform Grey",
+        "canonical": "#eef0ec",
+        "tonalRamp": [
+          "oklch(15% 0.001 129)",
+          "oklch(26% 0.001 129)",
+          "oklch(38% 0.001 129)",
+          "oklch(49% 0.002 129)",
+          "oklch(61% 0.003 129)",
+          "oklch(72% 0.004 129)",
+          "oklch(84% 0.005 129)",
+          "oklch(95% 0.006 129)"
+        ]
+      },
+      "surface-3": {
+        "role": "neutral",
+        "displayName": "Worn Grey",
+        "canonical": "#e2e5e0",
+        "tonalRamp": [
+          "oklch(15% 0.001 132)",
+          "oklch(26% 0.001 132)",
+          "oklch(38% 0.001 132)",
+          "oklch(49% 0.002 132)",
+          "oklch(61% 0.004 132)",
+          "oklch(72% 0.005 132)",
+          "oklch(84% 0.006 132)",
+          "oklch(95% 0.007 132)"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Seam",
+        "canonical": "#d3d8d1",
+        "tonalRamp": [
+          "oklch(15% 0.002 137)",
+          "oklch(26% 0.002 137)",
+          "oklch(38% 0.002 137)",
+          "oklch(49% 0.004 137)",
+          "oklch(61% 0.006 137)",
+          "oklch(72% 0.008 137)",
+          "oklch(84% 0.010 137)",
+          "oklch(95% 0.010 137)"
+        ]
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Seam",
+        "canonical": "#aeb5ad",
+        "tonalRamp": [
+          "oklch(15% 0.002 142)",
+          "oklch(26% 0.003 142)",
+          "oklch(38% 0.005 142)",
+          "oklch(49% 0.008 142)",
+          "oklch(61% 0.010 142)",
+          "oklch(72% 0.013 142)",
+          "oklch(84% 0.012 142)",
+          "oklch(95% 0.010 142)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#14181d",
+        "tonalRamp": [
+          "oklch(15% 0.011 254)",
+          "oklch(26% 0.011 254)",
+          "oklch(38% 0.008 254)",
+          "oklch(49% 0.006 254)",
+          "oklch(61% 0.004 254)",
+          "oklch(72% 0.002 254)",
+          "oklch(84% 0.002 254)",
+          "oklch(95% 0.002 254)"
+        ]
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Ink 2",
+        "canonical": "#3c434c",
+        "tonalRamp": [
+          "oklch(15% 0.011 255)",
+          "oklch(26% 0.015 255)",
+          "oklch(38% 0.018 255)",
+          "oklch(49% 0.015 255)",
+          "oklch(61% 0.011 255)",
+          "oklch(72% 0.008 255)",
+          "oklch(84% 0.005 255)",
+          "oklch(95% 0.003 255)"
+        ]
+      },
+      "ink-3": {
+        "role": "neutral",
+        "displayName": "Ink 3",
+        "canonical": "#5d6570",
+        "tonalRamp": [
+          "oklch(15% 0.009 256)",
+          "oklch(26% 0.012 256)",
+          "oklch(38% 0.016 256)",
+          "oklch(49% 0.020 256)",
+          "oklch(61% 0.017 256)",
+          "oklch(72% 0.013 256)",
+          "oklch(84% 0.009 256)",
+          "oklch(95% 0.006 256)"
+        ]
+      },
+      "ink-4": {
+        "role": "neutral",
+        "displayName": "Ink 4",
+        "canonical": "#8a919a",
+        "tonalRamp": [
+          "oklch(15% 0.003 255)",
+          "oklch(26% 0.006 255)",
+          "oklch(38% 0.009 255)",
+          "oklch(49% 0.012 255)",
+          "oklch(61% 0.014 255)",
+          "oklch(72% 0.014 255)",
+          "oklch(84% 0.011 255)",
+          "oklch(95% 0.008 255)"
+        ]
+      },
+      "route-off": {
+        "role": "neutral",
+        "displayName": "Closed Line Grey",
+        "canonical": "#a3a9a2",
+        "tonalRamp": [
+          "oklch(15% 0.002 141)",
+          "oklch(26% 0.003 141)",
+          "oklch(38% 0.005 141)",
+          "oklch(49% 0.008 141)",
+          "oklch(61% 0.010 141)",
+          "oklch(72% 0.012 141)",
+          "oklch(84% 0.010 141)",
+          "oklch(95% 0.008 141)"
+        ]
+      },
+      "accent-text": {
+        "role": "state",
+        "displayName": "Signal Blue Text",
+        "canonical": "#2d4fc0",
+        "tonalRamp": [
+          "oklch(15% 0.087 267)",
+          "oklch(26% 0.121 267)",
+          "oklch(38% 0.154 267)",
+          "oklch(49% 0.176 267)",
+          "oklch(61% 0.143 267)",
+          "oklch(72% 0.110 267)",
+          "oklch(84% 0.076 267)",
+          "oklch(95% 0.043 267)"
+        ]
+      },
+      "accent-soft": {
+        "role": "state",
+        "displayName": "Signal Blue Tint",
+        "canonical": "#e5ebfb",
+        "tonalRamp": [
+          "oklch(15% 0.003 269)",
+          "oklch(26% 0.003 269)",
+          "oklch(38% 0.003 269)",
+          "oklch(49% 0.006 269)",
+          "oklch(61% 0.011 269)",
+          "oklch(72% 0.015 269)",
+          "oklch(84% 0.019 269)",
+          "oklch(95% 0.022 269)"
+        ]
+      },
+      "action-hover": {
+        "role": "state",
+        "displayName": "Ink Plate Hover",
+        "canonical": "#2b313a",
+        "tonalRamp": [
+          "oklch(15% 0.014 258)",
+          "oklch(26% 0.017 258)",
+          "oklch(38% 0.016 258)",
+          "oklch(49% 0.013 258)",
+          "oklch(61% 0.010 258)",
+          "oklch(72% 0.006 258)",
+          "oklch(84% 0.003 258)",
+          "oklch(95% 0.003 258)"
+        ]
+      },
+      "needs": {
+        "role": "state",
+        "displayName": "Needs Text",
+        "canonical": "#8a5100",
+        "tonalRamp": [
+          "oklch(15% 0.050 65)",
+          "oklch(26% 0.070 65)",
+          "oklch(38% 0.090 65)",
+          "oklch(49% 0.109 65)",
+          "oklch(61% 0.089 65)",
+          "oklch(72% 0.069 65)",
+          "oklch(84% 0.049 65)",
+          "oklch(95% 0.029 65)"
+        ]
+      },
+      "needs-soft": {
+        "role": "state",
+        "displayName": "Needs Tint",
+        "canonical": "#fff1d6",
+        "tonalRamp": [
+          "oklch(15% 0.006 84)",
+          "oklch(26% 0.006 84)",
+          "oklch(38% 0.006 84)",
+          "oklch(49% 0.010 84)",
+          "oklch(61% 0.017 84)",
+          "oklch(72% 0.024 84)",
+          "oklch(84% 0.031 84)",
+          "oklch(95% 0.038 84)"
+        ]
+      },
+      "on-board": {
+        "role": "state",
+        "displayName": "Board Ink",
+        "canonical": "#1d1405",
+        "tonalRamp": [
+          "oklch(15% 0.028 80)",
+          "oklch(26% 0.028 80)",
+          "oklch(38% 0.022 80)",
+          "oklch(49% 0.016 80)",
+          "oklch(61% 0.011 80)",
+          "oklch(72% 0.005 80)",
+          "oklch(84% 0.005 80)",
+          "oklch(95% 0.005 80)"
+        ]
+      },
+      "on-board-2": {
+        "role": "state",
+        "displayName": "Board Ink 2",
+        "canonical": "#4a3612",
+        "tonalRamp": [
+          "oklch(15% 0.040 79)",
+          "oklch(26% 0.051 79)",
+          "oklch(38% 0.055 79)",
+          "oklch(49% 0.045 79)",
+          "oklch(61% 0.034 79)",
+          "oklch(72% 0.023 79)",
+          "oklch(84% 0.013 79)",
+          "oklch(95% 0.009 79)"
+        ]
+      },
+      "danger": {
+        "role": "state",
+        "displayName": "Danger Text",
+        "canonical": "#bf2f27",
+        "tonalRamp": [
+          "oklch(15% 0.071 28)",
+          "oklch(26% 0.104 28)",
+          "oklch(38% 0.137 28)",
+          "oklch(49% 0.171 28)",
+          "oklch(61% 0.160 28)",
+          "oklch(72% 0.127 28)",
+          "oklch(84% 0.093 28)",
+          "oklch(95% 0.060 28)"
+        ]
+      },
+      "danger-mark": {
+        "role": "state",
+        "displayName": "Danger Mark",
+        "canonical": "#e0463c",
+        "tonalRamp": [
+          "oklch(15% 0.050 28)",
+          "oklch(26% 0.085 28)",
+          "oklch(38% 0.120 28)",
+          "oklch(49% 0.155 28)",
+          "oklch(61% 0.191 28)",
+          "oklch(72% 0.159 28)",
+          "oklch(84% 0.124 28)",
+          "oklch(95% 0.089 28)"
+        ]
+      },
+      "danger-soft": {
+        "role": "state",
+        "displayName": "Danger Tint",
+        "canonical": "#fdebe8",
+        "tonalRamp": [
+          "oklch(15% 0.003 29)",
+          "oklch(26% 0.003 29)",
+          "oklch(38% 0.003 29)",
+          "oklch(49% 0.005 29)",
+          "oklch(61% 0.009 29)",
+          "oklch(72% 0.013 29)",
+          "oklch(84% 0.016 29)",
+          "oklch(95% 0.020 29)"
+        ]
+      },
+      "ok": {
+        "role": "state",
+        "displayName": "OK Text",
+        "canonical": "#1a7a4f",
+        "tonalRamp": [
+          "oklch(15% 0.046 158)",
+          "oklch(26% 0.066 158)",
+          "oklch(38% 0.086 158)",
+          "oklch(49% 0.106 158)",
+          "oklch(61% 0.094 158)",
+          "oklch(72% 0.074 158)",
+          "oklch(84% 0.054 158)",
+          "oklch(95% 0.033 158)"
+        ]
+      },
+      "ok-soft": {
+        "role": "state",
+        "displayName": "OK Tint",
+        "canonical": "#e1f2e9",
+        "tonalRamp": [
+          "oklch(15% 0.003 163)",
+          "oklch(26% 0.003 163)",
+          "oklch(38% 0.003 163)",
+          "oklch(49% 0.006 163)",
+          "oklch(61% 0.010 163)",
+          "oklch(72% 0.014 163)",
+          "oklch(84% 0.018 163)",
+          "oklch(95% 0.021 163)"
+        ]
+      },
+      "term": {
+        "role": "neutral",
+        "displayName": "Terminal Night",
+        "canonical": "#0d1013",
+        "tonalRamp": [
+          "oklch(15% 0.008 248)",
+          "oklch(26% 0.007 248)",
+          "oklch(38% 0.005 248)",
+          "oklch(49% 0.004 248)",
+          "oklch(61% 0.002 248)",
+          "oklch(72% 0.001 248)",
+          "oklch(84% 0.001 248)",
+          "oklch(95% 0.001 248)"
+        ]
+      },
+      "term-ink": {
+        "role": "neutral",
+        "displayName": "Terminal Ink",
+        "canonical": "#e9ecee",
+        "tonalRamp": [
+          "oklch(15% 0.001 236)",
+          "oklch(26% 0.001 236)",
+          "oklch(38% 0.001 236)",
+          "oklch(49% 0.001 236)",
+          "oklch(61% 0.002 236)",
+          "oklch(72% 0.003 236)",
+          "oklch(84% 0.003 236)",
+          "oklch(95% 0.004 236)"
+        ]
+      },
+      "term-2": {
+        "role": "neutral",
+        "displayName": "Dock Night",
+        "canonical": "#161a1f",
+        "tonalRamp": [
+          "oklch(15% 0.008 248)",
+          "oklch(26% 0.007 248)",
+          "oklch(38% 0.005 248)",
+          "oklch(49% 0.004 248)",
+          "oklch(61% 0.002 248)",
+          "oklch(72% 0.001 248)",
+          "oklch(84% 0.001 248)",
+          "oklch(95% 0.001 248)"
+        ]
+      },
+      "term-3": {
+        "role": "neutral",
+        "displayName": "Sheet Night",
+        "canonical": "#20252b",
+        "tonalRamp": [
+          "oklch(15% 0.008 248)",
+          "oklch(26% 0.007 248)",
+          "oklch(38% 0.005 248)",
+          "oklch(49% 0.004 248)",
+          "oklch(61% 0.002 248)",
+          "oklch(72% 0.001 248)",
+          "oklch(84% 0.001 248)",
+          "oklch(95% 0.001 248)"
+        ]
+      },
+      "term-line": {
+        "role": "neutral",
+        "displayName": "Night Seam",
+        "canonical": "#2b3138",
+        "tonalRamp": [
+          "oklch(15% 0.008 248)",
+          "oklch(26% 0.007 248)",
+          "oklch(38% 0.005 248)",
+          "oklch(49% 0.004 248)",
+          "oklch(61% 0.002 248)",
+          "oklch(72% 0.001 248)",
+          "oklch(84% 0.001 248)",
+          "oklch(95% 0.001 248)"
+        ]
+      },
+      "term-ink-2": {
+        "role": "neutral",
+        "displayName": "Night Ink Secondary",
+        "canonical": "#aab1b9",
+        "tonalRamp": [
+          "oklch(15% 0.008 248)",
+          "oklch(26% 0.007 248)",
+          "oklch(38% 0.005 248)",
+          "oklch(49% 0.004 248)",
+          "oklch(61% 0.002 248)",
+          "oklch(72% 0.001 248)",
+          "oklch(84% 0.001 248)",
+          "oklch(95% 0.001 248)"
+        ]
+      },
+      "term-ink-3": {
+        "role": "neutral",
+        "displayName": "Night Ink Quiet",
+        "canonical": "#7d858f",
+        "tonalRamp": [
+          "oklch(15% 0.008 248)",
+          "oklch(26% 0.007 248)",
+          "oklch(38% 0.005 248)",
+          "oklch(49% 0.004 248)",
+          "oklch(61% 0.002 248)",
+          "oklch(72% 0.001 248)",
+          "oklch(84% 0.001 248)",
+          "oklch(95% 0.001 248)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page titles and the start-up error heading."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Headings on sign plates."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Top bar title, board heading, needs-you prompts."
+      },
+      "body-strong": {
+        "displayName": "Body strong",
+        "purpose": "A stop's prompt, two lines max."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Running text; 16px in fields."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Field labels, legends, state lines."
+      },
+      "badge": {
+        "displayName": "Badge",
+        "purpose": "Line badges, status pills, port chips."
+      },
+      "mono": {
+        "displayName": "Mono",
+        "purpose": "Activity lines, commands, terminal, diffs only."
+      }
+    },
+    "shadows": [
+      {
+        "name": "float",
+        "value": "0 4px 10px rgb(20 24 29 / 0.08), 0 28px 60px -20px rgb(20 24 29 / 0.38)",
+        "purpose": "Command palette, toasts, diff overlays."
+      },
+      {
+        "name": "lift",
+        "value": "0 2px 4px rgb(20 24 29 / 0.05), 0 12px 28px -12px rgb(20 24 29 / 0.28)",
+        "purpose": "Small raised panels in Changes."
+      },
+      {
+        "name": "menu",
+        "value": "inset 0 0 0 var(--seam) #3a424b, 0 24px 60px -12px rgb(0 0 0 / 0.7)",
+        "purpose": "The dark menu and phone sheet."
+      },
+      {
+        "name": "seam",
+        "value": "inset 0 0 0 var(--seam) var(--line)",
+        "purpose": "Hairline outline on plates instead of a border (1px, 0.5px at 2dppx)."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Default ease-out for state changes."
+      },
+      {
+        "name": "t-fast",
+        "value": "120ms",
+        "purpose": "Hover and press fills."
+      },
+      {
+        "name": "t-med",
+        "value": "200ms",
+        "purpose": "Switches, fades, checks."
+      },
+      {
+        "name": "t-slow",
+        "value": "420ms",
+        "purpose": "Larger entrances."
+      },
+      {
+        "name": "pulse",
+        "value": "1.9s cubic-bezier(0.45, 0, 0.55, 1) infinite",
+        "purpose": "Light running down a working agent's line segment; static under reduced motion."
+      },
+      {
+        "name": "arrive",
+        "value": "520ms var(--ease)",
+        "purpose": "A stop's new pictogram plays once on state change."
+      },
+      {
+        "name": "port-arrive",
+        "value": "520ms var(--ease)",
+        "purpose": "A new port's plate turns in once, like a stop changing state; static under reduced motion."
+      },
+      {
+        "name": "sheet-up",
+        "value": "320ms var(--ease)",
+        "purpose": "The phone ports sheet rising from the bottom."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "xs",
+        "value": "480px"
+      },
+      {
+        "name": "sm",
+        "value": "560px"
+      },
+      {
+        "name": "md",
+        "value": "720px"
+      },
+      {
+        "name": "lg",
+        "value": "900px"
+      },
+      {
+        "name": "xl",
+        "value": "1040px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one primary action per screen, an ink sign plate.",
+      "html": "<button class=\"ds-btn ds-btn-primary ds-focus\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.8\" stroke-linecap=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg>New agent</button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #aeb5ad;background:transparent;color:#14181d;font-family:Overpass,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;font-size:15px;font-weight:600;cursor:pointer;transition:background 120ms,border-color 120ms,color 120ms}.ds-btn-primary{background:#14181d;border-color:#14181d;color:#fff}.ds-btn-primary:hover{background:#2b313a;border-color:#2b313a}.ds-btn-primary:active{background:#2b313a}.ds-focus:focus-visible{outline:none;position:relative}.ds-focus:focus-visible::after{content:'';position:absolute;inset:-5px;border:2px solid var(--focus,#3d63dd);border-radius:13px;-webkit-mask:conic-gradient(at 12px 12px,transparent 75%,#000 0) 0 0/calc(100% - 12px) calc(100% - 12px);mask:conic-gradient(at 12px 12px,transparent 75%,#000 0) 0 0/calc(100% - 12px) calc(100% - 12px);pointer-events:none}"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Hairline plate; fills ink when pressed.",
+      "html": "<button class=\"ds-btn2 ds-focus\">Open terminal</button>",
+      "css": ".ds-btn2{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:8px;border:1px solid #aeb5ad;background:transparent;color:#14181d;font-family:Overpass,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;font-size:15px;font-weight:600;cursor:pointer;transition:background 120ms,border-color 120ms,color 120ms}.ds-btn2:hover{background:#eef0ec;border-color:#5d6570}.ds-btn2:active{background:#14181d;border-color:#14181d;color:#f6f7f5}.ds-focus:focus-visible{outline:none;position:relative}.ds-focus:focus-visible::after{content:'';position:absolute;inset:-5px;border:2px solid var(--focus,#3d63dd);border-radius:13px;-webkit-mask:conic-gradient(at 12px 12px,transparent 75%,#000 0) 0 0/calc(100% - 12px) calc(100% - 12px);mask:conic-gradient(at 12px 12px,transparent 75%,#000 0) 0 0/calc(100% - 12px) calc(100% - 12px);pointer-events:none}"
+    },
+    {
+      "name": "Text Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Hairline field; focus turns the line ink and adds signal-blue corner brackets.",
+      "html": "<label class=\"ds-field\"><span>Repository</span><input class=\"ds-input\" placeholder=\"owner/repo\"></label>",
+      "css": ".ds-field{display:flex;flex-direction:column;gap:8px;font-family:Overpass,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;}.ds-field span{font-size:13px;line-height:18px;font-weight:700;color:#3c434c}.ds-input{min-height:44px;padding:10px 12px 8px;border-radius:8px;border:1px solid #aeb5ad;background:#fff;color:#14181d;font:inherit;font-size:16px;line-height:22px;outline:none;transition:border-color 120ms,box-shadow 120ms}.ds-input::placeholder{color:#8a919a}.ds-input:focus{border-image:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40' viewBox='0 0 40 40'%3E%3Cpath d='M1 14V10A9 9 0 0 1 10 1H14M26 1H30A9 9 0 0 1 39 10V14M39 26V30A9 9 0 0 1 30 39H26M14 39H10A9 9 0 0 1 1 30V26' fill='none' stroke='%233d63dd' stroke-width='2'/%3E%3C/svg%3E\") 14 / 14px / 5px stretch;box-shadow:inset 0 0 0 1px #14181d}"
+    },
+    {
+      "name": "Chip",
+      "kind": "chip",
+      "refersTo": "chip",
+      "description": "Machines and repositories to pick; hairline at rest, ink when on.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip ds-focus\" aria-pressed=\"true\"><i style=\"background:#ffb547\"></i>machine-a</button><button class=\"ds-chip ds-focus\" aria-pressed=\"false\"><i style=\"background:#ff6f61\"></i>cloud-vm</button></div>",
+      "css": ".ds-chips{display:flex;gap:8px;flex-wrap:wrap}.ds-chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border-radius:8px;border:1px solid #aeb5ad;background:transparent;color:#14181d;font-family:Overpass,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;font-size:14px;font-weight:600;cursor:pointer;transition:background 120ms,color 120ms,border-color 120ms}.ds-chip i{width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1px rgb(0 0 0 / .2)}.ds-chip:hover:not([aria-pressed=true]){background:#eef0ec}.ds-chip[aria-pressed=true]{background:#14181d;border-color:#14181d;color:#f6f7f5}.ds-focus:focus-visible{outline:none;position:relative}.ds-focus:focus-visible::after{content:'';position:absolute;inset:-5px;border:2px solid var(--focus,#3d63dd);border-radius:13px;-webkit-mask:conic-gradient(at 12px 12px,transparent 75%,#000 0) 0 0/calc(100% - 12px) calc(100% - 12px);mask:conic-gradient(at 12px 12px,transparent 75%,#000 0) 0 0/calc(100% - 12px) calc(100% - 12px);pointer-events:none}"
+    },
+    {
+      "name": "Top Bar",
+      "kind": "nav",
+      "refersTo": "",
+      "description": "Sticky bar on the ground: mark, search jump, the one primary.",
+      "html": "<header class=\"ds-bar\"><svg width=\"28\" height=\"28\" viewBox=\"0 0 48 48\"><rect x=\"14\" y=\"2\" width=\"32\" height=\"32\" rx=\"7\" fill=\"#ffb547\"/><rect x=\"8\" y=\"8\" width=\"32\" height=\"32\" rx=\"7\" fill=\"#ff6f61\"/><rect x=\"2\" y=\"14\" width=\"32\" height=\"32\" rx=\"7\" fill=\"#14181d\"/><path d=\"M2 24a10 10 0 1 0 20 0a10 10 0 1 0-20 0M22 4v30\" transform=\"translate(10.56 18.22) scale(.62)\" fill=\"none\" stroke=\"#ff6f61\" stroke-width=\"6.5\" stroke-linecap=\"round\"/></svg><button class=\"ds-jump ds-focus\">Search agents</button><button class=\"ds-new ds-focus\">New agent</button></header>",
+      "css": ".ds-bar{display:flex;align-items:center;gap:8px;min-height:56px;padding:0 16px;background:#f6f7f5;box-shadow:0 1px 0 #aeb5ad;font-family:Overpass,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;}.ds-jump{flex:1;max-width:420px;min-height:40px;margin:0 auto;padding:0 12px;text-align:left;border:1px solid #d3d8d1;border-radius:8px;background:#fff;color:#5d6570;font:inherit;cursor:pointer}.ds-jump:hover{border-color:#aeb5ad}.ds-new{min-height:44px;padding:0 16px;border:0;border-radius:8px;background:#14181d;color:#fff;font:inherit;font-weight:600;cursor:pointer}.ds-new:hover{background:#2b313a}.ds-focus:focus-visible{outline:none;position:relative}.ds-focus:focus-visible::after{content:'';position:absolute;inset:-5px;border:2px solid var(--focus,#3d63dd);border-radius:13px;-webkit-mask:conic-gradient(at 12px 12px,transparent 75%,#000 0) 0 0/calc(100% - 12px) calc(100% - 12px);mask:conic-gradient(at 12px 12px,transparent 75%,#000 0) 0 0/calc(100% - 12px) calc(100% - 12px);pointer-events:none}"
+    },
+    {
+      "name": "Machine Line",
+      "kind": "custom",
+      "refersTo": "line-plate",
+      "description": "A machine as a transit line: ink plate, 4px line, stops with status pictograms; working segments carry a pulse.",
+      "html": "<div class=\"ds-machine\"><div class=\"ds-plate\"><i></i>machine-a</div><ol class=\"ds-stops\"><li class=\"ds-stop\"><span class=\"ds-rail\"><span class=\"ds-pulse\"></span></span><svg class=\"ds-mk\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\" fill=\"#14181d\"/></svg><div class=\"ds-body\"><b>Fix the flaky login test</b><em>12m</em><small>Working · running cargo test</small></div></li><li class=\"ds-stop\"><span class=\"ds-rail ds-end\"></span><svg class=\"ds-mk\" width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"7.6\" fill=\"#f6f7f5\" stroke=\"#5d6570\" stroke-width=\"3.2\"/></svg><div class=\"ds-body\"><b>Write release notes</b><em>3h</em><small>Idle</small></div></li></ol></div>",
+      "css": ".ds-machine{--route:#ffb547;background:#f6f7f5;padding:12px;font-family:Overpass,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;color:#14181d}.ds-plate{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 12px 0 6px;border-radius:6px;background:#14181d;color:#fff;font-size:18px;font-weight:700}.ds-plate i{width:22px;height:22px;border-radius:5px;background:var(--route)}.ds-stops{list-style:none;margin:0;padding:0}.ds-stop{position:relative;display:grid;grid-template-columns:40px 1fr}.ds-rail{position:absolute;left:18px;top:0;bottom:0;width:4px;background:var(--route);overflow:hidden}.ds-rail.ds-end{bottom:auto;height:23px}.ds-pulse{position:absolute;left:0;right:0;height:44px;background:linear-gradient(to bottom,transparent,rgb(255 255 255 / .92) 50%,transparent);animation:ds-run 1.9s cubic-bezier(.45,0,.55,1) infinite}@keyframes ds-run{from{transform:translateY(-44px)}to{transform:translateY(160px)}}@media (prefers-reduced-motion:reduce){.ds-pulse{animation:none;transform:translateY(23px)}}.ds-mk{position:relative;z-index:1;justify-self:center;margin-top:15px}.ds-body{display:grid;grid-template-columns:1fr auto;gap:3px 12px;padding:11px 12px 15px;border-radius:8px}.ds-body:hover{background:#fff;box-shadow:inset 0 0 0 1px #d3d8d1}.ds-body b{font-size:15px;line-height:22px}.ds-body em{font-style:normal;font-weight:700;font-size:13px;color:#3c434c;text-align:right}.ds-body small{grid-column:1/-1;font-size:13px;color:#5d6570}"
+    },
+    {
+      "name": "Needs You Board",
+      "kind": "custom",
+      "refersTo": "needs-board",
+      "description": "The one loud surface: every agent waiting on you, on an amber plate.",
+      "html": "<section class=\"ds-board\"><h2><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\"><path d=\"M12 1.6 22.4 12 12 22.4 1.6 12z\" fill=\"#1d1405\"/></svg>Needs you</h2><button class=\"ds-row ds-focus\"><span><b>Approve the migration plan</b><code>Proceed with step 3? (y/n)</code></span><span class=\"ds-badge\"><i></i>machine-a</span><em>4m</em></button></section>",
+      "css": ".ds-board{padding:4px;border-radius:12px;background:#ffb547;color:#1d1405;font-family:Overpass,-apple-system,'Segoe UI',sans-serif;font-variant-numeric:tabular-nums;}.ds-board h2{display:flex;align-items:center;gap:8px;margin:0;padding:12px 12px 8px;font-size:17px;line-height:24px}.ds-row{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:12px;width:100%;padding:12px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:background 120ms}.ds-row:hover{background:rgb(255 255 255 / .32)}.ds-row:active{background:rgb(29 20 5 / .12)}.ds-row b{display:block;font-size:17px;line-height:24px}.ds-row code{font-family:'Cascadia Code',ui-monospace,monospace;font-size:13px;color:#4a3612}.ds-badge{display:inline-flex;align-items:center;gap:6px;height:24px;padding:1px 8px 0 4px;border-radius:6px;background:#14181d;color:#fff;font-size:12px;font-weight:700}.ds-badge i{width:16px;height:16px;border-radius:4px;background:#ffb547;box-shadow:inset 0 0 0 1px rgb(255 255 255 / .28)}.ds-row em{font-style:normal;font-weight:700;font-size:20px;text-align:right}.ds-focus:focus-visible{outline:none;position:relative}.ds-focus:focus-visible::after{content:'';position:absolute;inset:-5px;border:2px solid #1d1405;border-radius:13px;-webkit-mask:conic-gradient(at 12px 12px,transparent 75%,#000 0) 0 0/calc(100% - 12px) calc(100% - 12px);mask:conic-gradient(at 12px 12px,transparent 75%,#000 0) 0 0/calc(100% - 12px) calc(100% - 12px);pointer-events:none}"
+    },
+    {
+      "name": "Status Pictograms",
+      "kind": "custom",
+      "refersTo": "",
+      "description": "Working, needs you, idle, starting, exited, failed; sized by urgency.",
+      "html": "<div class=\"ds-glyphs\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"8\" fill=\"#14181d\"/></svg><svg width=\"22\" height=\"22\" viewBox=\"0 0 24 24\"><path d=\"M12 1.6 22.4 12 12 22.4 1.6 12z\" fill=\"#ffb547\" stroke=\"#14181d\" stroke-width=\"2\" stroke-linejoin=\"round\"/></svg><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"7.6\" fill=\"none\" stroke=\"#5d6570\" stroke-width=\"3.2\"/></svg><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"7.6\" fill=\"none\" stroke=\"#3c434c\" stroke-width=\"3.2\" stroke-dasharray=\"4.4 3.56\"/></svg><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\"><circle cx=\"12\" cy=\"12\" r=\"7.6\" fill=\"none\" stroke=\"#5d6570\" stroke-width=\"3.2\"/><path d=\"M5.5 18.5 18.5 5.5\" stroke=\"#5d6570\" stroke-width=\"3.2\" stroke-linecap=\"round\"/></svg><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\"><path d=\"M5.5 5.5l13 13M18.5 5.5l-13 13\" stroke=\"#e0463c\" stroke-width=\"4\" stroke-linecap=\"round\"/></svg></div>",
+      "css": ".ds-glyphs{display:flex;align-items:center;gap:16px;padding:12px;background:#f6f7f5}.ds-glyphs svg{transition:transform 200ms cubic-bezier(.16,1,.3,1)}.ds-glyphs svg:hover{transform:scale(1.2)}"
+    },
+    {
+      "name": "Port Row",
+      "kind": "custom",
+      "refersTo": "port-row",
+      "description": "A port in the dock: the row opens the page; a quiet 44px icon opens the sandbox browser.",
+      "html": "<ul class=\"ds-port-list\"><li class=\"ds-port-row\"><button class=\"ds-port-main\"><span class=\"ds-port-plate\">5173</span><span class=\"ds-port-text\"><span class=\"ds-port-title\">Vite app</span><span class=\"ds-port-kind\">Web page</span></span></button><button class=\"ds-port-act\" aria-label=\"Open in the sandbox browser\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"16\" rx=\"2\"/><path d=\"M3 9h18\"/></svg></button></li><li class=\"ds-port-row ds-closed\"><button class=\"ds-port-main\" disabled><span class=\"ds-port-plate\">8000</span><span class=\"ds-port-text\"><span class=\"ds-port-title\">API</span><span class=\"ds-port-kind\">Closed</span></span></button></li></ul>",
+      "css": ".ds-port-list{list-style:none;margin:0;padding:0;width:340px;border-radius:12px;background:#161a1f;box-shadow:inset 0 0 0 1px #3a424b;font-family:Overpass,sans-serif}.ds-port-row{display:flex;align-items:center;gap:4px;padding:4px}.ds-port-row+.ds-port-row{box-shadow:0 -1px 0 #3a424b}.ds-port-main{display:flex;align-items:center;gap:12px;flex:1;min-height:44px;padding:8px;border:0;border-radius:8px;background:transparent;color:#e9ecee;text-align:left;transition:background 120ms}.ds-port-main:hover:not(:disabled){background:rgb(255 255 255/.06)}.ds-port-main:active:not(:disabled){background:#e9ecee;color:#0d1013}.ds-port-main:focus-visible,.ds-port-act:focus-visible{outline:2px solid #7d98ff;outline-offset:2px}.ds-port-plate{display:inline-flex;align-items:center;height:22px;padding:2px 7px 0;border-radius:6px;background:#14181d;color:#fff;font-size:12px;font-weight:700;box-shadow:inset 0 0 0 1px rgb(255 255 255/.2);font-variant-numeric:tabular-nums}.ds-port-text{display:flex;flex-direction:column;gap:2px}.ds-port-title{font-size:15px;line-height:22px;font-weight:700}.ds-port-kind{font-size:13px;line-height:18px;font-weight:600;color:#7d858f}.ds-port-act{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:8px;background:transparent;color:#7d858f}.ds-port-act:hover{background:rgb(255 255 255/.06);color:#e9ecee;box-shadow:inset 0 0 0 1px #5d6670}.ds-closed{opacity:.6}.ds-closed .ds-port-plate{text-decoration:line-through;text-decoration-thickness:2px;color:rgb(255 255 255/.6)}"
+    },
+    {
+      "name": "Browser Card",
+      "kind": "card",
+      "refersTo": "live-badge",
+      "description": "The sandbox's Chrome in the dock: a live picture with a Live badge, then title and URL.",
+      "html": "<button class=\"ds-chrome\"><span class=\"ds-shot\"><span class=\"ds-live\">Live</span></span><span class=\"ds-meta\"><strong>Vite + Preact</strong><span>localhost:5173</span></span></button>",
+      "css": ".ds-chrome{display:grid;gap:12px;width:340px;padding:8px 12px 12px 8px;border:0;border-radius:12px;background:#161a1f;box-shadow:inset 0 0 0 1px #3a424b;color:#e9ecee;text-align:left;font-family:Overpass,sans-serif;transition:background 120ms,box-shadow 120ms}.ds-chrome:hover{background:#1b2025;box-shadow:inset 0 0 0 1px #4d5661}.ds-chrome:focus-visible{outline:2px solid #7d98ff;outline-offset:2px}.ds-shot{position:relative;aspect-ratio:16/10;border-radius:8px;background:#0d1013;box-shadow:inset 0 0 0 1px #2b3138}.ds-live{position:absolute;left:8px;top:8px;display:inline-flex;align-items:center;gap:5px;height:22px;padding:2px 7px 0 6px;border-radius:6px;background:#14181d;color:#fff;font-size:12px;font-weight:700;box-shadow:inset 0 0 0 1px rgb(255 255 255/.2)}.ds-live::before{content:'';width:7px;height:7px;margin-top:-2px;border-radius:50%;background:#63d39d}.ds-meta{display:flex;flex-direction:column;gap:2px;padding-left:4px}.ds-meta strong{font-size:15px;line-height:22px}.ds-meta span{font-size:13px;line-height:18px;color:#7d858f}"
+    },
+    {
+      "name": "Rail Port Card",
+      "kind": "chip",
+      "refersTo": "rail-port",
+      "description": "A port on the phone rail; a new one carries a dot and a brighter edge.",
+      "html": "<div class=\"ds-rail\"><button class=\"ds-rail-port ds-new\"><span class=\"ds-rail-top\"><span class=\"ds-rail-plate\">5173</span><span class=\"ds-dot\"></span></span><span class=\"ds-rail-title\">Vite app</span></button><button class=\"ds-rail-port\"><span class=\"ds-rail-top\"><span class=\"ds-rail-plate\">8000</span></span><span class=\"ds-rail-title\">API docs</span></button></div>",
+      "css": ".ds-rail{display:flex;gap:6px;padding:8px;background:#161a1f;font-family:Overpass,sans-serif}.ds-rail-port{display:flex;flex-direction:column;justify-content:center;gap:3px;min-width:96px;max-width:168px;min-height:48px;padding:5px 8px 4px;border-radius:8px;border:1px solid #434b55;background:transparent;color:#e9ecee;text-align:left}.ds-rail-port:hover{background:rgb(255 255 255/.06);border-color:#7d858f}.ds-rail-port:active{background:#e9ecee;color:#0d1013}.ds-rail-port:focus-visible{outline:2px solid #7d98ff;outline-offset:2px}.ds-new{border-color:#7d858f}.ds-rail-top{display:flex;align-items:center;gap:6px}.ds-rail-plate{display:inline-flex;align-items:center;height:20px;padding:2px 6px 0;border-radius:6px;background:#14181d;color:#fff;font-size:12px;font-weight:700;box-shadow:inset 0 0 0 1px rgb(255 255 255/.2)}.ds-dot{width:8px;height:8px;margin-left:auto;border-radius:50%;background:#e9ecee}.ds-rail-title{font-size:12px;line-height:16px;font-weight:600;color:#aab1b9}"
+    },
+    {
+      "name": "Preset Choice",
+      "kind": "button",
+      "refersTo": "preset-choice",
+      "description": "One tile per agent preset in New agent; chosen fills ink, unavailable is dashed.",
+      "html": "<div class=\"ds-choices\"><button class=\"ds-choice\" aria-pressed=\"true\"><span class=\"ds-tile\"></span><span class=\"ds-ct\"><strong>Claude Code</strong><span>Anthropic</span></span><span class=\"ds-check\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"3\"><path d=\"M5 12l5 5L20 7\"/></svg></span></button><button class=\"ds-choice\"><span class=\"ds-tile\"></span><span class=\"ds-ct\"><strong>Codex</strong><span>OpenAI</span></span></button><button class=\"ds-choice\" disabled><span class=\"ds-tile\"></span><span class=\"ds-ct\"><strong>Any command</strong></span></button></div>",
+      "css": ".ds-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:8px;width:640px;font-family:Overpass,sans-serif}.ds-choice{position:relative;display:flex;align-items:center;gap:12px;min-height:60px;padding:8px 34px 8px 12px;border-radius:8px;border:1px solid var(--line-strong,#aeb5ad);background:transparent;color:var(--ink,#14181d);text-align:left;transition:background 120ms,color 120ms}.ds-choice:hover:not([aria-pressed=true]):not(:disabled){background:var(--surface-2,#eef0ec)}.ds-choice:focus-visible{outline:2px solid #3d63dd;outline-offset:3px}.ds-choice[aria-pressed=true]{background:var(--ink,#14181d);border-color:var(--ink,#14181d);color:var(--canvas,#f6f7f5)}.ds-choice:disabled{border-style:dashed;color:var(--ink-3,#5d6570)}.ds-choice:disabled .ds-tile{opacity:.5}.ds-tile{width:28px;height:28px;border-radius:6px;background:#fff;box-shadow:inset 0 0 0 1px #d3d8d1}.ds-ct{display:flex;flex-direction:column;line-height:20px}.ds-ct span{font-size:13px;line-height:18px;opacity:.72}.ds-check{position:absolute;right:12px;top:50%;margin-top:-7px;display:flex}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Network Map",
+    "overview": "The fleet is a transit network. Each machine is a coloured line, each agent a stop hanging from it, and each stop carries its live state as a pictogram. The world is enamel wayfinding signage: a white enamel ground in light, a night-platform ink ground in dark, ink sign plates for names, heavy 4px line strokes, and one-device-pixel seams for everything else. It refuses the category default of a grid of identical cards or a settings-style list.\n\nDensity is signage density: one sans with tabular figures, big state, short words, generous separation between lines. The page is calm at rest. Only two things are loud: the amber \"Needs you\" board and the pulse travelling down a working agent's segment. Everything else is restrained ink on enamel, so urgency is never diluted.\n\nLight and dark are both first class; the mark's colours stay fixed across themes, while grounds, ink and the signal-blue line are re-tuned for the night platform.",
+    "keyCharacteristics": [
+      "Machines as vertical lines in fleet order (amber, coral, signal blue, ink), agents as stops.",
+      "A five-shape status pictogram system, sized by urgency.",
+      "Ink sign plates and badges carry machine names; the line colour rides on them as a swatch.",
+      "Hairline seams (1px, 0.5px on 2x screens) everywhere except the 4px line stroke.",
+      "Tabular figures for every number and time; elapsed times right-aligned tight to the row edge.",
+      "Control states drawn as marks: hairline at rest, filled ink when pressed, corner brackets for focus."
+    ],
+    "rules": [
+      {
+        "name": "The Line Order Rule",
+        "body": "Machines take line colours in fleet order: amber, coral, signal blue, ink. A machine's colour is its identity everywhere it appears (line, plate swatch, badge swatch, route key).",
+        "section": "colors"
+      },
+      {
+        "name": "The One Loud Board Rule",
+        "body": "Only needs-you content appears at full colour. Working, idle and exited agents stay in ink and grey; amber at scale means \"needs you\" and nothing else.",
+        "section": "colors"
+      },
+      {
+        "name": "The Fixed Mark Rule",
+        "body": "amber, coral, signal-blue and brand-ink are the mark's colours and do not change between themes; plates and badges stay brand-ink on the dark ground too.",
+        "section": "colors"
+      },
+      {
+        "name": "The Night Platform Rule",
+        "body": "The agent screen is always the night platform: it re-maps canvas, ink, surface and line to the term family in both themes, so the dock, rail and sheet are dark even in a light app.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every number and time uses tabular figures (`tnum` on body and on every control). Elapsed times are bold, right-aligned and never wrap.",
+        "section": "typography"
+      },
+      {
+        "name": "The Signage Weight Rule",
+        "body": "Hierarchy comes from size and bold, not from colour or tracking. No positive letter-spacing and no uppercase labels.",
+        "section": "typography"
+      },
+      {
+        "name": "The Seam Rule",
+        "body": "A divider or outline is one device pixel (1px, 0.5px at 2dppx). The only heavy stroke is the 4px line.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Float-Only Shadow Rule",
+        "body": "Nothing on the map casts a shadow. Only overlays (palette, menu, toast) float.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do give each new machine the next line colour in fleet order and use that colour everywhere the machine appears.",
+      "Do draw status with the five pictograms, sized by urgency, with needs you always largest.",
+      "Do use tabular figures for every number and right-align elapsed times to the row edge.",
+      "Do separate with one-device-pixel seams and keep the 4px stroke for lines only.",
+      "Do show focus as corner brackets and pressed as an ink fill.",
+      "Do isolate destructive actions with empty space, not with colour alone.",
+      "Do stop every animation under prefers-reduced-motion; the map must read fully static.",
+      "Do put a port's number on an ink port plate and make the whole row open it; secondary actions are quiet 44px icons.",
+      "Do keep the agent screen on the term family in both themes."
+    ],
+    "donts": [
+      "Don't lay agents out as a grid of identical cards or a settings-style list.",
+      "Don't use amber at scale for anything except needs-you content.",
+      "Don't put grey text on the amber board; use on-board and on-board-2.",
+      "Don't cast shadows on the map; shadows belong only to floating overlays.",
+      "Don't use monospace for anything that is not code, a command or terminal output.",
+      "Don't use uppercase labels, eyebrows or positive tracking above headings.",
+      "Don't load fonts or logos from a third party; every asset ships with the app."
+    ]
+  }
+}

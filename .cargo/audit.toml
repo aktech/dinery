@@ -1,0 +1,10 @@
+# Advisories cargo audit may skip, each with the reason dine is not exposed.
+[advisories]
+ignore = [
+  # url 2.5.8: stack overflow in Url::origin() on nested blob: URLs; no fixed
+  # release yet. dine never calls origin(), and its dependencies only see
+  # URLs dine builds or has validated first: relay URLs from the fleet log
+  # and Web Push endpoints, which must be https on an allowlisted host, so a
+  # blob: URL never reaches them. Remove when url ships a fix.
+  "RUSTSEC-2026-0592",
+]

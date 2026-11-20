@@ -1,0 +1,2 @@
+# An RSA key made for the GitHub App tests; it signs nothing real.
+crates/dine/tests/fixtures/github-app-test-key.pem:private-key:1

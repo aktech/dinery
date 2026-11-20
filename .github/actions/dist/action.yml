@@ -1,0 +1,67 @@
+name: dist
+description: Makes sure the Actions cache holds this commit's release files (dist/ as scripts/package.sh --prebuilt makes it), building them only when something they are built from changed; jobs restore them with the key it gives
+outputs:
+  key:
+    description: The cache key dist/ is saved under (restore it with actions/cache/restore and this key)
+    value: ${{ steps.key.outputs.key }}
+runs:
+  using: composite
+  steps:
+    # Everything the release files are built from, hashed before anything
+    # is built into the tree (web/pkg and web/dist are not tracked).
+    - id: key
+      shell: bash
+      env:
+        SOURCES: ${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/**', 'web/**', 'scripts/package.sh', 'scripts/install.sh.in', '.github/actions/dist/action.yml') }}
+      run: echo "key=dist-${{ runner.os }}-${{ runner.arch }}-$SOURCES" | tee -a "$GITHUB_OUTPUT"
+    - id: cached
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: dist
+        key: ${{ steps.key.outputs.key }}
+        lookup-only: true
+    # A miss: the build, from warm caches.
+    - if: steps.cached.outputs.cache-hit != 'true'
+      uses: ./.github/actions/free-disk
+    - if: steps.cached.outputs.cache-hit != 'true'
+      uses: ./.github/actions/rustup
+    - if: steps.cached.outputs.cache-hit != 'true'
+      uses: ./.github/actions/web-pkg
+    # Third-party crates compiled once, shared with the ci workflow's
+    # release builds of dine and the guest.
+    - if: steps.cached.outputs.cache-hit != 'true'
+      uses: ./.github/actions/sccache
+    - if: steps.cached.outputs.cache-hit != 'true'
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version: 24
+        cache: npm
+        cache-dependency-path: web/package-lock.json
+    # The native builds' own target dir (web-pkg caches target/ for the
+    # wasm client), keyed on the dependencies and then the sources, so a
+    # miss starts from the newest build.
+    - if: steps.cached.outputs.cache-hit != 'true'
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry
+          dist-target
+        key: dist-target-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ steps.key.outputs.key }}
+        restore-keys: |
+          dist-target-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+          dist-target-
+    - if: steps.cached.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        (cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
+        cargo build --locked --release -p dine --target-dir dist-target
+        cargo build --locked --release --target x86_64-unknown-linux-musl -p dine-guest --target-dir dist-target
+        mkdir -p target/release
+        cp dist-target/release/dine dist-target/x86_64-unknown-linux-musl/release/dine-guest target/release/
+        scripts/package.sh --prebuilt
+    - if: steps.cached.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: dist
+        key: ${{ steps.key.outputs.key }}

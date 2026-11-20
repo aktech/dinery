@@ -1,0 +1,14 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "design-system-font",
+        "value": "fira code",
+        "createdAt": "2026-12-05T15:02:04.068Z",
+        "reason": "DESIGN.md Typography names Fira Code for code in the UI; the frontmatter lists only the terminal's Cascadia"
+      }
+    ]
+  }
+}

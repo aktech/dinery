@@ -1,0 +1,1284 @@
+//! Turns a sandbox `Policy` into microsandbox flags. Every string that ends
+//! up in a flag is validated here, because msb's rule and volume grammars
+//! use commas and colons as separators.
+
+use crate::vault::Credential;
+use dine_proto::{Mount, Network, Policy, PolicyChange};
+use std::net::IpAddr;
+
+#[derive(Debug, thiserror::Error)]
+pub enum PolicyError {
+    #[error("{0:?} is not a host, wildcard (*.example.com), IP address or CIDR range")]
+    BadHost(String),
+    #[error("cannot mount there: {0}")]
+    BadMount(String),
+    #[error("{0}")]
+    BadResources(String),
+    #[error(
+        "{first} and {second} are both accounts for {env}, and a sandbox can use only one. Keep one of them."
+    )]
+    Conflict {
+        env: String,
+        first: String,
+        second: String,
+    },
+    #[error("no credential named {0}; add it with `dine cred add`")]
+    NoCredential(String),
+    #[error("{0}")]
+    Gvisor(&'static str),
+    #[error("{0}")]
+    BadNetwork(&'static str),
+}
+
+/// What a gVisor sandbox cannot do yet. gVisor has no proxy that swaps a
+/// placeholder for the real value, so a credential would have to enter the
+/// sandbox, and dine never allows that. Host folders and per-host network
+/// rules are not built for it yet.
+pub fn gvisor_check(p: &Policy) -> Result<(), PolicyError> {
+    let n = &p.network;
+    if !p.credentials.is_empty() {
+        return Err(PolicyError::Gvisor(
+            "this machine runs sandboxes with gVisor (it has no KVM), which cannot keep credentials out of the sandbox yet; start the agent with no credentials (`--no-creds`, or switch them off in the app)",
+        ));
+    }
+    if !p.mounts.is_empty() {
+        return Err(PolicyError::Gvisor(
+            "this machine runs sandboxes with gVisor (it has no KVM), which cannot mount host folders yet",
+        ));
+    }
+    if n.allowlist || !n.allow.is_empty() || !n.deny.is_empty() {
+        return Err(PolicyError::Gvisor(
+            "this machine runs sandboxes with gVisor (it has no KVM), which has no per-host network rules yet: sandboxes reach the public internet and never the host or private networks",
+        ));
+    }
+    Ok(())
+}
+
+pub use dine_proto::valid_domain;
+
+fn valid_host(h: &str) -> bool {
+    if let Some((ip, bits)) = h.split_once('/') {
+        let Ok(ip) = ip.parse::<IpAddr>() else {
+            return false;
+        };
+        let max = if ip.is_ipv4() { 32 } else { 128 };
+        return bits.parse::<u8>().is_ok_and(|b| b <= max) && !bits.starts_with('+');
+    }
+    h.parse::<IpAddr>().is_ok() || valid_domain(h)
+}
+
+fn host(h: &str) -> Result<String, PolicyError> {
+    let h = h.trim().to_ascii_lowercase();
+    if valid_host(&h) && !(h.starts_with("*.") && h.matches('.').count() < 2) {
+        Ok(h)
+    } else {
+        Err(PolicyError::BadHost(h))
+    }
+}
+
+/// Hosts checked and tidied (lowercase, once each). A blocked host is
+/// meaningless to an allowlist, so the pair is refused rather than dropped.
+fn checked_network(n: &Network) -> Result<Network, PolicyError> {
+    let tidy = |hosts: &[String]| -> Result<Vec<String>, PolicyError> {
+        let mut out: Vec<String> = Vec::new();
+        for h in hosts {
+            let h = host(h)?;
+            if !out.contains(&h) {
+                out.push(h);
+            }
+        }
+        Ok(out)
+    };
+    if n.allowlist && !n.deny.is_empty() {
+        return Err(PolicyError::BadNetwork(
+            "blocking hosts needs the open internet: with a list of hosts, everything else is blocked already",
+        ));
+    }
+    Ok(Network {
+        allowlist: n.allowlist,
+        allow: tidy(&n.allow)?,
+        deny: tidy(&n.deny)?,
+    })
+}
+
+/// Guest paths a mount may not cover.
+const SYSTEM: &[&str] = &[
+    "/bin",
+    "/boot",
+    "/dev",
+    "/etc",
+    "/lib",
+    "/lib64",
+    "/proc",
+    "/root",
+    "/run",
+    "/sbin",
+    "/sys",
+    "/usr",
+    "/var",
+    "/home/dine",
+    "/tmp",
+    "/opt",
+];
+
+fn clean_path(p: &str) -> bool {
+    p.starts_with('/')
+        && !p.contains([':', ',', '\n', '\0'])
+        && !p.split('/').any(|c| c == ".." || c == ".")
+        && !p.contains("//")
+}
+
+fn check_mount(m: &Mount) -> Result<(), PolicyError> {
+    let bad = |why: &str| {
+        Err(PolicyError::BadMount(format!(
+            "{} -> {}: {why}",
+            m.host, m.guest
+        )))
+    };
+    if !clean_path(&m.host) || !clean_path(&m.guest) {
+        return bad("paths must be absolute, without `..`, `:` or `,`");
+    }
+    if m.host == "/" {
+        return bad("the host root is never mounted");
+    }
+    let guest = m.guest.trim_end_matches('/');
+    if guest.is_empty()
+        || SYSTEM
+            .iter()
+            .any(|s| guest == *s || guest.starts_with(&format!("{s}/")))
+    {
+        return bad("that guest path belongs to the system; use /mnt/... or /workspace/...");
+    }
+    Ok(())
+}
+
+pub fn apply(p: &Policy, change: &PolicyChange) -> Result<Policy, PolicyError> {
+    let mut p = p.clone();
+    match change {
+        PolicyChange::NetAllow { host: h } => {
+            let h = host(h)?;
+            p.network.deny.retain(|d| d != &h);
+            if !p.network.allow.contains(&h) {
+                p.network.allow.push(h);
+            }
+        }
+        PolicyChange::NetDeny { host: h } => {
+            let h = host(h)?;
+            p.network.allow.retain(|a| a != &h);
+            if !p.network.deny.contains(&h) {
+                p.network.deny.push(h);
+            }
+        }
+        PolicyChange::NetOnly { hosts } => {
+            p.network.allow = hosts.iter().map(|h| host(h)).collect::<Result<_, _>>()?;
+            p.network.deny.clear();
+            p.network.allowlist = true;
+        }
+        PolicyChange::NetReset => p.network = Default::default(),
+        PolicyChange::NetSet { network } => p.network = checked_network(network)?,
+        PolicyChange::Grant { credential } => {
+            if !p.credentials.contains(credential) {
+                p.credentials.push(credential.clone());
+            }
+        }
+        PolicyChange::Revoke { credential } => p.credentials.retain(|c| c != credential),
+        PolicyChange::Mount {
+            host,
+            guest,
+            read_only,
+        } => {
+            let m = Mount {
+                host: host.clone(),
+                guest: guest.trim_end_matches('/').to_owned(),
+                read_only: *read_only,
+            };
+            check_mount(&m)?;
+            p.mounts.retain(|x| x.guest != m.guest);
+            p.mounts.push(m);
+        }
+        PolicyChange::Unmount { guest } => {
+            p.mounts.retain(|x| x.guest != guest.trim_end_matches('/'))
+        }
+        PolicyChange::Resources { cpus, memory_mib } => {
+            if let Some(c) = cpus {
+                if !(1..=64).contains(c) {
+                    return Err(PolicyError::BadResources(
+                        "cpus must be between 1 and 64".into(),
+                    ));
+                }
+                p.cpus = *c;
+            }
+            if let Some(m) = memory_mib {
+                if !(256..=262_144).contains(m) {
+                    return Err(PolicyError::BadResources(
+                        "memory must be between 256 MiB and 256 GiB".into(),
+                    ));
+                }
+                p.memory_mib = *m;
+            }
+        }
+    }
+    Ok(p)
+}
+
+/// The private addresses among a LAN host's DNS answers, each once. A
+/// public answer needs no rule: it is part of the internet.
+pub fn lan_addrs(resolved: impl IntoIterator<Item = IpAddr>) -> Vec<IpAddr> {
+    let mut out: Vec<IpAddr> = Vec::new();
+    for ip in resolved {
+        let private = match ip {
+            IpAddr::V4(v4) => v4.is_private(),
+            IpAddr::V6(v6) => v6.is_unique_local(),
+        };
+        if private && !out.contains(&ip) {
+            out.push(ip);
+        }
+    }
+    out
+}
+
+/// What a sandbox may reach beyond its own rules, worked out when it boots.
+#[derive(Debug, Default, Clone)]
+pub struct Reach {
+    /// The private addresses of the machine's LAN hosts
+    /// (`MachineSettings::lan_hosts`): reachable on TCP 443 unless the user
+    /// chose an allowlist.
+    pub lan: Vec<IpAddr>,
+    /// The addresses among `lan` of the LAN hosts this sandbox needs: one
+    /// its allowlist names, or its agent's model server. Kept (on TCP 443)
+    /// with an allowlist, where the rest of `lan` is not.
+    pub listed_lan: Vec<IpAddr>,
+    /// The hosts the sandbox's credentials go to (see [`credential_hosts`])
+    /// and its agents' model servers: reachable with an allowlist too, so a
+    /// granted credential and the chosen model work.
+    pub credential_hosts: Vec<String>,
+    /// LAN hosts of token connectors this sandbox is not granted (see
+    /// [`withheld_hosts`]): denied by name, and their addresses left out of
+    /// `lan` unless another LAN host shares them.
+    pub withheld: Vec<String>,
+    /// Where the sandbox's traffic is logged (`crate::egress`), when the
+    /// network audit is on.
+    pub audit: Option<NetAudit>,
+}
+
+/// A sandbox's address at the egress proxy: msb dials all of its TCP and
+/// UDP through it (docs/notes/net-audit.md).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetAudit {
+    pub addr: std::net::Ipv4Addr,
+    /// msb's config for the sandbox, naming the proxy
+    /// (`crate::egress::msb_config`).
+    pub msb_config: std::path::PathBuf,
+    /// The roots msb trusts for its own HTTPS: the host's and the proxy's
+    /// CA, so the proxy can read what msb sends with a swapped credential
+    /// (`crate::egress::mitm`). None: it does not.
+    pub roots: Option<std::path::PathBuf>,
+}
+
+/// The rules that keep traffic from leaving any way but through the
+/// egress proxy: nothing to the host or its gateway (msb connects those
+/// itself), no ping (msb relays it itself), no DNS but through the proxy
+/// (msb resolves the rest itself, so the sandbox's own resolver at the
+/// gateway is not allowed either: `allow@dns` is left out), and the one
+/// address the sandbox's resolver asks through the proxy.
+pub fn audit_rules() -> Vec<String> {
+    let ([a, b, c, d], port) = dine_proto::netaudit::DNS_RELAY;
+    vec![
+        "deny@host".into(),
+        "deny@any:icmpv4".into(),
+        "deny@any:icmpv6".into(),
+        "deny@any:udp:53".into(),
+        "deny@any:tcp:53".into(),
+        "deny@any:tcp:853".into(),
+        format!("allow@{a}.{b}.{c}.{d}:tcp:{port}"),
+    ]
+}
+
+impl NetAudit {
+    /// Every variable `env` may set.
+    pub const VARS: &[&str] = &["MSB_CONFIG_PATH", "SSL_CERT_FILE"];
+
+    /// What msb's environment holds for the sandbox: its config.
+    pub fn env(&self) -> Vec<(String, String)> {
+        let mut env = vec![(
+            "MSB_CONFIG_PATH".into(),
+            self.msb_config.display().to_string(),
+        )];
+        if let Some(r) = &self.roots {
+            env.push(("SSL_CERT_FILE".into(), r.display().to_string()));
+        }
+        env
+    }
+}
+
+/// The machine's `lan_hosts` that a token connector on the home network
+/// names (a bookkeeping app the owner added, say) and that are not among `needed`, the hosts of
+/// the sandbox's granted credentials. Only a sandbox granted a connection
+/// to such a service may reach it.
+pub fn withheld_hosts(lan_hosts: &[String], needed: &[String]) -> Vec<String> {
+    let connector = |h: &String| {
+        dine_proto::connectors::token_providers()
+            .iter()
+            .any(|p| p.lan && p.hosts.iter().any(|x| x.eq_ignore_ascii_case(h)))
+    };
+    lan_hosts
+        .iter()
+        .filter(|h| connector(h) && !needed.iter().any(|n| n.eq_ignore_ascii_case(h)))
+        .cloned()
+        .collect()
+}
+
+/// Google's APIs that hand back a credential of their own: a service
+/// account's access token or key (IAM Credentials, IAM), an STS exchange.
+const GOOGLE_MINTING: &[&str] = &[
+    "iamcredentials.googleapis.com",
+    "iam.googleapis.com",
+    "sts.googleapis.com",
+];
+
+/// The hosts a sandbox whose credentials go to `needed` is denied, so a
+/// token it holds cannot mint it another: Google's minting APIs when it
+/// holds a Google token.
+pub fn minting_hosts(needed: &[String]) -> Vec<String> {
+    let google = needed.iter().any(|h| {
+        h.eq_ignore_ascii_case("*.googleapis.com")
+            || h.to_ascii_lowercase().ends_with(".googleapis.com")
+    });
+    match google {
+        true => GOOGLE_MINTING.iter().map(|h| h.to_string()).collect(),
+        false => Vec::new(),
+    }
+}
+
+/// The hosts of `granted` on a home network: those a token connector says
+/// are, and those any machine lists among its LAN hosts
+/// (`lan_lists`). Only a machine that lists one reaches it.
+pub fn home_hosts<'a>(
+    granted: &[Credential],
+    lan_lists: impl IntoIterator<Item = &'a [String]>,
+) -> Vec<String> {
+    let lists: Vec<&[String]> = lan_lists.into_iter().collect();
+    let listed = |h: &str| {
+        lists
+            .iter()
+            .any(|l| l.iter().any(|x| x.eq_ignore_ascii_case(h)))
+    };
+    let mut out: Vec<String> = Vec::new();
+    for c in granted {
+        for h in &c.reached_hosts() {
+            let home = !withheld_hosts(std::slice::from_ref(h), &[]).is_empty() || listed(h);
+            if home && !out.iter().any(|x| x.eq_ignore_ascii_case(h)) {
+                out.push(h.to_ascii_lowercase());
+            }
+        }
+    }
+    out
+}
+
+/// What a person calls credential `c`: its connector's name, else its own.
+fn service_name(c: &Credential) -> String {
+    c.connection
+        .as_ref()
+        .and_then(|k| {
+            dine_proto::connectors::token_provider(&k.provider)
+                .map(|p| p.name.clone())
+                .or_else(|| dine_proto::connectors::provider(&k.provider).map(|p| p.name.clone()))
+        })
+        .unwrap_or_else(|| c.name.clone())
+}
+
+/// Why a sandbox on this machine, whose LAN hosts are `here`, could not
+/// reach a credential in `granted`: the first one with a host on a home
+/// network this machine is not on, and which machines of `fleet` (name,
+/// LAN hosts) are. `None` when every one is reachable here.
+pub fn unreachable(
+    granted: &[Credential],
+    here: &[String],
+    fleet: &[(String, Vec<String>)],
+) -> Option<String> {
+    let has = |l: &[String], h: &str| l.iter().any(|x| x.eq_ignore_ascii_case(h));
+    let lists = fleet.iter().map(|(_, l)| l.as_slice()).chain([here]);
+    let lists: Vec<&[String]> = lists.collect();
+    for c in granted {
+        let missing: Vec<String> = home_hosts(std::slice::from_ref(c), lists.iter().copied())
+            .into_iter()
+            .filter(|h| !has(here, h))
+            .collect();
+        if missing.is_empty() {
+            continue;
+        }
+        let what = service_name(c);
+        let from: Vec<&str> = fleet
+            .iter()
+            .filter(|(_, l)| missing.iter().all(|h| has(l, h)))
+            .map(|(n, _)| n.as_str())
+            .collect();
+        return Some(match from.as_slice() {
+            [] => format!(
+                "{what} is on a home network no machine of the fleet lists ({}): add it to the LAN hosts of the machine on that network, then start this agent there",
+                missing.join(", ")
+            ),
+            names => {
+                let names = names.join(" or ");
+                format!(
+                    "{what} is reachable only from {names}, on its home network: start this agent on {names}, or leave {what} out"
+                )
+            }
+        });
+    }
+    None
+}
+
+/// The machine networks `granted` needs, each once: a database lives in one.
+pub fn networks_needed(granted: &[Credential]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for n in granted
+        .iter()
+        .filter_map(|c| c.db.as_ref().map(|d| &d.network))
+    {
+        if !out.contains(n) {
+            out.push(n.clone());
+        }
+    }
+    out
+}
+
+/// Why a sandbox on this machine, on networks `here`, could not reach a
+/// credential in `granted`: the first one that lives on a machine network
+/// this machine is not on, and which machines of `fleet` (name, networks)
+/// are. `None` when every one is reachable here.
+pub fn off_network(
+    granted: &[Credential],
+    here: &[String],
+    fleet: &[(String, Vec<String>)],
+) -> Option<String> {
+    for c in granted {
+        let Some(d) = &c.db else { continue };
+        if here.contains(&d.network) {
+            continue;
+        }
+        let what = plain_name(&c.name);
+        let from: Vec<&str> = fleet
+            .iter()
+            .filter(|(_, n)| n.contains(&d.network))
+            .map(|(m, _)| m.as_str())
+            .collect();
+        return Some(match from.as_slice() {
+            [] => format!(
+                "{what} lives on network {}, and no machine of the fleet is on it: join a machine to it, then tell dine with dine machine set --network {}:wireguard:RANGE",
+                d.network, d.network
+            ),
+            names => {
+                let names = names.join(" or ");
+                format!(
+                    "{what} lives on network {}, which only {names} is on: start this agent on {names}, or leave {what} out",
+                    d.network
+                )
+            }
+        });
+    }
+    None
+}
+
+/// An address as an msb rule writes it.
+fn rule_ip(ip: &IpAddr) -> String {
+    match ip {
+        IpAddr::V4(v4) => v4.to_string(),
+        IpAddr::V6(v6) => format!("[{v6}]"),
+    }
+}
+
+/// Flags for `msb restore`: resources, network rules, then mounts.
+pub fn restore_args(p: &Policy, reach: &Reach) -> Vec<String> {
+    let mut a = vec![
+        "-c".into(),
+        p.cpus.to_string(),
+        "-m".into(),
+        format!("{}M", p.memory_mib),
+    ];
+    let n = &p.network;
+    let lan = if n.allowlist {
+        &reach.listed_lan[..]
+    } else {
+        &reach.lan[..]
+    };
+    // On the open internet the credentials' hosts are reachable already.
+    let creds: Vec<&String> = match n.allowlist {
+        true => reach
+            .credential_hosts
+            .iter()
+            .filter(|h| !n.allow.contains(h))
+            .collect(),
+        false => Vec::new(),
+    };
+    if n.allowlist
+        || !n.deny.is_empty()
+        || !n.allow.is_empty()
+        || !lan.is_empty()
+        || !reach.withheld.is_empty()
+        || reach.audit.is_some()
+    {
+        let mut rule = |r: String| a.extend(["--net-rule".into(), r]);
+        match reach.audit {
+            Some(_) => audit_rules().into_iter().for_each(&mut rule),
+            None => rule("allow@dns".into()),
+        }
+        n.deny.iter().for_each(|h| rule(format!("deny@{h}")));
+        reach
+            .withheld
+            .iter()
+            .for_each(|h| rule(format!("deny@{h}")));
+        // With the audit, the egress proxy keeps to the names: msb cannot
+        // once DNS goes through the proxy (it matches names by what its
+        // own resolver answered). Its IP rules stay.
+        if reach.audit.is_none() {
+            n.allow.iter().for_each(|h| rule(format!("allow@{h}")));
+            creds.iter().for_each(|h| rule(format!("allow@{h}")));
+        }
+        // msb drops a DNS answer with a private address unless a rule
+        // without ports allows that address, so the allow has none and the
+        // other TCP ports are denied before it.
+        for ip in lan {
+            let ip = rule_ip(ip);
+            rule(format!("deny@{ip}:tcp:1-442"));
+            rule(format!("deny@{ip}:tcp:444-65535"));
+            rule(format!("allow@{ip}:tcp"));
+        }
+        if !n.allowlist || reach.audit.is_some() {
+            rule("allow@public".into());
+        }
+        let at = a
+            .iter()
+            .position(|x| x == "--net-rule")
+            .expect("a rule was added");
+        a.splice(at..at, ["--net-default".to_string(), "deny".to_string()]);
+    }
+    for m in &p.mounts {
+        let ro = if m.read_only { ":ro" } else { "" };
+        a.extend(["-v".into(), format!("{}:{}{ro}", m.host, m.guest)]);
+    }
+    a
+}
+
+/// The hosts the sandbox's granted credentials go to, each once, in the
+/// order granted. A credential missing from `vault` adds none.
+pub fn credential_hosts(p: &Policy, vault: &[Credential]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for c in p
+        .credentials
+        .iter()
+        .filter_map(|name| vault.iter().find(|c| &c.name == name))
+    {
+        for h in &c.hosts {
+            if !out.contains(h) {
+                out.push(h.clone());
+            }
+        }
+    }
+    out
+}
+
+/// Real credential values, as (variable, value), for msb's environment.
+pub type SecretEnv = Vec<(String, String)>;
+
+/// Flags for `msb modify`: for each granted variable a secret under its own
+/// name ([`secret_name`]) bound to the credential's hosts, and `--env` giving
+/// the variable that secret's placeholder. Plus the real values for msb's
+/// environment, under both names: sandboxes made before secrets had their
+/// own names read the variable's.
+pub fn secret_args(
+    p: &Policy,
+    vault: &[Credential],
+) -> Result<(Vec<String>, SecretEnv), PolicyError> {
+    let (rules, env) = generate(p, vault)?;
+    Ok((rules.args(), env))
+}
+
+/// The secret rules dine gives a sandbox with policy `p` today.
+pub fn secret_rules(p: &Policy, vault: &[Credential]) -> Result<SecretRules, PolicyError> {
+    generate(p, vault).map(|(rules, _)| rules)
+}
+
+/// The rules msb gets: every secret's, less the hosts dine's API guard
+/// stands in for (`crate::api_guard`), where msb puts no real value. A
+/// secret left with no host is dropped; its variable keeps its placeholder.
+fn generate(p: &Policy, vault: &[Credential]) -> Result<(SecretRules, SecretEnv), PolicyError> {
+    let (mut rules, env) = generate_all(p, vault)?;
+    for s in &mut rules.secrets {
+        s.hosts.retain(|h| !crate::api_guard::guarded(h));
+    }
+    rules.secrets.retain(|s| !s.hosts.is_empty());
+    Ok((rules, env))
+}
+
+/// A credential msb swaps in for a sandbox: its name as its owner knows
+/// it, the hosts, and the value that reaches them.
+pub struct Swapped {
+    pub credential: String,
+    pub hosts: Vec<String>,
+    pub value: String,
+}
+
+/// What msb swaps in for a sandbox with policy `p`, by credential: for the
+/// audit log, which names the credential a request carried.
+pub fn swapped(p: &Policy, vault: &[Credential]) -> Result<Vec<Swapped>, PolicyError> {
+    let (rules, env) = generate(p, vault)?;
+    let mut out = Vec::new();
+    for s in &rules.secrets {
+        let Some((_, v)) = env.iter().find(|(n, _)| *n == s.name) else {
+            continue;
+        };
+        let Some(c) = owner_of(p, vault, v) else {
+            continue;
+        };
+        out.push(Swapped {
+            credential: plain_name(&c.name),
+            hosts: s.hosts.clone(),
+            value: if minted_by(c, v) {
+                v.clone()
+            } else {
+                c.value.clone()
+            },
+        });
+    }
+    Ok(out)
+}
+
+fn minted_by(c: &Credential, v: &str) -> bool {
+    c.cloud_state
+        .as_ref()
+        .is_some_and(|st| st.minted.iter().any(|m| m.token == v))
+}
+
+/// The granted credential a secret's value `v` is of: its own value, a
+/// token it minted, or (a split secret) the rest of its value.
+fn owner_of<'a>(p: &Policy, vault: &'a [Credential], v: &str) -> Option<&'a Credential> {
+    let granted = || {
+        p.credentials
+            .iter()
+            .filter_map(|n| vault.iter().find(|c| &c.name == n))
+    };
+    granted()
+        .find(|c| c.value == v || minted_by(c, v))
+        .or_else(|| granted().find(|c| !v.is_empty() && c.value.ends_with(v)))
+}
+
+/// What dine's API guard puts in for a sandbox with policy `p`: each
+/// secret's real value, on calls to each guarded host it is for.
+pub fn guard_swaps(
+    p: &Policy,
+    vault: &[Credential],
+) -> Result<Vec<crate::api_guard::Swap>, PolicyError> {
+    let (rules, env) = generate_all(p, vault)?;
+    // The guarded hosts the guest sends to the guard: those a secret names.
+    let sent: std::collections::BTreeSet<String> = rules
+        .secrets
+        .iter()
+        .flat_map(|s| &s.hosts)
+        .filter(|h| crate::api_guard::guarded(h))
+        .map(|h| h.to_ascii_lowercase())
+        .collect();
+    let mut out = Vec::new();
+    for s in &rules.secrets {
+        let Some((_, real)) = env.iter().find(|(n, _)| *n == s.name) else {
+            continue;
+        };
+        let credential = owner_of(p, vault, real)
+            .map(|c| plain_name(&c.name))
+            .unwrap_or_default();
+        // The credential's own kind of variable, from the secret's own
+        // variable (never a lookup by value), for where it may go.
+        let kind = env
+            .iter()
+            .map(|(var, _)| var)
+            .find(|var| secret_name(var) == s.name)
+            .map(|var| var_kind(var, vault))
+            .unwrap_or_default();
+        // Its own guarded hosts, and those its wildcards (a GCP account's
+        // `*.googleapis.com`) cover among the hosts sent to the guard: msb
+        // never sees calls to those.
+        let hosts: Vec<&String> = sent
+            .iter()
+            .filter(|g| {
+                s.hosts.iter().any(|h| {
+                    h.eq_ignore_ascii_case(g)
+                        || h.strip_prefix('*').is_some_and(|dot| {
+                            dot.starts_with('.') && g.ends_with(&dot.to_ascii_lowercase())
+                        })
+                })
+            })
+            .collect();
+        for h in hosts {
+            out.push(crate::api_guard::Swap {
+                credential: credential.clone(),
+                host: h.clone(),
+                placeholder: placeholder(&s.name),
+                real: real.clone(),
+                // Never empty (presets and saved credentials name theirs);
+                // Authorization if a rule somehow named none.
+                headers: match s.headers.is_empty() {
+                    true => vec!["Authorization".into()],
+                    false => s.headers.clone(),
+                },
+                paths: crate::api_guard::only_paths(&kind, h),
+            });
+        }
+    }
+    Ok(out)
+}
+
+/// The variable kind `var` is of: an account's own variable
+/// (`ANTIGRAVITY_OAUTH_TOKEN_WORK`) is of its credential's variable.
+fn var_kind(var: &str, vault: &[Credential]) -> String {
+    vault
+        .iter()
+        .find(|c| c.env == var || account_var(c).as_deref() == Some(var))
+        .map_or_else(|| var.to_owned(), |c| c.env.clone())
+}
+
+fn generate_all(p: &Policy, vault: &[Credential]) -> Result<(SecretRules, SecretEnv), PolicyError> {
+    let mut rules = SecretRules::default();
+    let mut env: Vec<(String, String)> = Vec::new();
+    let mut taken: std::collections::HashMap<&str, &str> = Default::default();
+    // The connected accounts granted so far, which may share a variable.
+    let mut accounts: Vec<&str> = Vec::new();
+    // The clouds an account was granted of so far: the first of each also
+    // gets the cloud's plain variables.
+    let mut clouds: Vec<&str> = Vec::new();
+    for name in &p.credentials {
+        let c = vault
+            .iter()
+            .find(|c| &c.name == name)
+            .ok_or_else(|| PolicyError::NoCredential(name.clone()))?;
+        // A cloud account's tokens, minted on the control plane, go
+        // through msb; the account's own secret never does.
+        if let Some(spec) = &c.cloud {
+            let first = !clouds.contains(&crate::vault::cloud_env(spec));
+            clouds.push(crate::vault::cloud_env(spec));
+            cloud_rules(c, first, &mut rules, &mut env);
+            continue;
+        }
+        // An SSH key or a cluster is used through dined, never msb.
+        if c.brokered() {
+            continue;
+        }
+        let account = account_var(c);
+        let first = match taken.get(c.env.as_str()) {
+            None => true,
+            // Accounts of one provider share it: each has its own variable.
+            Some(other) if account.is_some() && accounts.contains(other) => false,
+            Some(other) => {
+                return Err(PolicyError::Conflict {
+                    env: c.env.clone(),
+                    first: plain_name(other),
+                    second: plain_name(&c.name),
+                });
+            }
+        };
+        if first {
+            taken.insert(c.env.as_str(), c.name.as_str());
+        }
+        let mut secret = |var: String, value: &str| {
+            let name = secret_name(&var);
+            rules.secrets.push(SecretRule {
+                name: name.clone(),
+                hosts: c.hosts.clone(),
+                headers: swap_headers(c),
+                // A placeholder is not the secret, so it may reach any host
+                // as it is: msb otherwise answers 403 to every request that
+                // carries it outside its hosts, and an agent's conversation,
+                // sent to its model each turn, holds whatever placeholders it
+                // ever read.
+                passthrough: vec!["*".into()],
+                other: false,
+            });
+            rules.env.push((var.clone(), placeholder(&name)));
+            env.push((name, value.to_owned()));
+            env.push((var, value.to_owned()));
+        };
+        if let Some(var) = account {
+            accounts.push(c.name.as_str());
+            let name = secret_name(&var);
+            secret(var, &c.value);
+            // The provider's own variable, which its tools read, holds the
+            // first account's placeholder.
+            if first {
+                rules.env.push((c.env.clone(), placeholder(&name)));
+            }
+            // A Cloudflare token of exactly one account: its id, as it is.
+            if let Some(id) = crate::cloudflare::single_account(c) {
+                let var = format!("{}_{}", crate::cloudflare::ACCOUNT_ENV, var_suffix(&c.name));
+                rules.env.push((var, id.to_owned()));
+                if first {
+                    rules
+                        .env
+                        .push((crate::cloudflare::ACCOUNT_ENV.into(), id.to_owned()));
+                }
+            }
+            continue;
+        }
+        secret(c.env.clone(), &c.value);
+        let split = crate::presets::SPLIT_SECRETS
+            .iter()
+            .find(|(var, _)| *var == c.env)
+            .and_then(|(_, prefix)| c.value.strip_prefix(prefix));
+        if let Some(rest) = split {
+            secret(format!("REST_OF_{}", c.env), rest);
+        }
+    }
+    Ok((rules, env))
+}
+
+/// Flags for `msb modify` that give a running sandbox minted token `m` of
+/// cloud account `credential` its new value, live (see `rotate_args`).
+/// None when every host of `m` is one dine's API guard stands in for.
+pub fn rotate_minted_args(credential: &str, m: &crate::vault::Minted) -> Vec<String> {
+    let hosts = unguarded(&m.hosts);
+    if hosts.is_empty() {
+        return Vec::new();
+    }
+    vec![
+        "--secret".into(),
+        format!(
+            "{}@{}",
+            secret_name(&minted_var(credential, &m.key)),
+            hosts.join(",")
+        ),
+    ]
+}
+
+/// `hosts` less those dine's API guard stands in for.
+fn unguarded(hosts: &[String]) -> Vec<String> {
+    hosts
+        .iter()
+        .filter(|h| !crate::api_guard::guarded(h))
+        .cloned()
+        .collect()
+}
+
+/// The variable a sandbox reads token `key` of the first account of its
+/// cloud from: Terraform and some tools read `GOOGLE_OAUTH_ACCESS_TOKEN`.
+fn minted_plain_var(key: &str) -> String {
+    match key {
+        "gcp" => "GOOGLE_OAUTH_ACCESS_TOKEN".into(),
+        k => format!("AZURE_TOKEN_{}", k.to_ascii_uppercase()),
+    }
+}
+
+/// The variable holding the placeholder for token `key` of cloud account
+/// `credential`, one per account: `GOOGLE_OAUTH_ACCESS_TOKEN_GCP_DEMO`.
+pub fn minted_var(credential: &str, key: &str) -> String {
+    format!("{}_{}", minted_plain_var(key), var_suffix(credential))
+}
+
+/// A credential's name as a variable's suffix: `gcp-demo` is `GCP_DEMO`.
+pub fn var_suffix(credential: &str) -> String {
+    plain_name(credential)
+        .chars()
+        .map(|c| match c.is_ascii_alphanumeric() {
+            true => c.to_ascii_uppercase(),
+            false => '_',
+        })
+        .collect()
+}
+
+/// What a sandbox gets for token `key` of cloud account `credential`: a
+/// placeholder of its own.
+pub fn minted_placeholder(credential: &str, key: &str) -> String {
+    placeholder(&secret_name(&minted_var(credential, key)))
+}
+
+/// The value of `IDENTITY_HEADER` for Azure account `credential`. It only
+/// keeps other web content from asking the endpoint (as App Service's
+/// does), so it need not be secret from the sandbox.
+pub fn azure_identity_header(credential: &str) -> String {
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(format!("dine azure identity {credential}").as_bytes());
+    hash[..16].iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A cloud account's msb secrets (its minted tokens), each under a name
+/// of its own, and the variables that point the cloud's tools at dined in
+/// the sandbox. The `first` account of its cloud also gets the cloud's
+/// plain variables (`GOOGLE_OAUTH_ACCESS_TOKEN`), holding its placeholders.
+fn cloud_rules(c: &Credential, first: bool, rules: &mut SecretRules, env: &mut SecretEnv) {
+    let minted = c
+        .cloud_state
+        .as_ref()
+        .map(|s| s.minted.as_slice())
+        .unwrap_or_default();
+    for m in minted.iter().filter(|m| !m.hosts.is_empty()) {
+        let var = minted_var(&c.name, &m.key);
+        let name = secret_name(&var);
+        rules.secrets.push(SecretRule {
+            name: name.clone(),
+            hosts: m.hosts.clone(),
+            headers: vec!["Authorization".into()],
+            passthrough: vec!["*".into()],
+            other: false,
+        });
+        rules.env.push((var, placeholder(&name)));
+        if first {
+            rules
+                .env
+                .push((minted_plain_var(&m.key), placeholder(&name)));
+        }
+        env.push((name, m.token.clone()));
+    }
+    if !first {
+        return;
+    }
+    let at = |port: u16| format!("127.0.0.1:{port}");
+    match &c.cloud {
+        Some(dine_proto::cloud::CloudSpec::Gcp { project_id, .. }) => {
+            let host = at(dine_proto::mux::GCP_PORT);
+            for var in ["GCE_METADATA_HOST", "GCE_METADATA_IP", "GCE_METADATA_ROOT"] {
+                rules.env.push((var.into(), host.clone()));
+            }
+            rules
+                .env
+                .push(("GOOGLE_CLOUD_PROJECT".into(), project_id.clone()));
+            // gcloud's configuration per account names its project.
+            rules
+                .env
+                .push(("CLOUDSDK_ACTIVE_CONFIG_NAME".into(), plain_name(&c.name)));
+        }
+        Some(dine_proto::cloud::CloudSpec::Azure { .. }) => {
+            rules
+                .env
+                .extend(crate::azure::guest_env(&azure_identity_header(&c.name)));
+        }
+        _ => {}
+    }
+}
+
+/// A sandbox's msb secrets and the guest variables holding their
+/// placeholders: what dine generates ([`secret_rules`]) or what msb holds
+/// (`MsbCli::secret_rules`). msb keeps the rules a sandbox was made with, so
+/// dine compares the two and changes what differs.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct SecretRules {
+    pub secrets: Vec<SecretRule>,
+    /// (guest variable, value): a placeholder, or a plain value dine sets
+    /// (a project, an account id). What msb holds lists every variable,
+    /// its own too (the image's `PATH`).
+    pub env: Vec<(String, String)>,
+}
+
+fn is_placeholder(value: &str) -> bool {
+    value.starts_with("$MSB_")
+}
+
+/// A variable holding a plain value that only dine sets, so dine removes
+/// it when it no longer applies.
+fn dine_plain(var: &str) -> bool {
+    let a = crate::cloudflare::ACCOUNT_ENV;
+    var == a || var.strip_prefix(a).is_some_and(|r| r.starts_with('_'))
+}
+
+/// One msb secret: where its value goes, in which headers, and where its
+/// placeholder may go unchanged.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize)]
+pub struct SecretRule {
+    pub name: String,
+    pub hosts: Vec<String>,
+    /// Header fields the value is put in; empty: every header.
+    pub headers: Vec<String>,
+    /// Hosts the placeholder may reach unchanged; `*` is any host.
+    pub passthrough: Vec<String>,
+    /// Anything dine never asks for: no header substitution, or
+    /// substitution in queries or bodies.
+    pub other: bool,
+}
+
+// Holds placeholders, which are never printed.
+impl std::fmt::Debug for SecretRules {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "SecretRules({})", self.fingerprint())
+    }
+}
+
+impl SecretRules {
+    /// The same for the same secrets and placeholders whatever their order
+    /// or letter case. Plain variables are left out: what msb holds has
+    /// variables of its own beside them ([`SecretRules::holds`]).
+    pub fn fingerprint(&self) -> String {
+        use sha2::Digest;
+        let lower = |v: &[String]| {
+            let mut v: Vec<String> = v.iter().map(|x| x.to_ascii_lowercase()).collect();
+            v.sort();
+            v.dedup();
+            v
+        };
+        let mut secrets: Vec<SecretRule> = self
+            .secrets
+            .iter()
+            .map(|s| SecretRule {
+                name: s.name.clone(),
+                hosts: lower(&s.hosts),
+                headers: lower(&s.headers),
+                passthrough: lower(&s.passthrough),
+                other: s.other,
+            })
+            .collect();
+        secrets.sort();
+        let mut env: Vec<_> = self
+            .env
+            .iter()
+            .filter(|(_, v)| is_placeholder(v))
+            .cloned()
+            .collect();
+        env.sort();
+        let text = serde_json::to_vec(&(secrets, env)).expect("plain data");
+        let hash = sha2::Sha256::digest(&text);
+        hash.iter().map(|b| format!("{b:02x}")).collect()
+    }
+
+    /// Flags that set every rule: each secret's whole rule, so msb keeps
+    /// none of an older one, and each variable's placeholder.
+    pub fn args(&self) -> Vec<String> {
+        let mut args = Vec::new();
+        for s in &self.secrets {
+            let headers = match s.headers.as_slice() {
+                [] => "*".to_owned(),
+                h => format!("[{}]", h.join(",")),
+            };
+            let passthrough = match s.passthrough.as_slice() {
+                [] => String::new(),
+                [one] => format!(",passthrough={one}"),
+                many => format!(",passthrough=[{}]", many.join(",")),
+            };
+            args.extend([
+                "--secret".into(),
+                format!(
+                    "{}:headers={headers}{passthrough}@{}",
+                    s.name,
+                    s.hosts.join(",")
+                ),
+            ]);
+        }
+        for (var, value) in &self.env {
+            args.extend(["--env".into(), format!("{var}={value}")]);
+        }
+        args
+    }
+
+    /// Whether `held` (what msb holds) has these rules: the same secrets
+    /// and placeholders, each plain variable with its value, and no plain
+    /// variable of dine's that these rules do not set.
+    pub fn holds(&self, held: &SecretRules) -> bool {
+        let plain = |r: &SecretRules| -> Vec<(String, String)> {
+            r.env
+                .iter()
+                .filter(|(_, v)| !is_placeholder(v))
+                .cloned()
+                .collect()
+        };
+        let (want, have) = (plain(self), plain(held));
+        self.fingerprint() == held.fingerprint()
+            && want.iter().all(|x| have.contains(x))
+            && have
+                .iter()
+                .filter(|(k, _)| dine_plain(k))
+                .all(|(k, _)| want.iter().any(|(w, _)| w == k))
+    }
+
+    /// Flags for `msb modify` that turn `held` into these rules, or `None`
+    /// when it has them already: every rule, and the removal of secrets,
+    /// placeholder variables and dine's plain variables these rules do not
+    /// have. msb's own variables are left alone.
+    pub fn sync_args(&self, held: &SecretRules) -> Option<Vec<String>> {
+        if self.holds(held) {
+            return None;
+        }
+        let mut args = self.args();
+        for s in held
+            .secrets
+            .iter()
+            .filter(|h| !self.secrets.iter().any(|s| s.name == h.name))
+        {
+            args.extend(["--secret-rm".into(), s.name.clone()]);
+        }
+        for (var, _) in held.env.iter().filter(|(v, value)| {
+            (is_placeholder(value) || dine_plain(v)) && !self.env.iter().any(|(w, _)| w == v)
+        }) {
+            args.extend(["--env-rm".into(), var.clone()]);
+        }
+        Some(args)
+    }
+}
+
+/// msb's placeholder for secret `name`.
+pub fn placeholder(name: &str) -> String {
+    format!("$MSB_{name}")
+}
+
+/// Flags for `msb modify` that give a running sandbox a new value for
+/// credential `c`, live: the secret's name and hosts only, so msb keeps
+/// its placeholder and where it substitutes it, and rotates the value it
+/// reads from its environment (`secret_args` puts it there).
+pub fn rotate_args(c: &Credential) -> Vec<String> {
+    let var = account_var(c).unwrap_or_else(|| c.env.clone());
+    let hosts = unguarded(&c.hosts);
+    if hosts.is_empty() {
+        return Vec::new();
+    }
+    vec![
+        "--secret".into(),
+        format!("{}@{}", secret_name(&var), hosts.join(",")),
+    ]
+}
+
+/// For an account connected to a provider (Settings > Connectors, or an
+/// imported OAuth sign-in), the variable of its own a sandbox holds its
+/// placeholder in, so several accounts of one provider can share a
+/// sandbox: `GOOGLE_WORKSPACE_CLI_TOKEN_WORK_MAIL`. None for the rest.
+pub fn account_var(c: &Credential) -> Option<String> {
+    let split = crate::presets::SPLIT_SECRETS
+        .iter()
+        .any(|(var, _)| *var == c.env);
+    (!split && (c.connection.is_some() || c.oauth.is_some()))
+        .then(|| format!("{}_{}", c.env, var_suffix(&c.name)))
+}
+
+/// The msb secret behind a sandbox variable. msb's placeholder is
+/// `$MSB_<name>` and msb swaps placeholders in one after another as plain
+/// text, so one that contained another (`GH_TOKEN` in `GH_TOKEN_X`) was
+/// partly rewritten by the other secret. Every name here has the same
+/// length, and two different strings of one length never contain each
+/// other. Derived from the variable, so it stays the same across rebuilds;
+/// `DINE_` is refused for stored credentials, so no variable has one.
+fn secret_name(var: &str) -> String {
+    use sha2::Digest;
+    let hash = sha2::Sha256::digest(var.as_bytes());
+    let hex: String = hash[..8].iter().map(|b| format!("{b:02x}")).collect();
+    format!("DINE_SECRET_{hex}")
+}
+
+/// A vault name as its owner knows it: a person's private prefix left off.
+fn plain_name(vault_name: &str) -> String {
+    if crate::scope::is_tagged(vault_name) {
+        vault_name[11..].to_owned()
+    } else {
+        vault_name.to_owned()
+    }
+}
+
+/// What a new sandbox gets when its creator does not choose, and what was
+/// left out so the creator can be told.
+#[derive(Debug, PartialEq, Eq)]
+pub struct DefaultCredentials {
+    pub granted: Vec<String>,
+    /// One plain sentence per variable that had several accounts, and one
+    /// when the agent's own sign-in is left out.
+    pub notes: Vec<String>,
+}
+
+/// The stored credentials set to be granted by default (see
+/// `Credential::granted_by_default`); nothing else reaches the sandbox. Two
+/// accounts for the same variable cannot share a sandbox, so for each
+/// variable the account named like its preset (`claude` for
+/// `CLAUDE_CODE_OAUTH_TOKEN`) wins, else the first by name. `sign_in` is the
+/// `CREDENTIALS` preset the agent signs in with: when an account of it is
+/// stored but none is on, the notes say so.
+/// `sign_ins` are the credential kinds the agent signs in with, preferred
+/// first (`presets::sign_ins`); empty for a command line. A preset agent
+/// never gets another agent's sign-in by default.
+pub fn default_credentials(vault: &[Credential], sign_ins: &[&str]) -> DefaultCredentials {
+    let kinds: Vec<&crate::presets::CredentialPreset> = sign_ins
+        .iter()
+        .filter_map(|k| crate::presets::credential(k))
+        .collect();
+    let own = |env: &str| kinds.iter().any(|k| k.env == env);
+    let others: Vec<&str> = match kinds.is_empty() {
+        true => Vec::new(),
+        false => crate::presets::sign_in_envs().filter(|e| !own(e)).collect(),
+    };
+    let mut by_env: std::collections::BTreeMap<&str, Vec<&Credential>> = Default::default();
+    for c in vault
+        .iter()
+        .filter(|c| c.granted_by_default() && !others.contains(&c.env.as_str()))
+    {
+        by_env.entry(&c.env).or_default().push(c);
+    }
+    // A sign-in that is a connection (made to sign this agent in) is
+    // chosen when none of the agent's sign-ins is on by default.
+    if !kinds.iter().any(|k| by_env.contains_key(k.env))
+        && let Some(c) = kinds.iter().find_map(|k| {
+            vault
+                .iter()
+                .filter(|c| c.env == k.env && c.connection.is_some())
+                .min_by_key(|c| plain_name(&c.name))
+        })
+    {
+        by_env.entry(&c.env).or_default().push(c);
+    }
+    let (mut granted, mut notes) = (Vec::new(), Vec::new());
+    if !kinds.iter().any(|k| by_env.contains_key(k.env))
+        && let Some(off) = kinds.iter().find_map(|kind| {
+            vault
+                .iter()
+                .filter(|c| c.env == kind.env)
+                .map(|c| plain_name(&c.name))
+                .min_by_key(|n| (n != kind.name, n.clone()))
+        })
+    {
+        notes.push(format!(
+            "The agent signs in with {off}, which new agents do not get by default; it may not sign in. Grant it with --cred {off}, or turn it on with: dine cred default {off} on"
+        ));
+    }
+    for (env, mut accounts) in by_env {
+        accounts.sort_by_key(|c| plain_name(&c.name));
+        let kind = crate::presets::CREDENTIALS.iter().find(|p| p.env == env);
+        let at = kind
+            .and_then(|k| accounts.iter().position(|c| plain_name(&c.name) == k.name))
+            .unwrap_or(0);
+        let chosen = accounts.remove(at);
+        granted.push(chosen.name.clone());
+        if !accounts.is_empty() {
+            let left: Vec<String> = accounts.iter().map(|c| plain_name(&c.name)).collect();
+            notes.push(format!(
+                "Gave the agent {} for {env}; {} {} left out. Choose with --cred.",
+                plain_name(&chosen.name),
+                left.join(", "),
+                if left.len() == 1 { "was" } else { "were" },
+            ));
+        }
+    }
+    granted.sort();
+    DefaultCredentials { granted, notes }
+}
+
+/// Of what `default_credentials` gives an agent that signs in with
+/// `sign_ins`, the credential it signs in to its own model with, alone.
+pub fn sign_in_credentials(vault: &[Credential], sign_ins: &[&str]) -> Vec<String> {
+    let envs: Vec<&str> = sign_ins
+        .iter()
+        .filter_map(|k| crate::presets::credential(k))
+        .map(|k| k.env)
+        .collect();
+    default_credentials(vault, sign_ins)
+        .granted
+        .into_iter()
+        .filter(|name| {
+            vault
+                .iter()
+                .any(|c| &c.name == name && envs.contains(&c.env.as_str()))
+        })
+        .collect()
+}
+
+/// The headers `c`'s real value may be swapped into: its own, else its
+/// kind's, else Authorization. Never any header: GitHub, among others,
+/// quotes a bad header's value back in its answer, so a value swapped into
+/// any header the agent names could come back to the sandbox.
+fn swap_headers(c: &crate::vault::Credential) -> Vec<String> {
+    if !c.headers.is_empty() {
+        return c.headers.clone();
+    }
+    crate::presets::CREDENTIALS
+        .iter()
+        .find(|p| p.env == c.env && !p.headers.is_empty())
+        .map(|p| p.headers.iter().map(|h| h.to_string()).collect())
+        .unwrap_or_else(|| vec!["Authorization".to_owned()])
+}

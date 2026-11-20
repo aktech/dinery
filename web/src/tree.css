@@ -1,0 +1,80 @@
+/* A group's children hang off one thin line, as in a file tree: the line runs
+   down from under the group's icon, each child takes a short branch off it
+   with a rounded elbow, and the line ends in the last child's elbow.
+   Every hierarchy uses it: the sidebar's sections and their rows, and the
+   provider groups on Credentials and Connectors.
+
+   Put .tree-children on the element whose element children are the group's
+   children, and set, in each child's own coordinates:
+     --tree-x     where the line runs (the middle of the group's icon);
+     --tree-y     how far down the child its branch leaves the line (the middle of its icon);
+     --tree-w     how long the branch is;
+     --tree-lead  how far above the first child the line starts (from under the group's icon);
+     --tree-gap   the space between two children, which the line bridges. */
+
+:root {
+	--tree-line: var(--line-strong);
+}
+
+.tree-children {
+	--tree-x: 8px;
+	--tree-y: 16px;
+	--tree-w: 12px;
+	--tree-lead: 0px;
+	--tree-gap: 0px;
+	--tree-r: 8px;
+}
+
+/* A group's icon in a header whose height varies (a card's, whose words
+   wrap): the line starts just under the icon and runs to the header's foot,
+   where the header clips it (overflow: clip) and the first child takes over. */
+.tree-from {
+	position: relative;
+}
+
+.tree-from::after {
+	content: "";
+	position: absolute;
+	top: calc(100% + 4px);
+	left: calc(50% - 1px);
+	width: 1px;
+	height: 100vh;
+	background: var(--tree-line);
+	pointer-events: none;
+}
+
+.tree-children > * {
+	position: relative;
+}
+
+/* The branch: down from the child's top to its icon, then across, the corner rounded. */
+.tree-children > *::before {
+	content: "";
+	position: absolute;
+	top: 0;
+	left: var(--tree-x);
+	box-sizing: border-box;
+	width: var(--tree-w);
+	height: var(--tree-y);
+	border: 0 solid var(--tree-line);
+	border-width: 0 0 1px 1px;
+	border-bottom-left-radius: var(--tree-r);
+	pointer-events: none;
+}
+
+.tree-children > :first-child::before {
+	top: calc(-1 * var(--tree-lead));
+	height: calc(var(--tree-y) + var(--tree-lead));
+}
+
+/* The line on past this child to the next one, from where the branch's corner starts to bend. */
+.tree-children > :not(:last-child)::after {
+	content: "";
+	position: absolute;
+	top: calc(var(--tree-y) - var(--tree-r));
+	bottom: calc(-1 * var(--tree-gap));
+	left: var(--tree-x);
+	width: 1px;
+	background: var(--tree-line);
+	pointer-events: none;
+}

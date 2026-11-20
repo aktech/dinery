@@ -1,0 +1,33 @@
+# dine's own relay: iroh-relay with access limited to the fleet.
+# Written by `dine relay enable`; run it again to change it. See docs/relay.md.
+
+# Port 80 serves only iroh's captive-portal probe; the relay itself is on 443.
+http_bind_addr = "[::]:80"
+# QUIC address discovery: iroh endpoints learn their public address here,
+# which lets machines behind NAT connect directly.
+enable_quic_addr_discovery = true
+enable_metrics = false
+
+[tls]
+# Port 443 is the relay's own, always; nothing stands in front of it.
+https_bind_addr = "[::]:443"
+quic_bind_addr = "[::]:7842"
+# Let's Encrypt over TLS-ALPN-01 on port 443: no port 80 challenge, no certbot.
+cert_mode = "LetsEncrypt"
+hostname = "@HOST@"
+contact = "@CONTACT@"
+cert_dir = "@CERTS@"
+
+# Only current fleet members: dined on this host answers every connect.
+[access.http]
+url = "http://127.0.0.1:@PORT@/relay-access"
+
+# Per client: 4 MiB/s steady with 16 MiB bursts is room for terminals,
+# previews and file drops, and keeps one key from filling the link.
+[limits]
+accept_conn_limit = 20.0
+accept_conn_burst = 100
+
+[limits.client.rx]
+bytes_per_second = 4194304
+max_burst_bytes = 16777216

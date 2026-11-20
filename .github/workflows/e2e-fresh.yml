@@ -1,0 +1,151 @@
+name: e2e-fresh
+
+# The fresh-machine end-to-end suite (scripts/e2e-fresh/run.sh): installs
+# this commit's release files with the real installer on GitHub-hosted
+# runners that have never had dine, and runs every feature as a step.
+# docs/notes/e2e-features.md lists the steps and the secrets that turn skipped
+# ones on. Weekly and on demand only.
+#
+# The release files are built once (.github/actions/dist, cached by what
+# they are built from). The steps run in shards at once
+# (scripts/e2e-fresh/shards), each on a fresh runner of its own that
+# installs dine itself and builds the sandbox base image itself when its
+# steps need it.
+on:
+  schedule:
+    - cron: "23 4 * * 1"
+  workflow_dispatch:
+    inputs:
+      only:
+        description: Run only these steps (comma-separated names, e.g. install,setup,agent_shell); empty for all
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-fresh
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    # Seconds when the release files are cached. A change to the Rust or
+    # web sources rebuilds release dine (minutes, even from a warm target).
+    timeout-minutes: 30
+    outputs:
+      key: ${{ steps.dist.outputs.key }}
+      shards: ${{ steps.shards.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Runner self-test
+        run: scripts/e2e-fresh/runner.test.sh
+      # Fails when a step of run.sh is in no shard, or in one without a step it needs.
+      - name: Shards
+        id: shards
+        run: echo "matrix=$(python3 -I scripts/e2e-fresh/shards.py scripts/e2e-fresh/shards scripts/e2e-fresh/run.sh)" | tee -a "$GITHUB_OUTPUT"
+      - id: dist
+        uses: ./.github/actions/dist
+
+  fresh:
+    needs: build
+    # GitHub's own runner: a machine nobody set up.
+    runs-on: ubuntu-24.04
+    # Per shard (scripts/e2e-fresh/shards). A shard with setup builds the
+    # sandbox base image first, as dined does on any new machine: about 4
+    # minutes on this runner.
+    timeout-minutes: ${{ matrix.minutes }}
+    name: fresh (${{ matrix.shard }})
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.build.outputs.shards) }}
+    env:
+      CARGO_INCREMENTAL: "1"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/free-disk
+      - name: KVM for this user
+        run: |
+          # GitHub's documented rule: the runner user may open /dev/kvm.
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+      - name: A systemd user session (the installer runs dined as a user service)
+        run: |
+          sudo loginctl enable-linger "$(id -un)"
+          uid=$(id -u)
+          for _ in $(seq 1 50); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.2; done
+          echo "XDG_RUNTIME_DIR=/run/user/$uid" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >> "$GITHUB_ENV"
+          XDG_RUNTIME_DIR=/run/user/$uid systemctl --user is-system-running || true
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist
+          key: ${{ needs.build.outputs.key }}
+          fail-on-cache-miss: true
+      # run.sh gives the source steps the guest at this path, where the
+      # build used to leave it: the one the release files ship.
+      - name: The release guest
+        run: |
+          mkdir -p target/x86_64-unknown-linux-musl/release
+          tar -xzf dist/dine-*-x86_64-linux.tar.gz -C target/x86_64-unknown-linux-musl/release dine-guest
+      # The source steps' cargo, from the ci workflow's test build (the same
+      # profile and wrapper), so it compiles only what changed since.
+      - if: matrix.rust
+        uses: ./.github/actions/rustup
+      - if: matrix.rust
+        uses: ./.github/actions/sccache
+      - if: matrix.rust
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            target
+          key: test-dine-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          restore-keys: |
+            test-dine-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+            test-dine-
+      - name: Fresh-machine suite
+        env:
+          E2E_FRESH_MACHINE: "1"
+          E2E_WORK: ${{ runner.temp }}/e2e-work
+          SHARD_STEPS: ${{ matrix.steps }}
+          ONLY: ${{ inputs.only }}
+          # Real accounts, each optional: a step whose secret is not set is skipped.
+          ANTHROPIC_API_KEY: ${{ secrets.DINE_E2E_ANTHROPIC_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.DINE_E2E_OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.DINE_E2E_GEMINI_API_KEY }}
+          DINE_E2E_GITHUB_TOKEN: ${{ secrets.DINE_E2E_GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          # This shard's steps; with the only input, those of them it names.
+          E2E_ONLY=$SHARD_STEPS
+          if [ -n "$ONLY" ]; then
+            E2E_ONLY=$(tr ',' '\n' <<<"$SHARD_STEPS" | grep -Fx -f <(tr ',' '\n' <<<"$ONLY") | paste -sd, -) || true
+            [ -n "$E2E_ONLY" ] || { echo "none of this shard's steps is in: $ONLY"; exit 0; }
+          fi
+          export E2E_ONLY
+          # What the base image recipe is running, every 10 s, while it builds.
+          bash scripts/base-build-watch.sh &
+          watch=$!
+          status=0
+          scripts/e2e-fresh/run.sh --dist dist || status=$?
+          kill "$watch" 2>/dev/null || true
+          exit "$status"
+      - name: dined's journal
+        if: always()
+        run: journalctl --user -u dined --no-pager | tail -300 || true
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-fresh-logs-${{ matrix.shard }}
+          path: ${{ runner.temp }}/e2e-work/logs
+          if-no-files-found: ignore
+          retention-days: 14

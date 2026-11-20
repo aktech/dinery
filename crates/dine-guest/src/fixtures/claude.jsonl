@@ -1,0 +1,14 @@
+{"type":"mode","mode":"normal","sessionId":"s-1"}
+{"parentUuid":null,"isSidechain":false,"type":"user","message":{"role":"user","content":"Say hi"},"uuid":"u1","timestamp":"2026-11-24T08:00:00.000Z","sessionId":"s-1"}
+{"parentUuid":"u1","isSidechain":false,"type":"assistant","message":{"id":"m0","role":"assistant","content":[{"type":"text","text":"Hi from yesterday's run."}]},"uuid":"a0","timestamp":"2026-11-24T08:00:02.000Z","sessionId":"s-1"}
+{"type":"last-prompt","lastPrompt":"Say hi","sessionId":"s-1"}
+{"parentUuid":"a0","isSidechain":false,"type":"user","message":{"role":"user","content":"Run the tests and report."},"uuid":"u2","timestamp":"2026-11-24T09:00:00.500Z","sessionId":"s-1"}
+{"type":"attachment","attachment":{"type":"todo"},"uuid":"t1","timestamp":"2026-11-24T09:00:00.600Z","sessionId":"s-1"}
+{"parentUuid":"u2","isSidechain":false,"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"thinking","thinking":"","signature":"x"}]},"uuid":"a1","timestamp":"2026-11-24T09:00:01.000Z","sessionId":"s-1"}
+{"parentUuid":"a1","isSidechain":false,"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"text","text":"I'll run the tests first."}]},"uuid":"a2","timestamp":"2026-11-24T09:00:01.100Z","sessionId":"s-1"}
+{"parentUuid":"a2","isSidechain":false,"type":"assistant","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"toolu_1","name":"Bash","input":{"command":"cargo test"}}]},"uuid":"a3","timestamp":"2026-11-24T09:00:01.200Z","sessionId":"s-1"}
+{"parentUuid":"a3","isSidechain":false,"type":"user","message":{"role":"user","content":[{"tool_use_id":"toolu_1","type":"tool_result","content":"test result: ok. 12 passed"}]},"uuid":"u3","timestamp":"2026-11-24T09:00:20.000Z","sessionId":"s-1"}
+{"parentUuid":"u3","isSidechain":true,"type":"assistant","message":{"id":"m9","role":"assistant","content":[{"type":"text","text":"A subagent's note."}]},"uuid":"x1","timestamp":"2026-11-24T09:00:21.000Z","sessionId":"s-1"}
+{"parentUuid":"u3","isSidechain":false,"type":"assistant","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"## Tests\n\nAll **12** passed."}]},"uuid":"a4","timestamp":"2026-11-24T09:00:22.000Z","sessionId":"s-1"}
+{"parentUuid":"a4","isSidechain":false,"type":"assistant","message":{"id":"m2","role":"assistant","content":[{"type":"text","text":"| crate | tests |\n|---|---|\n| dine | 12 |"}]},"uuid":"a5","timestamp":"2026-11-24T09:00:22.100Z","sessionId":"s-1"}
+{"parentUuid":"a5","isSidechain":false,"type":"user","isMeta":true,"message":{"role":"user","content":"<local-command-caveat>Caveat</local-command-caveat>"},"uuid":"u4","timestamp":"2026-11-24T09:00:23.000Z","sessionId":"s-1"}
