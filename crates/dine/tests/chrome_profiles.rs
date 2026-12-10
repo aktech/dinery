@@ -1153,9 +1153,48 @@ fn run_guest_chrome(
         .arg(format!("--user-data-dir={}", dir.display()))
         .arg(url)
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
+        .stderr(std::fs::File::create(w.msb.join("chrome-stderr")).unwrap())
         .spawn()
         .unwrap()
+}
+
+/// What a test reports when the guest's Chrome (`run_guest_chrome`) did
+/// not do what it was started for: which Chrome, whether it still runs or
+/// how it ended, the end of what it wrote to stderr, what its profile
+/// folder holds, and the end of dined's log.
+fn chrome_report(
+    w: &World,
+    id: &dine_proto::AgentId,
+    chrome: &str,
+    c: &mut std::process::Child,
+) -> String {
+    let tail = |text: &str, n: usize| {
+        let lines: Vec<&str> = text.lines().collect();
+        lines[lines.len().saturating_sub(n)..].join("\n")
+    };
+    let state = match c.try_wait() {
+        Ok(None) => "still running".to_owned(),
+        Ok(Some(status)) => format!("ended: {status}"),
+        Err(e) => format!("unknown: {e}"),
+    };
+    let dir = guest_chrome(w, id);
+    let folder = match std::fs::read_dir(&dir) {
+        Ok(entries) => {
+            let mut names: Vec<String> = entries
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect();
+            names.sort();
+            format!("{} holds {names:?}", dir.display())
+        }
+        Err(e) => format!("{}: {e}", dir.display()),
+    };
+    let stderr = std::fs::read_to_string(w.msb.join("chrome-stderr")).unwrap_or_default();
+    format!(
+        "{chrome} {state}\nprofile folder: {folder}\n--- end of its stderr ---\n{}\n--- end of dined's log ---\n{}",
+        tail(&stderr, 40),
+        tail(&w.d.log(), 60)
+    )
 }
 
 #[tokio::test]
@@ -1177,7 +1216,8 @@ async fn saving_a_sign_in_keeps_what_its_still_running_chrome_signed_in_to() {
     while LOGINS.load(std::sync::atomic::Ordering::SeqCst) == before {
         assert!(
             std::time::Instant::now() < deadline,
-            "Chrome never opened the site"
+            "Chrome never opened the site\n{}",
+            chrome_report(&w, &id, chrome, &mut c)
         );
         tokio::time::sleep(std::time::Duration::from_millis(100)).await;
     }
