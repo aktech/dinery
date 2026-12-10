@@ -159,8 +159,8 @@ jobs:
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  # The test binaries, built once per crate group and archived with
-  # nextest; the shards below run them. dine is one big crate (its lib and
+  # The test binaries, built once per crate group and packed
+  # (scripts/ci/test-pack.sh); the shards below run them. dine is one big crate (its lib and
   # its `it` test binary); the others are dine-proto and dine-guest, plus
   # the debug dine-guest the tests run (tests/common/mod.rs, guest_bin).
   test-build:
@@ -203,7 +203,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/rustup
-      - uses: ./.github/actions/nextest
       - uses: ./.github/actions/sccache
       - id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -224,9 +223,10 @@ jobs:
           DOC: ${{ matrix.doc }}
         run: |
           set -euo pipefail
+          # The test binaries, packed for the shards (scripts/ci/test-pack.sh).
           # shellcheck disable=SC2086
-          scripts/ci/in-time.sh cargo nextest archive --locked $PKGS --archive-file "tests-$GROUP.tar.zst"
-          # Doc tests are not nextest's; cargo test runs them as before.
+          scripts/ci/test-pack.sh "$GROUP" $PKGS
+          # Doc tests, as cargo test runs them.
           # shellcheck disable=SC2086
           [ -z "$DOC" ] || scripts/ci/in-time.sh cargo test --locked --doc $DOC
           if [ "$GROUP" = others ]; then
@@ -261,8 +261,11 @@ jobs:
           retention-days: 1
           compression-level: 0
 
-  # Every test, in shards of the archived binaries (nextest's count
-  # partition), each on its own runner.
+  # Every test, in shards: each shard runs every test binary with its
+  # share of that binary's tests, in one process per binary as cargo test
+  # does (scripts/ci/test-shard.sh). The suite relies on that: tests share
+  # process-wide locks (a fixed port, counters for temp folder names),
+  # which a process per test (nextest) breaks.
   test:
     needs: [changes, test-build]
     if: needs.changes.outputs.rust == 'true'
@@ -278,7 +281,6 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rustup
-      - uses: ./.github/actions/nextest
       - uses: ./.github/actions/test-env
       # The crates the tests' own build of dine-guest reads (guest_bin).
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -298,18 +300,12 @@ jobs:
           SHARDS: "8"
         run: |
           set -euo pipefail
-          tar -I zstd -xf guest-for-tests.tar.zst
+          for f in tests-*.tar.zst guest-for-tests.tar.zst; do tar -I zstd -xf "$f"; done
           # The binaries were built from this commit; files fresh from the
           # checkout are older than them, so the tests' own cargo build of
           # dine-guest (guest_bin) finds it up to date instead of rebuilding.
           git ls-files -z | xargs -0 touch -d '2000-01-01T00:00:00Z'
-          # Extracted where they were built: the tests name paths compiled in
-          # (CARGO_MANIFEST_DIR, CARGO_BIN_EXE_dine).
-          for group in dine-unit dine-it others; do
-            cargo nextest run --archive-file "tests-$group.tar.zst" --workspace-remap . \
-              --extract-to . --extract-overwrite \
-              --partition "count:$SHARD/$SHARDS" --no-fail-fast --no-tests=pass
-          done
+          scripts/ci/test-shard.sh "$SHARD" "$SHARDS" tests-dine-unit.list tests-dine-it.list tests-others.list
 
   guest:
     needs: changes
