@@ -149,20 +149,8 @@ step_install() {
 	dine ls
 }
 
-# E2E_BASE: an archive of the base image another machine built with this
-# step (msb snapshot export, as CI's base job makes it). It is imported
-# first, so dine setup finds the base and does not build it again.
 step_setup() {
-	local start=$SECONDS ref
-	if [ -n "${E2E_BASE:-}" ]; then
-		ref=$(sed -n 's/^pub const BASE: &str = "\(.*\)";/\1/p' "$E2E_REPO/crates/dine/src/base.rs")
-		[ -n "$ref" ] || die "no BASE in crates/dine/src/base.rs"
-		msb snapshot import --group "${ref%%:*}" "$E2E_BASE"
-		msb snapshot inspect "$ref" >/dev/null || die "importing $E2E_BASE gave no $ref"
-		echo "base image $ref imported in $((SECONDS - start)) s"
-		du -sh "$HOME/.microsandbox"/* "$HOME/.microsandbox/snapshots"/*/* 2>/dev/null || true
-		start=$SECONDS
-	fi
+	local start=$SECONDS
 	dine setup
 	echo "base image built in $((SECONDS - start)) s"
 	dine presets

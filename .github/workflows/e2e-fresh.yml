@@ -106,11 +106,13 @@ jobs:
 
   # The sandbox base image, built once and shared: the suite's own install
   # and setup steps on a fresh runner (dined builds it there, as on any new
-  # machine), exported with msb and kept in the Actions cache under the
-  # hash of everything its recipe comes from (base.rs, presets.rs and the
-  # files they include, and the installer, which pins msb). The shards
-  # import it in their setup step instead of building it each (120 to
-  # 200 s apiece). Seconds when the cache holds it.
+  # machine), and msb's store as they leave it (~/.microsandbox: the
+  # snapshot, the image it boots and msb's index) kept in the Actions cache
+  # under the hash of everything its recipe comes from (base.rs, presets.rs
+  # and the files they include, and the installer, which pins msb). The
+  # shards restore that store instead of building the image each (120 to
+  # 200 s apiece). An msb export of it, imported by each shard, took 35 to
+  # 77 s to import after its download. Seconds when the cache holds it.
   base:
     needs: build
     runs-on: ubuntu-24.04
@@ -126,11 +128,11 @@ jobs:
       - id: key
         env:
           RECIPE: ${{ hashFiles('crates/dine/src/base.rs', 'crates/dine/src/presets.rs', 'crates/dine/src/sandbox-instructions.md', 'web/src/net-presets.json', 'scripts/install.sh.in') }}
-        run: echo "key=e2e-base-${{ runner.os }}-${{ runner.arch }}-$RECIPE" | tee -a "$GITHUB_OUTPUT"
+        run: echo "key=e2e-base-store-${{ runner.os }}-${{ runner.arch }}-$RECIPE" | tee -a "$GITHUB_OUTPUT"
       - id: cached
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: base.msb
+          path: ~/.microsandbox
           key: ${{ steps.key.outputs.key }}
           lookup-only: true
       - if: steps.cached.outputs.cache-hit != 'true'
@@ -141,7 +143,7 @@ jobs:
           path: dist
           key: ${{ needs.build.outputs.key }}
           fail-on-cache-miss: true
-      - name: Build it (the suite's install and setup steps) and export it
+      - name: Build it (the suite's install and setup steps)
         if: steps.cached.outputs.cache-hit != 'true'
         env:
           E2E_FRESH_MACHINE: "1"
@@ -153,14 +155,14 @@ jobs:
           watch=$!
           scripts/e2e-fresh/run.sh --dist dist
           kill "$watch" 2>/dev/null || true
-          ref=$(sed -n 's/^pub const BASE: &str = "\(.*\)";/\1/p' crates/dine/src/base.rs)
-          start=$SECONDS
-          "$HOME/.local/bin/msb" snapshot export "$ref" --with-image -o base.msb
-          echo "exported $ref in $((SECONDS - start)) s: $(du -h base.msb | cut -f1)"
+          # Nothing of msb's runs while its store is saved.
+          systemctl --user stop dined.service
+          du -sh ~/.microsandbox/*
+          du -sh --apparent-size ~/.microsandbox/*
       - if: steps.cached.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: base.msb
+          path: ~/.microsandbox
           key: ${{ steps.key.outputs.key }}
 
   # dine's `it` test binary for the steps that run this checkout's own
@@ -214,11 +216,13 @@ jobs:
       # uses, and its two minutes of deleting in the background ran during
       # the base image's import (about 7 GB written).
       - uses: ./.github/actions/fresh-runner
-      # The shared base image (the base job), for the shards with setup.
+      # The shared base image (the base job): msb's store as the base job's
+      # setup step left it, for the shards with setup. dine setup then finds
+      # the base image there and does not build it.
       - if: contains(matrix.steps, 'setup')
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: base.msb
+          path: ~/.microsandbox
           key: ${{ needs.base.outputs.key }}
           fail-on-cache-miss: true
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -253,7 +257,6 @@ jobs:
           E2E_FRESH_MACHINE: "1"
           E2E_WORK: ${{ runner.temp }}/e2e-work
           SHARD_STEPS: ${{ matrix.steps }}
-          E2E_BASE: ${{ contains(matrix.steps, 'setup') && format('{0}/base.msb', github.workspace) || '' }}
           ONLY: ${{ inputs.only }}
           # Real accounts, each optional: a step whose secret is not set is skipped.
           ANTHROPIC_API_KEY: ${{ secrets.DINE_E2E_ANTHROPIC_API_KEY }}
