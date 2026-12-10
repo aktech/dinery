@@ -96,10 +96,15 @@ async fn the_relay_admits_the_fleets_machines_and_devices() {
     assert!(r.admitted(&phone.public().to_string()));
 }
 
+/// Keys the fleet does not know get on only to ask to join, a few at once
+/// (docs/relay.md): once those places are taken, the next one is refused.
 #[tokio::test]
 async fn the_relay_refuses_a_key_the_fleet_does_not_know() {
     let r = world();
     let _ = r.w.d.machine().await;
+    for _ in 0..dine::handoff_auth::MAX_PAIRING {
+        assert!(r.admitted(&SecretKey::generate().public().to_string()));
+    }
     let stranger = SecretKey::generate().public().to_string();
     let (status, body) = r.check(&stranger);
     assert_ne!((status, body.as_str()), (200, "true"));
