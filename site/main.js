@@ -1,3 +1,29 @@
+// Light or dark: the system's choice until the visitor picks one with the nav's switch, which is remembered. The
+// pictures with a light and a dark version, and the browser's theme colour, follow what is shown.
+{
+	const root = document.documentElement;
+	const system = matchMedia("(prefers-color-scheme: dark)");
+	const button = document.querySelector(".theme");
+	const shown = () => root.dataset.theme || (system.matches ? "dark" : "light");
+	const apply = () => {
+		const now = shown();
+		root.dataset.shown = now;
+		for (const el of document.querySelectorAll('[media*="prefers-color-scheme"], [data-media]')) {
+			if (!el.dataset.media) el.dataset.media = el.getAttribute("media");
+			const wants = el.dataset.media.includes("dark") ? "dark" : "light";
+			el.setAttribute("media", root.dataset.theme ? (wants === now ? "all" : "not all") : el.dataset.media);
+		}
+		button?.setAttribute("aria-label", now === "dark" ? "Switch to light mode" : "Switch to dark mode");
+	};
+	button?.addEventListener("click", () => {
+		root.dataset.theme = shown() === "dark" ? "light" : "dark";
+		try { localStorage.setItem("theme", root.dataset.theme); } catch {}
+		apply();
+	});
+	system.addEventListener("change", apply);
+	apply();
+}
+
 // Copy buttons: each copies the command shown beside it, and says so to a screen reader.
 const status = document.getElementById("copied");
 const copyText = async (text) => {
