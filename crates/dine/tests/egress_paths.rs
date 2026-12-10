@@ -22,6 +22,9 @@ const SANDBOX_PATHS: &[&str] = &[
     "aws_proxy.rs",
     "azure.rs",
     "cookie_proxy.rs",
+    // A credential plug-in's upstream connections, each in its session's
+    // audit entry, which reaches the network audit log (`log_service`).
+    "cred_plugin.rs",
     "egress/dns.rs",
     "egress/mitm.rs",
     "egress/mod.rs",
