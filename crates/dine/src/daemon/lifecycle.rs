@@ -1130,13 +1130,15 @@ impl Daemon {
             {
                 tokio::spawn(self.clone().nudge(w.agent_id(a), started, said.to_owned()));
             }
-            if !a.launched {
-                self.update(id, |w| {
-                    if let Some(b) = w.agents.iter_mut().find(|b| b.index == a.index) {
-                        b.launched = true;
-                    }
-                });
-            }
+            // Its program starts again: whatever it does first is no turn,
+            // even when dined never sees it say starting.
+            self.update(id, |w| {
+                if let Some(b) = w.agents.iter_mut().find(|b| b.index == a.index) {
+                    b.status = AgentStatus::Starting;
+                    b.since = Some(started);
+                    b.launched = true;
+                }
+            });
         }
         Ok(())
     }

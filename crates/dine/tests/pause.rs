@@ -859,3 +859,41 @@ async fn a_sandbox_paused_for_memory_with_unfinished_work_resumes_once_there_is_
     }
     let _ = std::fs::remove_dir_all(&root);
 }
+
+/// An agent started again with a message unanswered still owes it after
+/// its program draws itself (working for a moment, then idle), even when
+/// dined first sees that program at work rather than starting.
+#[tokio::test]
+async fn a_resumed_agent_that_draws_itself_has_still_not_answered_its_message() {
+    let mut w = world("off");
+    let id = idle_agent(&w).await;
+    let r =
+        w.d.request(Request::Stop {
+            workspace: id.workspace.clone(),
+        })
+        .await;
+    assert!(matches!(r, Response::Ok), "{r:?}");
+    w.d.crash_and_restart_after(|data| unanswered(data, &id));
+    std::fs::write(session(&w, &id, ".status"), "working").unwrap();
+    let r =
+        w.d.request(Request::Start {
+            workspace: id.workspace.clone(),
+        })
+        .await;
+    assert!(!matches!(r, Response::Error { .. }), "{r:?}");
+    until(&w, "running again", Duration::from_secs(60), async || {
+        w.d.agent(&id).await.0.state == SandboxState::Running
+    })
+    .await;
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    std::fs::write(session(&w, &id, ".status"), "idle").unwrap();
+    until(
+        &w,
+        "offered to continue",
+        Duration::from_secs(30),
+        async || w.d.agent(&id).await.1.cut_short.is_some(),
+    )
+    .await;
+    let (ws, a) = w.d.agent(&id).await;
+    assert!(!ws.pausable, "{a:?}");
+}
