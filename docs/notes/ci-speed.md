@@ -103,6 +103,12 @@ The cost: test-build-it waits for test-build, so the test shards start later (75
 
 Not yet seen: a run that hits the wasm package cache since the wasm target cache exists, to confirm the lookup keeps it from eviction.
 
+### A test that raced on a busy runner, and the shard report
+
+Run 48580621581 (commit ac31dc7) failed in test (4): `guest_rollout::a_new_dine_guest_reaches_running_sandboxes_and_their_idle_agents_on_their_own` counted one launch of the idle agent where it expected two. dined never writes a session's `.guest` file: the test's fake sandbox (`crates/dine/tests/fake-msb.sh`) does, in the one call that is the relaunch, and logs the launch right after. The test waited for `.guest` to show the new build and then read the launch log at once, so on a busy runner it could read between the two writes. The rollout's order is right; the test was wrong. Both tests in `guest_rollout.rs` now wait until the new build and the logged relaunch are both there, then check there was exactly one relaunch. With a 1 s pause put between the fake's two writes (not committed), the second test failed this way every time before the change and both passed after; then 50 runs with all 8 CPUs of the machine kept busy passed. Commit fa89297; GitHub started no run for its push (it answered with server errors), so 229f349 started one: run 48587257312, every job green.
+
+The same failure showed a fault in `scripts/ci/test-shard.sh`: once one test binary failed, every later binary in the shard was annotated "a test failed" though it passed. Each binary's own exit status decides now (commit ef2d858), checked by `scripts/ci/test_shard_test.py` in the scripts job.
+
 ### pages (run 48523453727, commit 13e1568)
 
 | Job | Before | After |
