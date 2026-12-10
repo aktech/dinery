@@ -495,6 +495,10 @@ step_guest_rollout() {
 	printf 'e2e-rollout-%s' "$(date +%s)" >>"$lib/dine-guest.new"
 	mv "$lib/dine-guest.new" "$lib/dine-guest"
 	after=$(sha256sum "$lib/dine-guest" | cut -d' ' -f1)
+	# dined waits 3 minutes after it starts before it rolls a new guest out
+	# (so a deploy's gate sees every agent as it was), then looks every 30 s:
+	# 30 s for both here. The gate below still runs before the rollout.
+	systemctl --user set-environment DINE_GUEST_ROLLOUT_MS=30000
 	systemctl --user restart dined.service
 	until_ok 60 dine ls >/dev/null
 	dine deploy-check compare "$snap"
@@ -503,7 +507,7 @@ step_guest_rollout() {
 	journalctl --user -u dined --no-pager | grep 'new dine-guest' | tail -5 || true
 	wait_agent "$id" 60
 	remove_ws "$id"
-	systemctl --user unset-environment DINE_NET_AUDIT
+	systemctl --user unset-environment DINE_NET_AUDIT DINE_GUEST_ROLLOUT_MS
 	systemctl --user restart dined.service
 	until_ok 60 dine ls >/dev/null || die "dined did not come back"
 }
