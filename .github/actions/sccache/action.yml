@@ -1,5 +1,13 @@
 name: sccache
 description: sccache 0.20.1 as rustc's wrapper, caching compiled crates in the Actions cache; the binary is checked against a pinned SHA-256
+inputs:
+  dependencies-only:
+    description: >-
+      'true' to compile this repository's crates (dine*) without sccache:
+      for builds whose dine crates must not come from a cache (release.yml's
+      provenance) or never match one (ci's edge build, which compiles in
+      the commit it is built from)
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -13,6 +21,7 @@ runs:
     - shell: bash
       env:
         SCCACHE_SHA256: 95a676b5cc0370237c747e6200d0b671c36d812e1b5dd1fdca171ece9398ac74
+        DEPS_ONLY: ${{ inputs.dependencies-only }}
       run: |
         set -euo pipefail
         echo "$SCCACHE_SHA256  $SCCACHE_PATH" | sha256sum -c -
@@ -22,4 +31,17 @@ runs:
         # take the dine library another job compiled (ci.yml,
         # test-build-it); "1" only let them through uncached.
         echo "SCCACHE_ALLOW_INCREMENTAL=cache" >> "$GITHUB_ENV"
-        echo "RUSTC_WRAPPER=$SCCACHE_PATH" >> "$GITHUB_ENV"
+        if [ "$DEPS_ONLY" = true ]; then
+          # Named sccache so the cc crate also routes dependencies' C
+          # compiles through it (it looks for that name in RUSTC_WRAPPER).
+          mkdir -p "$RUNNER_TEMP/deps-only"
+          cat > "$RUNNER_TEMP/deps-only/sccache" <<'EOF'
+        #!/bin/sh
+        case ${CARGO_PKG_NAME:-} in dine*) exec "$@" ;; esac
+        exec "$SCCACHE_PATH" "$@"
+        EOF
+          chmod +x "$RUNNER_TEMP/deps-only/sccache"
+          echo "RUSTC_WRAPPER=$RUNNER_TEMP/deps-only/sccache" >> "$GITHUB_ENV"
+        else
+          echo "RUSTC_WRAPPER=$SCCACHE_PATH" >> "$GITHUB_ENV"
+        fi

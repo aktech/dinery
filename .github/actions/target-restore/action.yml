@@ -15,6 +15,9 @@ inputs:
   deps:
     description: The dependencies' cache's name, when jobs that build the same dependencies share it (default the name)
     default: ''
+  workspace:
+    description: Whether to keep this workspace's units and incremental state too ('false' for a build that has none worth keeping)
+    default: 'true'
 outputs:
   deps-hit:
     description: Whether the dependencies' cache matched Cargo.lock exactly
@@ -43,6 +46,7 @@ runs:
           deps-${{ inputs.deps || inputs.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Cargo.toml') }}-partial-
           deps-${{ inputs.deps || inputs.name }}-
     - id: ws
+      if: inputs.workspace == 'true'
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: |

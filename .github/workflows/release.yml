@@ -103,19 +103,8 @@ jobs:
       # Third-party crates from sccache, as ci's release-dine and guest jobs
       # compiled them on main; this repository's crates bypass it.
       - uses: ./.github/actions/sccache
-      - name: sccache for dependencies only
-        run: |
-          set -euo pipefail
-          # Named sccache so the cc crate also routes dependencies' C
-          # compiles through it (it looks for that name in RUSTC_WRAPPER).
-          mkdir -p "$RUNNER_TEMP/deps-only"
-          cat > "$RUNNER_TEMP/deps-only/sccache" <<'EOF'
-          #!/bin/sh
-          case ${CARGO_PKG_NAME:-} in dine*) exec "$@" ;; esac
-          exec "$SCCACHE_PATH" "$@"
-          EOF
-          chmod +x "$RUNNER_TEMP/deps-only/sccache"
-          echo "RUSTC_WRAPPER=$RUNNER_TEMP/deps-only/sccache" >> "$GITHUB_ENV"
+        with:
+          dependencies-only: 'true'
       - name: Toolchain
         run: |
           need="musl-tools"

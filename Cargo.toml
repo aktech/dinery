@@ -81,15 +81,15 @@ strip = false
 # tagged releases (release.yml) keep the release profile. Dependencies
 # are optimised as in a release and come from the build cache; this
 # workspace's own crates build unoptimised, as in a dev build but without
-# debug assertions or debug info, incrementally, so a change rebuilds
-# about as fast as a dev build. Measured on the 4-CPU runner with every
-# dependency cached, the dine crate took 246 to 291 s at opt-level 3 and
-# 163 s at opt-level 1.
+# debug assertions or debug info. Measured on the 4-CPU runner with every
+# dependency cached, the dine crate took 246 to 291 s at opt-level 3, 163 s
+# at opt-level 1, and 37 to 61 s at opt-level 0. Not incremental: kept
+# incremental state made a change no faster than building dine from
+# scratch (48 to 53 s), and keeping it cost the build two cache transfers.
 [profile.edge]
 inherits = "release"
 opt-level = 0
 lto = false
-incremental = true
 
 [profile.edge.package."*"]
 opt-level = 3

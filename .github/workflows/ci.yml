@@ -520,10 +520,12 @@ jobs:
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     # Built with the edge profile (Cargo.toml): dependencies optimised as
     # in a release, this workspace's crates unoptimised (no debug
-    # assertions), incremental, no cross-crate LTO; tagged releases
-    # (release.yml) keep the release profile. With every dependency cached
-    # the dine crate took 246 to 291 s at opt-level 3, 163 s at opt-level 1
-    # and 37 to 61 s now.
+    # assertions), no cross-crate LTO; tagged releases (release.yml) keep
+    # the release profile. With every dependency cached the dine crate
+    # took 246 to 291 s at opt-level 3, 163 s at opt-level 1 and 37 to 61 s
+    # now. dine builds from scratch every time: the build's identity
+    # (DINE_BUILD_COMMIT) is compiled in, so only the dependencies are
+    # cached, in the target cache and sccache.
     timeout-minutes: 15
     env:
       DINE_BUILD_COMMIT: ${{ github.sha }}
@@ -532,11 +534,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rustup
       - uses: ./.github/actions/sccache
+        with:
+          dependencies-only: 'true'
       - id: cache
         uses: ./.github/actions/target-restore
         with:
           name: edge
           profile: edge
+          workspace: 'false'
       # dine embeds web/dist (crates/dine/build.rs): the bundle job's.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

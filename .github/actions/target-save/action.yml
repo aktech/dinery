@@ -16,7 +16,8 @@ inputs:
   deps-key:
     required: true
   ws-key:
-    required: true
+    description: The workspace cache's key; empty when target-restore kept none
+    default: ''
 runs:
   using: composite
   steps:
@@ -33,7 +34,7 @@ runs:
           !target/${{ inputs.profile }}/build/dine-guest
           !target/${{ inputs.profile }}/build/dine-web
         key: ${{ inputs.complete == 'true' && inputs.deps-key || format('{0}-partial-{1}-{2}', inputs.deps-key, github.run_id, github.run_attempt) }}
-    - if: github.event_name == 'push'
+    - if: github.event_name == 'push' && inputs.ws-key != ''
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       continue-on-error: true
       with:
