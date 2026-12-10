@@ -11,13 +11,20 @@ runs:
         key: wasm-pkg-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/dine-web/**', 'crates/dine-proto/**') }}
     - if: steps.pkg.outputs.cache-hit != 'true'
       uses: ./.github/actions/rustup
+    # The dependencies come from sccache when the target dir below does
+    # not hold them.
+    - if: steps.pkg.outputs.cache-hit != 'true'
+      uses: ./.github/actions/sccache
     # cargo's target dir, keyed on the dependencies and then the sources,
     # so a miss starts from the newest build. The paths match the caches
     # the web jobs saved before this action, which a miss can restore.
-    - if: steps.pkg.outputs.cache-hit != 'true'
-      id: target
+    # Looked up on a hit too (no download): the Actions cache evicts what
+    # was used least recently, and a cache only a miss used was gone by
+    # the next lockfile change, which then built every dependency again.
+    - id: target
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
+        lookup-only: ${{ steps.pkg.outputs.cache-hit == 'true' }}
         path: |
           ~/.cargo/registry
           ~/.cargo/bin/wasm-bindgen
