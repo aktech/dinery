@@ -361,8 +361,8 @@ async fn dine_workflows_is_another_name_for_dine_agents() {
 }
 
 /// An OAuth credential as dined keeps it, with an access token that lasts
-/// an hour, so no refresh is due.
-fn store_oauth(w: &World) {
+/// an hour, so no refresh is due. Returns it as stored.
+fn store_oauth(w: &World) -> dine::vault::Credential {
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -387,13 +387,14 @@ fn store_oauth(w: &World) {
         ..Default::default()
     };
     common::state_db(&w.d.home).credential_put(&c).unwrap();
+    c
 }
 
 #[tokio::test]
 async fn an_oauth_credential_reaches_the_sandbox_only_as_a_header_placeholder_and_is_handed_over_live()
  {
     let w = World::start_with(vec![("DINE_SANDBOX_MEMORY".into(), "256M".into())]);
-    store_oauth(&w);
+    let cred = store_oauth(&w);
     let mut d = def();
     d.credentials = vec!["google".into()];
     d.model = None;
@@ -414,17 +415,33 @@ async fn an_oauth_credential_reaches_the_sandbox_only_as_a_header_placeholder_an
     w.wait_running(&agent).await;
     let name = agent.workspace.sandbox_name();
     // At boot: a secret bound to the Authorization header of Google's hosts,
-    // and the variable gws reads holding its placeholder.
+    // and the variable gws reads holding its placeholder. msb is given no
+    // rule for www.googleapis.com: dine's API guard puts the token in there,
+    // the current one at every call, in the same header.
     let calls = std::fs::read_to_string(w.msb.join("calls")).unwrap();
     let boot = calls
         .lines()
         .find(|l| l.starts_with(&format!("modify {name}")) && l.contains("--env"))
         .unwrap_or_else(|| panic!("{calls}"));
     assert!(
-        boot.contains(
-            ":headers=[Authorization],passthrough=*@gmail.googleapis.com,www.googleapis.com"
-        ),
+        boot.contains(":headers=[Authorization],passthrough=*@gmail.googleapis.com "),
         "{boot}"
+    );
+    assert!(!boot.contains("www.googleapis.com"), "{boot}");
+    let (ws, _) = w.d.agent(&agent).await;
+    let guarded: Vec<_> = dine::policy::guard_swaps(&ws.policy, std::slice::from_ref(&cred))
+        .unwrap()
+        .into_iter()
+        .map(|s| (s.host, s.real, s.headers, s.paths))
+        .collect();
+    assert_eq!(
+        guarded,
+        [(
+            "www.googleapis.com".to_owned(),
+            cred.value.clone(),
+            vec!["Authorization".to_owned()],
+            Vec::<String>::new()
+        )]
     );
     assert!(
         boot.contains("--env GOOGLE_WORKSPACE_CLI_TOKEN=$MSB_DINE_SECRET_"),
@@ -440,10 +457,7 @@ async fn an_oauth_credential_reaches_the_sandbox_only_as_a_header_placeholder_an
                 "modify {name} --format json --secret DINE_SECRET_"
             )) && !l.contains("--env")
         }) {
-            assert!(
-                rot.ends_with("@gmail.googleapis.com,www.googleapis.com"),
-                "{rot}"
-            );
+            assert!(rot.ends_with("@gmail.googleapis.com"), "{rot}");
             assert!(!rot.contains("--restart"), "{rot}");
             break;
         }
