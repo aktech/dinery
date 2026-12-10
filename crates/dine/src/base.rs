@@ -6,6 +6,9 @@ use crate::sandbox::{Arch, As, Backend};
 
 /// Bump the member name whenever the recipe changes.
 pub const BASE: &str = "dine-base:v11";
+/// What starts the recipe's lines on how long each part took, which dined
+/// logs.
+const TOOK: &str = "dine-base: ";
 const BUILDER: &str = "dine-base-builder";
 
 /// Playwright MCP, which every preset with `browser` uses to drive the
@@ -396,13 +399,24 @@ pub async fn ensure(backend: &Backend, progress: impl Fn(&str)) -> anyhow::Resul
     let built = msb
         .exec(BUILDER, As::Root, &["sh", "-c", &script(arch)])
         .await;
-    if let Err(e) = built {
-        let _ = msb.remove(BUILDER).await;
-        return Err(e);
+    let out = match built {
+        Ok(out) => out,
+        Err(e) => {
+            let _ = msb.remove(BUILDER).await;
+            return Err(e);
+        }
+    };
+    for part in out.lines().filter_map(|l| l.strip_prefix(TOOK)) {
+        tracing::info!("base image: {part}");
     }
+    let start = std::time::Instant::now();
     msb.stop(BUILDER).await?;
     let (group, member) = BASE.split_once(':').expect("BASE is group:member");
     msb.snapshot(BUILDER, group, member).await?;
+    tracing::info!(
+        "base image: stop and snapshot {} s",
+        start.elapsed().as_secs()
+    );
     msb.remove(BUILDER).await?;
     Ok(())
 }
@@ -412,14 +426,23 @@ fn script(arch: Arch) -> String {
     format!(
         "set -e
 quiet() {{ \"$@\" >/tmp/build.log 2>&1 || {{ tail -40 /tmp/build.log >&2; exit 1; }}; }}
+t0=$(date +%s)
+took() {{ echo \"{TOOK}$1 $(( $(date +%s) - t0 )) s\"; t0=$(date +%s); }}
 useradd -m -u 1001 -s /bin/bash dine
 quiet apt-get update
 quiet env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji python3-pip
-{npm}{archives}{tools}{toolchains}{clouds}mkdir -p /workspace /run/dine
+took apt
+{npm}took npm
+{archives}took archives
+{tools}took tools
+{toolchains}took toolchains
+{clouds}took clouds
+mkdir -p /workspace /run/dine
 {files}chown -R dine:dine /workspace /run/dine /home/dine
 apt-get clean
 rm -rf /var/lib/apt/lists/*
-npm cache clean --force >/dev/null 2>&1",
+npm cache clean --force >/dev/null 2>&1
+took files",
         npm = npm_installs(arch),
         archives = archives(arch),
         files = baked_files(arch),

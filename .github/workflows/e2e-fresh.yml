@@ -184,11 +184,15 @@ jobs:
           watch=$!
           scripts/e2e-fresh/run.sh --dist dist
           kill "$watch" 2>/dev/null || true
+          # How long each part of the image's recipe took (dined logs it).
+          journalctl --user -u dined --no-pager | grep -o 'base image: .*' || true
           # Nothing of msb's runs while its store is packed.
           systemctl --user stop dined.service
           du -sh ~/.microsandbox/*
           du -sh --apparent-size ~/.microsandbox/*
+          start=$SECONDS
           tar -C "$HOME" -cSf - .microsandbox | zstd -T0 -3 -q -o ~/e2e-store.tar.zst
+          echo "packed in $((SECONDS - start)) s: $(du -h ~/e2e-store.tar.zst | cut -f1)"
       - if: steps.cached.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
