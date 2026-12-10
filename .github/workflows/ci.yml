@@ -614,14 +614,18 @@ jobs:
 
   # Signs the build and moves the `edge` release to it; every machine with
   # self-update on installs it from there, one at a time. A web-only change
-  # does not wait for the Rust suite.
+  # does not wait for the Rust suite. It needs the Rust checks themselves,
+  # not the rust job that sums them up, so it starts as soon as the last
+  # of them ends: none may fail or be cancelled (of the two `it` builds one
+  # is always skipped, and a Rust-only skip means the suite did not run).
   publish:
-    needs: [changes, rust, web, release-dine, guest]
+    needs: [changes, fmt, clippy, test-build, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts, web, release-dine]
     if: >-
       always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
       && needs.release-dine.result == 'success' && needs.guest.result == 'success'
-      && contains(fromJSON('["success","skipped"]'), needs.rust.result)
       && needs.web.result == 'success'
+      && (needs.changes.outputs.rust != 'true' || needs.test.result == 'success')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     permissions:
