@@ -441,8 +441,9 @@ document.addEventListener("keydown", (e) => {
 	if (b) pressKey(e, b);
 });
 
-// In your pocket: three phones, each the real app (app/?demo=agents) in an iPhone frame playing its own short loop. The
-// page drives each app as a person would, tapping its controls with a pointer, so what plays is the app itself. A touch,
+// In your pocket: three phones, each the real app (app/?demo=agents) in an iPhone frame playing its own tour over and
+// over. The tour is the app's own (web/src/demo-tour.ts, the same one ?tour= plays for a recording): it taps the app's
+// controls as a person would, with a hand the app draws, so what plays is the app itself. A touch,
 // a hover or focus on a phone hands that phone over; its loop starts again 8 seconds after the last one. A phone plays
 // only while it is in view; with reduced motion they wait for Play. Nothing here scrolls the page.
 const phones = [...document.querySelectorAll(".pk-phone[data-tour]")];
@@ -482,93 +483,24 @@ const pkFit = () => {
 pkFit();
 addEventListener("resize", pkFit);
 
-/** One phone: its app, the pointer that drives it, and its loop. */
+/** One phone: its app, playing its tour (the app's own, web/src/demo-tour.ts, with the hand the app draws), and its loop. */
 function livePhone(el, tour) {
 	const screen = el.querySelector(".pk-screen");
-	const cursor = el.querySelector(".pk-cursor");
 	let frame = null, ctl = null, inView = false, handed = false, idle = 0, driving = 0;
 	const doc = () => frame.contentDocument;
-	const shown = (e) => !!e && e.getClientRects().length > 0 && e.getBoundingClientRect().width > 0;
-	const label = (b) => b.getAttribute("aria-label") || b.textContent.trim();
-	const named = (name, starts) => [...doc().querySelectorAll("button,a,[role=menuitem],[role=option]")].find((b) => shown(b) && (starts ? label(b).startsWith(name) : label(b) === name));
-	const row = (text) => [...doc().querySelectorAll("[data-agent]")].find((r) => shown(r) && r.textContent.includes(text));
+	const tours = () => frame?.contentWindow?.dineTour;
 
 	// The status bar and home bar take the ink that reads on the app's ground.
 	const ink = () => {
 		const c = getComputedStyle(doc().body).backgroundColor.match(/\d+/g)?.map(Number) ?? [0, 0, 0];
 		screen.classList.toggle("ink-dark", c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11 > 140);
 	};
-	const away = () => cursor.classList.remove("on", "down");
-	// The pointer glides to a point of the screen (in the app's own pixels), presses and lets go.
-	const tap = async (target, sig, at) => {
-		const r = target.getBoundingClientRect();
-		const x = at ? at[0] : r.left + Math.min(r.width / 2, 120);
-		const y = at ? at[1] : r.top + r.height / 2;
-		cursor.style.setProperty("--x", `${x}px`);
-		cursor.style.setProperty("--y", `${y}px`);
-		cursor.classList.add("on");
-		await pkSleep(pkStill.matches ? 60 : 640, sig);
-		cursor.classList.add("down");
-		const win = frame.contentWindow;
-		const hit = doc().elementFromPoint(x, y) ?? target;
-		const o = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, view: win, button: 0 };
-		driving++;
-		hit.dispatchEvent(new win.PointerEvent("pointerdown", { ...o, pointerType: "mouse", isPrimary: true }));
-		hit.dispatchEvent(new win.MouseEvent("mousedown", o));
-		driving--;
-		await pkSleep(120, sig);
-		driving++;
-		hit.dispatchEvent(new win.PointerEvent("pointerup", { ...o, pointerType: "mouse", isPrimary: true }));
-		hit.dispatchEvent(new win.MouseEvent("mouseup", o));
-		hit.dispatchEvent(new win.MouseEvent("click", o));
-		driving--;
-		cursor.classList.remove("down");
-		await pkSleep(90, sig);
-		ink();
-	};
-	// Keys into the terminal, one at a time, as a keyboard sends them.
-	const keys = async (text, sig) => {
-		const area = await pkUntil(() => doc().querySelector(".xterm-helper-textarea"), sig);
-		for (const ch of text) {
-			area.dispatchEvent(new frame.contentWindow.InputEvent("input", { bubbles: true, data: ch, inputType: "insertText" }));
-			await pkSleep(ch === " " ? 110 : 70, sig);
-		}
-	};
-	// Letters into a text field, one at a time, as typing does.
-	const write = async (field, text, sig) => {
-		const win = frame.contentWindow;
-		focusField(field);
-		const set = Object.getOwnPropertyDescriptor(win[field.tagName === "TEXTAREA" ? "HTMLTextAreaElement" : "HTMLInputElement"].prototype, "value").set;
-		for (const ch of text) {
-			set.call(field, field.value + ch);
-			field.dispatchEvent(new win.InputEvent("input", { bubbles: true, data: ch, inputType: "insertText" }));
-			await pkSleep(ch === " " ? 90 : 55, sig);
-		}
-	};
-	// A field takes the keys, as a tap on it does; the visitor's own phone shows no keyboard for it.
-	const focusField = (field) => {
-		if (field.dataset.tourMode === undefined) field.dataset.tourMode = field.getAttribute("inputmode") ?? "";
-		field.setAttribute("inputmode", "none");
-		driving++;
-		field.focus();
-		driving--;
-	};
-	const takeKeys = async (sig) => focusField(await pkUntil(() => doc().querySelector(".xterm-helper-textarea"), sig));
-	// Focus the loop moved into the app comes back to the page, so the page's keys keep working.
+	// Focus the tour moved into the app comes back to the page, so the page's keys keep working.
 	const release = () => {
+		if (document.activeElement !== frame) return;
 		driving++;
-		try {
-			for (const a of doc().querySelectorAll("[data-tour-mode]")) {
-				if (a.dataset.tourMode) a.setAttribute("inputmode", a.dataset.tourMode);
-				else a.removeAttribute("inputmode");
-				delete a.dataset.tourMode;
-			}
-			doc().activeElement?.blur();
-		} catch {}
-		if (document.activeElement === frame) {
-			el.focus({ preventScroll: true });
-			el.blur();
-		}
+		el.focus({ preventScroll: true });
+		el.blur();
 		driving--;
 	};
 	// The app scrolls inside its own frame only: its focus and scrollIntoView never reach the page.
@@ -586,7 +518,7 @@ function livePhone(el, tour) {
 		};
 	};
 	// A fresh app for each loop: the last loop's answers and the visitor's taps are gone.
-	const boot = (sig, open) => new Promise((ok, no) => {
+	const boot = (sig) => new Promise((ok, no) => {
 		const next = document.createElement("iframe");
 		next.title = el.dataset.title;
 		next.src = "app/?demo=agents";
@@ -594,9 +526,9 @@ function livePhone(el, tour) {
 			try {
 				const win = next.contentWindow;
 				contain(win);
-				// Touches inside the app reach its own window, not this page; the loop's own taps are not trusted ones.
+				// Touches inside the app reach its own window, not this page; the tour's own taps are not trusted ones.
 				for (const ev of ["pointerdown", "pointermove", "wheel", "touchstart"]) win.addEventListener(ev, (e) => e.isTrusted && hand(), { passive: true, capture: true });
-				// The loop moves keyboard focus into this phone while it types; until the visitor takes the phone, the
+				// The tour moves keyboard focus into this phone while it types; until the visitor takes the phone, the
 				// page's keys (Q, G, ...) still press the page's buttons instead of typing into the phone.
 				win.addEventListener("keydown", (e) => {
 					if (!e.isTrusted) return;
@@ -610,18 +542,8 @@ function livePhone(el, tour) {
 				next.contentDocument.head.append(style);
 				const old = frame;
 				frame = next;
-				await pkUntil(() => doc().querySelector(".app"), sig);
 				// Straight to this phone's own screen, before it shows: no phone passes through the agent list.
-				// Asked again until it takes: the app may not be listening yet when its first frame is up.
-				let asked = 0;
-				await pkUntil(() => {
-					const there = doc().querySelector(open.ready);
-					if (!there && performance.now() - asked > 300) {
-						asked = performance.now();
-						win.dispatchEvent(new win.CustomEvent("dine:go", { detail: { view: open.view, replace: true } }));
-					}
-					return there;
-				}, sig, 12000);
+				await (await pkUntil(tours, sig, 12000)).open(tour, sig);
 				await doc().fonts?.ready;
 				// Shown only once it has painted: until then the last loop's app stays on screen under it.
 				for (let i = 0; i < 3; i++) await new Promise((r) => win.requestAnimationFrame(r));
@@ -636,21 +558,19 @@ function livePhone(el, tour) {
 		}, { once: true });
 		screen.insertBefore(next, screen.querySelector(".pk-bar"));
 	});
-	const api = { doc, named, row, shown, tap, keys, write, takeKeys, release, away, boot };
 
 	const run = async () => {
 		if (ctl || handed || !inView || !pkAllowed || document.hidden) return;
 		const c = (ctl = new AbortController());
 		while (!c.signal.aborted) {
 			try {
-				away();
-				await boot(c.signal, tour.open);
-				await tour.play(api, c.signal);
+				await boot(c.signal);
+				await tours().play(tour, c.signal, ink);
 				release();
 			} catch (e) {
 				if (c.signal.aborted) break;
 				// A step that did not come: start over from a fresh app rather than stand still.
-				console.warn(el.dataset.tour, e.message);
+				console.warn(tour, e.message);
 				await new Promise((r) => setTimeout(r, 1000));
 			}
 		}
@@ -658,7 +578,6 @@ function livePhone(el, tour) {
 	const halt = () => {
 		ctl?.abort();
 		ctl = null;
-		away();
 	};
 	// The visitor's hand: the loop stops where it is, and starts over after 8 idle seconds.
 	function hand() {
@@ -673,7 +592,7 @@ function livePhone(el, tour) {
 			run();
 		}, PK.idle);
 	}
-	for (const ev of ["pointerenter", "pointerdown", "wheel", "focusin", "touchstart"]) el.addEventListener(ev, (e) => e.isTrusted && !driving && hand(), { passive: true });
+	for (const ev of ["pointerenter", "pointerdown", "wheel", "focusin", "touchstart"]) el.addEventListener(ev, (e) => e.isTrusted && !driving && !tours()?.driving() && hand(), { passive: true });
 	new IntersectionObserver(([e]) => {
 		inView = e.intersectionRatio >= 0.5;
 		if (inView) run();
@@ -683,91 +602,7 @@ function livePhone(el, tour) {
 	return { run };
 }
 
-// Each phone keeps to its own screens; no two show the same one, and none shows the agent list.
-const PK_TOURS = {
-	// The fleet: Hosts with each machine's OS, a machine's own page, the menu.
-	list: {
-		open: { view: { name: "hosts" }, ready: ".host-card" },
-		async play(a, sig) {
-			await pkSleep(1800, sig);
-			await a.tap(await pkUntil(() => [...a.doc().querySelectorAll(".host-card")].find((c) => a.shown(c) && c.textContent.includes("workstation")), sig), sig);
-			await pkUntil(() => !a.doc().querySelector(".host-card") && a.doc().body.textContent.includes("Sandbox"), sig);
-			a.away();
-			await pkSleep(1600, sig);
-			const pane = [...a.doc().querySelectorAll("*")].find((e) => e.scrollHeight > e.clientHeight + 40 && /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.clientHeight > 300) ?? a.doc().scrollingElement;
-			pane.scrollTo({ top: pane.scrollHeight, behavior: pkStill.matches ? "auto" : "smooth" });
-			await pkSleep(2200, sig);
-			pane.scrollTo({ top: 0, behavior: pkStill.matches ? "auto" : "smooth" });
-			await pkSleep(900, sig);
-			await a.tap(await pkUntil(() => a.named("Open menu"), sig), sig);
-			await pkSleep(1500, sig);
-			await a.tap(await pkUntil(() => a.named("Hosts", true), sig), sig);
-			await pkUntil(() => a.doc().querySelector(".host-card"), sig);
-			a.away();
-			await pkSleep(1800, sig);
-		},
-	},
-	// One agent's conversation: its question, a reply typed at its input bar, the run going on, its More menu.
-	reply: {
-		open: { view: { name: "agent", machine: "m-workstation", agent: "a1b2c3d4:0" }, ready: ".xterm-rows" },
-		async play(a, sig) {
-			const rows = await pkUntil(() => (a.doc().querySelector(".xterm-rows")?.textContent.includes("Run it against staging") ? a.doc().querySelector(".xterm-rows") : null), sig);
-			await pkSleep(2200, sig);
-			// A tap on the input bar's prompt line.
-			const bar = [...rows.children].filter((r) => r.textContent.includes("❯")).at(-1) ?? [...rows.children].filter((r) => r.textContent.trim()).at(-1);
-			const r = bar.getBoundingClientRect();
-			await a.tap(rows, sig, [70, r.top + r.height / 2]);
-			await a.takeKeys(sig);
-			await pkSleep(400, sig);
-			await a.keys("yes, run it on staging", sig);
-			await pkSleep(500, sig);
-			const enter = a.doc().querySelector('nav.keys [aria-label="Enter"]');
-			if (a.shown(enter)) await a.tap(enter, sig);
-			else await a.keys("\r", sig);
-			await pkUntil(() => a.doc().querySelector(".xterm-rows")?.textContent.includes("checkout totals match"), sig);
-			a.away();
-			a.release();
-			await pkSleep(2400, sig);
-			await a.tap(await pkUntil(() => a.named("More"), sig), sig);
-			a.away();
-			await pkSleep(2600, sig);
-		},
-	},
-	// Starting work: New agent filled in, the sandbox being set up, then its browser with the app it built.
-	build: {
-		open: { view: { name: "new" }, ready: "textarea" },
-		async play(a, sig) {
-			await pkSleep(1000, sig);
-			const prompt = await pkUntil(() => [...a.doc().querySelectorAll("textarea")].find(a.shown), sig);
-			await a.tap(prompt, sig);
-			await a.write(prompt, "Migrate the billing tables to integer cents", sig);
-			await pkSleep(500, sig);
-			const add = a.named("Add repository", true);
-			if (add) await a.tap(add, sig);
-			const search = await pkUntil(() => [...a.doc().querySelectorAll("input")].find((i) => a.shown(i) && (i.placeholder || "").startsWith("Search your repositories")), sig);
-			await a.tap(search, sig);
-			await a.write(search, "api", sig);
-			await pkSleep(500, sig);
-			await a.tap(await pkUntil(() => { const opts = [...a.doc().querySelectorAll("[role=option]")].filter(a.shown); return opts.find((o) => o.textContent.includes("api-server")) ?? opts[0]; }, sig), sig);
-			await pkSleep(700, sig);
-			a.release();
-			await a.tap(await pkUntil(() => a.named("Start agent", true), sig), sig);
-			a.away();
-			// Setting up the sandbox, step by step; once the agent is there, its sandbox's browser instead of its terminal.
-			const path = await pkUntil(() => (/\/a\/[^/]+\/[^/]+$/.test(a.doc().location.pathname) ? a.doc().location.pathname : null), sig, 20000);
-			const [machine, agent] = path.split("/").slice(-2).map(decodeURIComponent);
-			const win = a.doc().defaultView;
-			win.dispatchEvent(new win.CustomEvent("dine:go", { detail: { view: { name: "browser", machine, agent }, replace: true } }));
-			await pkSleep(1200, sig);
-			const start = await pkUntil(() => a.named("Start the browser"), sig).catch(() => null);
-			if (start) await a.tap(start, sig);
-			a.away();
-			await pkSleep(3600, sig);
-		},
-	},
-};
-
-const pkPlayers = phones.filter((el) => PK_TOURS[el.dataset.tour]).map((el) => livePhone(el, PK_TOURS[el.dataset.tour]));
+const pkPlayers = phones.map((el) => livePhone(el, el.dataset.tour));
 if (!pkAllowed && pkPlay && pkPlayers.length) {
 	pkPlay.hidden = false;
 	pkPlay.addEventListener("click", () => {
