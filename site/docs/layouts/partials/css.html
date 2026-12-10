@@ -45,5 +45,8 @@ code,pre,kbd{font-variant-ligatures:none}
 :root{--topbar-h:4rem}.topbar{padding:0 28px;gap:1.25rem}.topbar-right{gap:.5rem}
 .sidebar{padding:2rem 1.5rem 2rem 1.75rem}
 @media (max-width:760px){.topbar{padding:0 16px}}
+/* The landing page's footer etching, faded, at the end of every docs page. */
+article.doc::after{content:"";display:block;margin-top:56px;aspect-ratio:1536/560;background:url(/assets/img/footer-1536.webp) 50% 100%/cover no-repeat;opacity:.5;-webkit-mask-image:linear-gradient(180deg,transparent,#000 55%),linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(180deg,transparent,#000 55%),linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-composite:intersect;pointer-events:none}
+[data-theme="light"] article.doc::after{filter:invert(1) hue-rotate(180deg);opacity:.35}
 .section-index{list-style:none;padding:0}.section-index li{padding:.6rem 0;border-bottom:1px solid var(--border)}.section-index span{color:var(--fg-muted)}
 </style>
