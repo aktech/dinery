@@ -505,7 +505,13 @@ async fn connection(
         return crate::handoff_http::serve(d, &head, asked, peer, proven, tcp).await;
     }
     if crate::handoff_http::refused_elsewhere(&head) {
-        tcp.write_all(&status(403, "Forbidden")).await?;
+        // A document's image is refused as a missing one, as every path
+        // out of the document is (`artifact_http`).
+        let refusal = match crate::artifact_http::asked(&head) {
+            Some(_) => status(404, "Not Found"),
+            None => status(403, "Forbidden"),
+        };
+        tcp.write_all(&refusal).await?;
         anyhow::bail!("refused a request through the route that skips signing in");
     }
     // A document's image, for an <img> on the app's page: a plain GET,
