@@ -54,4 +54,40 @@ with tempfile.TemporaryDirectory() as t:
     assert r.returncode != 0
     assert os.path.isdir(lib_new) and os.path.isdir(test_bin)
 
+    # Incremental state: after a dependency changed, rustc starts a new
+    # folder for each crate that depends on it and leaves the old one.
+    # Folders the cache restored are recorded before the build (--restored).
+    inc = os.path.join(profile, "incremental")
+    def folder(name, mtime):
+        d = os.path.join(inc, name)
+        os.makedirs(os.path.join(d, "s-1"), exist_ok=True)
+        os.utime(d, (mtime, mtime))
+        return d
+    folder("dine-old", 1000)      # replaced by dine-new: goes
+    folder("dine_proto-a", 1000)  # fresh (cargo did not recompile it): stays
+    folder("dine_guest-a", 1000)  # recompiled, and a sibling is new: stays
+    folder("it-a", 1000)          # never recorded: stays
+    r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "prune-target.py"), "--restored", profile],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    snap = os.path.join(profile, ".incremental-restored")
+    os.utime(snap, (2000, 2000))
+    os.rmdir(os.path.join(inc, "it-a", "s-1"))
+    os.rmdir(os.path.join(inc, "it-a"))
+    folder("it-a", 3000)
+    folder("dine-new", 3000)
+    folder("dine_guest-a", 3000)
+    folder("dine_guest-b", 3000)
+    r = run(profile, msgs)
+    assert r.returncode == 0, r.stderr
+    left = sorted(os.listdir(inc))
+    assert left == ["dine-new", "dine_guest-a", "dine_guest-b", "dine_proto-a", "it-a"], left
+
+    # Without a record of what was restored, incremental state is kept.
+    folder("dine-old", 1000)
+    os.remove(snap)
+    r = run(profile, msgs)
+    assert r.returncode == 0, r.stderr
+    assert os.path.isdir(os.path.join(inc, "dine-old"))
+
 print("prune-target: ok")
