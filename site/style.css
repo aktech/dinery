@@ -90,11 +90,12 @@ h1 span{color:var(--ink3)}
 .btn{height:52px;padding:0 10px 0 22px;border:0;border-radius:14px;background:#FF6B3D;color:#160a05;font:600 16px var(--display);display:inline-flex;align-items:center;justify-content:center;gap:12px;cursor:pointer;box-shadow:0 4px 0 #b8421c;transition:transform .12s var(--out),box-shadow .12s var(--out),filter .2s}
 .btn:hover{transform:translateY(2px);box-shadow:0 2px 0 #b8421c;filter:brightness(1.04)}
 .btn:active,.btn.pressed{transform:translateY(4px);box-shadow:0 0 0 #b8421c}
-.btn.quiet{background:#17171a;color:var(--ink);box-shadow:0 4px 0 #050506,inset 0 0 0 1px var(--line2)}
-.btn.quiet:hover{box-shadow:0 2px 0 #050506,inset 0 0 0 1px var(--line2)}
-.btn.quiet:active,.btn.quiet.pressed{box-shadow:0 0 0 #050506,inset 0 0 0 1px var(--line2)}
+/* The quiet key takes the page's own surface, so it reads in both themes; its edge is the seam colour. */
+.btn.quiet{--edge:var(--seam);background:var(--s1);color:var(--ink);box-shadow:0 4px 0 var(--edge),inset 0 0 0 1px var(--line2)}
+.btn.quiet:hover{box-shadow:0 2px 0 var(--edge),inset 0 0 0 1px var(--line2)}
+.btn.quiet:active,.btn.quiet.pressed{box-shadow:0 0 0 var(--edge),inset 0 0 0 1px var(--line2)}
 .btn kbd{font:500 12px var(--mono);min-width:26px;height:26px;padding:0 7px;display:inline-grid;place-items:center;border-radius:8px;background:rgb(0 0 0 / .18);color:#2a1006}
-.btn.quiet kbd{background:#232327;color:var(--ink2)}
+.btn.quiet kbd{background:var(--s2);color:var(--ink2)}
 .btn .m{font-size:18px}
 @media (hover:none){.btn kbd{display:none}.btn{padding:0 22px}}
 
@@ -344,3 +345,5 @@ h1,h2,h3,.brand-word{font-family:var(--display);letter-spacing:-.02em}
 .foot-art{margin-top:-24px;pointer-events:none;overflow:hidden}
 .foot-art img{display:block;width:100%;aspect-ratio:1536/520;height:auto;min-height:240px;object-fit:cover;object-position:50% 100%;-webkit-mask-image:linear-gradient(180deg,transparent 0%,#000 30%);mask-image:linear-gradient(180deg,transparent 0%,#000 30%)}
 .pk-play[hidden]{display:none}
+/* In light mode the footer etching is a pale print of itself: orange lines on the light page. */
+@media (prefers-color-scheme: light){.foot-art img{filter:invert(1) hue-rotate(180deg);opacity:.7}}
