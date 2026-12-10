@@ -148,6 +148,30 @@ The same failure showed a fault in `scripts/ci/test-shard.sh`: once one test bin
 
 Every shard that needs the base image is over 2 minutes: dined builds it on the fresh runner (115 to 160 s) before the shard's own steps start, and building it there is what `setup` checks.
 
+## The ideas in "How we made our CI 3x faster" (glass.ramp.com, 2026-12-07)
+
+Each idea of the article, mapped to dinery's ci. Measured on run 48597189747 (commit e66fa30, an ordinary commit, 235 s): the critical path was changes, then test-build (dine-bins, 64 s), then test-build-it (66 s, waiting for test-build), then the test shards (up to 81 s), then rust and publish. Waiting (queue) was 2 to 3 s per job; setup (checkout, toolchain and target caches) was most of each build job: dine-bins compiled for 16 s of its 64 s, test-build-it for 14 s of its 66 s.
+
+| Idea | Applies? | Why, and what was done |
+|---|---|---|
+| The full suite before main; no retries, wider timeouts or skips; never check less | Yes | Kept: every change below runs the same jobs, tests and checks. There is no merge queue: each push to main runs the whole suite (only docs-only changes skip it, as before) |
+| Audit first: waiting, setup, running per job | Yes | Done, above and in the table at the end of this section |
+| Waiting under 5 s; cancel a superseded run | Already | Jobs wait 2 to 3 s for a runner. Pull requests cancel superseded runs; main finishes each run on purpose (ci.yml, concurrency) |
+| Setup under 15 s: toolchain baked into the runner image | No | Needs a custom runner image (larger runners, a paid plan): for the owner to decide. The toolchain already comes from the Actions cache in 5 to 9 s |
+| Setup: caches seeded from main, above 95 % hits | Already | Caches are saved on pushes to main only and read everywhere |
+| Setup: cache node_modules itself | No | `npm ci` from npm's cache takes 5 s, in jobs off the critical path; that is the most it could save |
+| Setup: blobless clone | No | Checkout already fetches one commit (depth 1, about 1 s); a blobless clone needs the same blobs |
+| No job waits on another | Yes | test-build-it runs side by side with the other test builds unless the dependencies changed (then it still waits, as dine's library and `it` built together take over 2 minutes) |
+| One fast tool instead of four (Bun for format, lint, type check, tests) | No | It is JavaScript tooling. dinery's web checks are tsc and node's test runner; Bun's test runner and linter are pre-release builds, a new runtime dependency, and the web jobs are not on the critical path |
+| Find what the tests spend CPU on (jsdom styles, an app built per test, a slow TRUNCATE, telemetry at exit) | Checked, nothing to cut here | Not profiled again: dine's test binaries exit within 0.1 s of their last test (no wait at exit), and the longest shard is one test's own minute of waiting (see "Slowest tests") |
+| Shards balanced by recorded time; split the slowest file | Partly | The Rust shards end with their slowest test (67 s, `a_disk_full_for_a_minute...`, kept whole: shorter would check less). The web tests were split by file index: shard 2 ran 56 s of tests, shard 1 13 s |
+| Buy cores before shards | No | Larger runners are paid: for the owner to decide |
+| Fewer tests, on evidence | No | Needs two weeks of logged failures, and must not check less |
+| Fold the small checks into one job | To measure | Small jobs each take a runner for 15 to 30 s, mostly setup |
+| Run only the tests the diff can reach | Already, coarsely | The changes job picks the Rust or web suites by path. Every Rust test is in one crate that any change rebuilds; there are no pull requests here to narrow |
+| Pre-push hook running the checks | No | Speeds no CI run |
+| Keep it fast: fail a job over its budget; audit for drift | Partly | Jobs do not fail for running long (commit e0284c7: cold caches run long by design) |
+
 ## Slowest tests
 
 Each test's own time, measured with cargo-nextest (one process per test, so the time is the test's own) on `cargo nextest run --no-fail-fast` over the default members (dine-web left out), in a dine sandbox with 8 CPUs and 6 GB, `CARGO_BUILD_JOBS=4`. CI runs the plain test binaries instead (`scripts/ci/test-shard.sh`); each test does the same work there. The tests on the fixed LAN-open port (`lan_open::*`, `lan_proxy::*`) ran one at a time, as the binary's `common::lan_port` lock keeps them under `cargo test`.
