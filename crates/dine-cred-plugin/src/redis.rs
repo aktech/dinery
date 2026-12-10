@@ -6,12 +6,14 @@
 //!
 //! Before the login only `AUTH`, `HELLO` with `AUTH`, `PING` and `QUIT`
 //! are answered, by the plug-in itself. After it, each command the client
-//! sends is read (its first two elements in full when short, the rest
-//! streamed) and those that would reach past the credential are refused:
-//! another login, a reset, another database, the server's configuration,
-//! ACLs, replication and the like (see `verdict`). Replies are not parsed,
-//! so a refusal cannot be slotted in between them: it ends the session,
-//! and replies to commands pipelined before it may be cut short.
+//! sends is read (its first two elements in full when short, six for
+//! COPY, the rest streamed) and those that would reach past the credential
+//! are refused: another login, a reset, another database, scripts and
+//! functions (which run commands the plug-in never sees), other clients,
+//! the server's configuration, ACLs, replication and the like (see
+//! `verdict`). Replies are not parsed, so a refusal cannot be slotted in
+//! between them: it ends the session, and replies to commands pipelined
+//! before it may be cut short.
 //! The server's user should still be one that cannot run dangerous
 //! commands; this is a second layer.
 //!
@@ -389,7 +391,7 @@ fn forward_one(
     let n = count(&header, b'*', MAX_ARGS)?;
     let mut checked = header;
     let mut args = Vec::new();
-    while args.len() < n.min(2) {
+    while args.len() < n.min(in_full(&args)) {
         let line = read_line(reader)?.ok_or(Stop::ClientClosed)?;
         let len = count(&line, b'$', MAX_BULK)?;
         if len > SHORT {
@@ -422,8 +424,20 @@ fn forward_one(
     Ok(())
 }
 
-/// The name of the command if it is refused. `args` are its first one or
-/// two elements, as far as they were read.
+/// How many of a command's elements are read to decide on it, given the
+/// ones read so far: two, or all of a COPY's, which has at most
+/// [`COPY_ARGS`] (`COPY <src> <dst> [DB <n>] [REPLACE]`).
+fn in_full(args: &[Arg]) -> usize {
+    match args.first() {
+        Some(Arg::Short(name)) if name.eq_ignore_ascii_case(b"COPY") => COPY_ARGS,
+        _ => 2,
+    }
+}
+
+const COPY_ARGS: usize = 6;
+
+/// The name of the command if it is refused. `args` are its first
+/// elements, as far as they were read (see [`in_full`]).
 fn verdict(n: usize, args: &[Arg], db: u32) -> Option<&'static str> {
     let Some(Arg::Short(name)) = args.first() else {
         return None;
@@ -446,24 +460,60 @@ fn verdict(n: usize, args: &[Arg], db: u32) -> Option<&'static str> {
         "MODULE",
         "DEBUG",
         "FAILOVER",
+        "SHUTDOWN",
+        // A script or function runs commands the plug-in never sees, such
+        // as SELECT of another database or MIGRATE.
+        "EVAL",
+        "EVALSHA",
+        "EVAL_RO",
+        "EVALSHA_RO",
+        "FCALL",
+        "FCALL_RO",
+        "FUNCTION",
+        "SCRIPT",
+        // These reach another database.
+        "SWAPDB",
+        "MOVE",
     ];
     if let Some(refused) = ALWAYS.iter().find(|c| c.as_bytes() == name) {
         return Some(refused);
     }
-    let allowed = match name.as_slice() {
+    let one_of =
+        |a: &[u8], list: &[&str]| list.iter().any(|s| a.eq_ignore_ascii_case(s.as_bytes()));
+    let (allowed, refused) = match name.as_slice() {
         // A plain HELLO only picks the protocol version.
-        b"HELLO" => n <= 2,
-        b"SELECT" => n == 2 && second.is_some_and(|a| a == db.to_string().as_bytes()),
-        b"ACL" => n == 2 && second.is_some_and(|a| a.eq_ignore_ascii_case(b"WHOAMI")),
+        b"HELLO" => (n <= 2, "HELLO"),
+        b"SELECT" => (
+            n == 2 && second.is_some_and(|a| a == db.to_string().as_bytes()),
+            "SELECT",
+        ),
+        b"ACL" => (
+            n == 2 && second.is_some_and(|a| one_of(a, &["WHOAMI"])),
+            "ACL",
+        ),
+        // Only what touches the session's own connection: other subcommands
+        // list, kill, pause or redirect to other clients.
+        b"CLIENT" => (second.is_some_and(|a| one_of(a, CLIENT_OWN)), "CLIENT"),
+        // COPY ... DB <n> writes to another database. Redis takes options
+        // in any number, so a COPY longer than its longest form, or with an
+        // element too long to read, could hide a DB: it is refused too.
+        b"COPY" => (
+            n <= COPY_ARGS
+                && args
+                    .iter()
+                    .enumerate()
+                    .all(|(i, a)| matches!(a, Arg::Short(a) if i < 3 || !one_of(a, &["DB"]))),
+            "COPY",
+        ),
         _ => return None,
     };
-    match (allowed, name.as_slice()) {
-        (true, _) => None,
-        (false, b"HELLO") => Some("HELLO"),
-        (false, b"SELECT") => Some("SELECT"),
-        (false, _) => Some("ACL"),
-    }
+    (!allowed).then_some(refused)
 }
+
+/// The CLIENT subcommands that pass.
+const CLIENT_OWN: &[&str] = &[
+    "SETNAME", "GETNAME", "ID", "INFO", "SETINFO", "NO-EVICT", "NO-TOUCH", "REPLY",
+];
 
 /// A whole command of short elements, as sent before the login.
 fn read_whole_command(reader: &mut BufReader<&UnixStream>) -> Result<Vec<Vec<u8>>, Stop> {

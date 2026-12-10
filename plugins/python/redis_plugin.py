@@ -6,7 +6,8 @@ The sandbox's client logs in with `AUTH <placeholder>` or
 the credential's server through dined, logs in there with the real user and
 password, and from then on relays the session both ways. It refuses commands
 that would change who the session is or reach past it (AUTH, CONFIG,
-MIGRATE, ...) and ends the session when one is sent.
+MIGRATE, scripts, other databases, other clients, ...) and ends the session
+when one is sent. A command may be at most 8 MiB.
 
 Credential fields: host, port, user (optional), password (secret).
 """
@@ -24,8 +25,12 @@ import threading  # noqa: E402
 
 import dine_plugin  # noqa: E402
 
-# The largest command a client may send, all of it counted.
-MAX_COMMAND = 64 * 1024 * 1024
+# The largest command a client may send, all of it counted. The plug-in
+# holds a whole command in memory before checking it, so this bounds what
+# each connection can make it hold: 8 MiB, enough for an example plug-in.
+# A larger value with many connections at once can run the host out of
+# memory; the Rust plug-in streams long values instead.
+MAX_COMMAND = 8 * 1024 * 1024
 # The longest header line of a command ("*3", "$5", ...).
 MAX_HEADER = 64
 # The longest reply line the server may answer the login with.
@@ -38,7 +43,18 @@ DRAIN_SECONDS = 5
 REFUSED = {
     b"AUTH", b"HELLO", b"RESET", b"SELECT", b"CONFIG", b"ACL", b"MIGRATE",
     b"REPLICAOF", b"SLAVEOF", b"SYNC", b"PSYNC", b"MONITOR", b"MODULE",
-    b"DEBUG", b"FAILOVER",
+    b"DEBUG", b"FAILOVER", b"SHUTDOWN", b"SWAPDB", b"MOVE",
+    # A script or function runs commands the plug-in never sees, such as
+    # SELECT of another database or MIGRATE.
+    b"EVAL", b"EVALSHA", b"EVAL_RO", b"EVALSHA_RO", b"FCALL", b"FCALL_RO",
+    b"FUNCTION", b"SCRIPT",
+}
+
+# The CLIENT subcommands that pass: they touch only the session's own
+# connection. The others list, kill, pause or redirect to other clients.
+CLIENT_OWN = {
+    b"SETNAME", b"GETNAME", b"ID", b"INFO", b"SETINFO", b"NO-EVICT",
+    b"NO-TOUCH", b"REPLY",
 }
 
 NOAUTH = b"-NOAUTH Authentication required.\r\n"
@@ -126,7 +142,7 @@ def read_command(r):
         n = _int(header, b"$")
         size += len(header) + 2 + n + 2
         if size > MAX_COMMAND:
-            raise ProtocolError("command over 64 MiB")
+            raise ProtocolError("command over 8 MiB")
         data = r.exact(n + 2)
         if data is None:
             return None
@@ -146,11 +162,16 @@ def encode(args):
 def refused(cmd):
     """The name of the command if it is refused, else None."""
     name = cmd[0].upper()
-    if name not in REFUSED:
-        return None
-    if name == b"ACL" and len(cmd) == 2 and cmd[1].upper() == b"WHOAMI":
-        return None
-    return name.decode()
+    if name == b"ACL":
+        allowed = len(cmd) == 2 and cmd[1].upper() == b"WHOAMI"
+    elif name == b"CLIENT":
+        allowed = len(cmd) >= 2 and cmd[1].upper() in CLIENT_OWN
+    elif name == b"COPY":
+        # COPY <src> <dst> ... DB <n> writes to another database.
+        allowed = not any(a.upper() == b"DB" for a in cmd[3:])
+    else:
+        allowed = name not in REFUSED
+    return None if allowed else name.decode()
 
 
 def send(sock, data):

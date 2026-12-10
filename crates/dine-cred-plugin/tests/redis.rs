@@ -301,3 +301,129 @@ fn the_server_closing_ends_the_session() {
     assert!(c.closed());
     assert_eq!(ended.join().unwrap(), "server closed");
 }
+
+/// Logs in through the plug-in, sends `cmd` and checks the plug-in refused
+/// it by `name` and ended the session.
+fn assert_refused(redis: &Redis, cmd: &[&str], name: &str) {
+    let (mut c, ended) = agent(redis);
+    assert_eq!(c.cmd(&["AUTH", PLACEHOLDER]), ok());
+    assert_eq!(
+        c.cmd(cmd).err(),
+        format!("ERR dine: {name} is not allowed through dine's redis plug-in"),
+        "{cmd:?}"
+    );
+    assert!(c.closed(), "{cmd:?}");
+    assert_eq!(ended.join().unwrap(), format!("refused {name}"), "{cmd:?}");
+}
+
+#[test]
+fn a_script_cannot_reach_another_database() {
+    let redis = Redis::start();
+    let mut admin = redis.admin();
+    assert_eq!(admin.cmd(&["SELECT", "5"]), ok());
+    assert_eq!(admin.cmd(&["SET", "elsewhere", "secret-value"]), ok());
+    let script = "redis.call('SELECT', 5); return redis.call('GET', 'elsewhere')";
+    let (mut c, _) = agent(&redis);
+    assert_eq!(c.cmd(&["AUTH", PLACEHOLDER]), ok());
+    let reply = c.cmd(&["EVAL", script, "0"]);
+    assert!(!contains(c.received(), "secret-value"), "{reply:?}");
+    assert_refused(&redis, &["EVAL", script, "0"], "EVAL");
+}
+
+#[test]
+fn move_does_not_reach_another_database() {
+    let redis = Redis::start();
+    let (mut c, _) = agent(&redis);
+    assert_eq!(c.cmd(&["AUTH", PLACEHOLDER]), ok());
+    assert_eq!(c.cmd(&["SET", "moved", "v"]), ok());
+    let _ = c.cmd(&["MOVE", "moved", "5"]);
+    let mut admin = redis.admin();
+    assert_eq!(admin.cmd(&["SELECT", "5"]), ok());
+    assert_eq!(admin.cmd(&["EXISTS", "moved"]), Reply::Int(0));
+}
+
+#[test]
+fn scripts_functions_and_whole_server_commands_are_refused() {
+    let redis = Redis::start();
+    let sha = "e0e1f9fabfc9d4800c877a703b823ac0578ff8db";
+    let refused: &[&[&str]] = &[
+        &["EVALSHA", sha, "0"],
+        &["eval_ro", "return 1", "0"],
+        &["EVALSHA_RO", sha, "0"],
+        &["FCALL", "f", "0"],
+        &["FCALL_RO", "f", "0"],
+        &["FUNCTION", "LIST"],
+        &["SCRIPT", "FLUSH"],
+        &["SWAPDB", "0", "5"],
+        &["MOVE", "k", "5"],
+        &["SHUTDOWN", "NOSAVE"],
+    ];
+    for cmd in refused {
+        assert_refused(&redis, cmd, &cmd[0].to_ascii_uppercase());
+    }
+}
+
+#[test]
+fn client_reaches_only_the_sessions_own_connection() {
+    let redis = Redis::start();
+    let (mut c, _) = agent(&redis);
+    assert_eq!(c.cmd(&["AUTH", PLACEHOLDER]), ok());
+    let passes: &[&[&str]] = &[
+        &["CLIENT", "SETNAME", "worker"],
+        &["client", "getname"],
+        &["CLIENT", "ID"],
+        &["CLIENT", "INFO"],
+        &["CLIENT", "SETINFO", "LIB-NAME", "x"],
+        &["CLIENT", "NO-EVICT", "OFF"],
+        &["CLIENT", "NO-TOUCH", "OFF"],
+        &["CLIENT", "REPLY", "ON"],
+    ];
+    for cmd in passes {
+        let reply = c.cmd(cmd);
+        assert!(
+            !matches!(&reply, Reply::Error(e) if e.contains("dine:")),
+            "{cmd:?}: {reply:?}"
+        );
+    }
+    assert_eq!(c.cmd(&["CLIENT", "GETNAME"]), Reply::bulk("worker"));
+    let refused: &[&[&str]] = &[
+        &["CLIENT"],
+        &["CLIENT", "LIST"],
+        &["client", "kill", "ID", "1"],
+        &["CLIENT", "PAUSE", "1"],
+        &["CLIENT", "TRACKING", "ON", "REDIRECT", "1"],
+        &["CLIENT", "UNBLOCK", "1"],
+    ];
+    for cmd in refused {
+        assert_refused(&redis, cmd, "CLIENT");
+    }
+}
+
+#[test]
+fn copy_stays_in_the_credentials_database() {
+    let redis = Redis::start();
+    let (mut c, _) = agent(&redis);
+    assert_eq!(c.cmd(&["AUTH", PLACEHOLDER]), ok());
+    assert_eq!(c.cmd(&["SET", "src", "v"]), ok());
+    assert_eq!(c.cmd(&["COPY", "src", "dst"]), Reply::Int(1));
+    assert_eq!(c.cmd(&["GET", "dst"]), Reply::bulk("v"));
+    // Keys named DB are only keys.
+    assert_eq!(c.cmd(&["COPY", "src", "DB"]), Reply::Int(1));
+    assert_eq!(c.cmd(&["COPY", "DB", "db2", "REPLACE"]), Reply::Int(1));
+    let _ = c.cmd(&["COPY", "src", "copied", "DB", "5"]);
+    let mut admin = redis.admin();
+    assert_eq!(admin.cmd(&["SELECT", "5"]), ok());
+    assert_eq!(admin.cmd(&["EXISTS", "copied"]), Reply::Int(0));
+    let long = "k".repeat(2048);
+    let refused: &[&[&str]] = &[
+        &["COPY", "src", "copied", "DB", "5"],
+        &["copy", "src", "copied", "replace", "db", "5"],
+        // A DB the plug-in would not read in full.
+        &["COPY", "src", "copied", "REPLACE", "REPLACE", "DB", "5"],
+        &["COPY", "src", "copied", "DB", &long],
+        &["COPY", &long, "copied"],
+    ];
+    for cmd in refused {
+        assert_refused(&redis, cmd, "COPY");
+    }
+}

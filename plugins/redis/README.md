@@ -35,13 +35,44 @@ Before the login the plug-in answers only `AUTH <placeholder>`,
 `NOAUTH`. A wrong placeholder gets `WRONGPASS` and the connection closes.
 
 After it, these commands are refused, and the refusal ends the session:
-`AUTH`, `HELLO` with `AUTH` or `SETNAME` (a plain `HELLO <version>`
-passes), `RESET`, `SELECT` of a database other than the credential's,
-`CONFIG`, `ACL` other than `ACL WHOAMI`, `MIGRATE`, `REPLICAOF`, `SLAVEOF`,
-`SYNC`, `PSYNC`, `MONITOR`, `MODULE`, `DEBUG` and `FAILOVER`. Commands sent
-inline (not as RESP arrays) are refused too. This is a second layer: give
-the credential a Redis user that cannot run dangerous commands
-(`ACL SETUSER <user> ... -@dangerous`).
+
+- logins and resets: `AUTH`, `HELLO` with `AUTH` or `SETNAME` (a plain
+  `HELLO <version>` passes), `RESET`;
+- other databases: `SELECT` of a database other than the credential's,
+  `SWAPDB`, `MOVE`, and `COPY` with a `DB` option (a plain
+  `COPY <src> <dst> [REPLACE]` passes; a `COPY` longer than six elements,
+  or with any of them over 1 KiB, is refused too, since the plug-in reads
+  only that much of it);
+- scripts and functions, which run commands the plug-in never sees:
+  `EVAL`, `EVALSHA`, `EVAL_RO`, `EVALSHA_RO`, `FCALL`, `FCALL_RO`,
+  `FUNCTION`, `SCRIPT`;
+- other clients: `CLIENT` other than `CLIENT SETNAME`, `GETNAME`, `ID`,
+  `INFO`, `SETINFO`, `NO-EVICT`, `NO-TOUCH` and `REPLY`;
+- the server as a whole: `CONFIG`, `ACL` other than `ACL WHOAMI`,
+  `MIGRATE`, `REPLICAOF`, `SLAVEOF`, `SYNC`, `PSYNC`, `MONITOR`, `MODULE`,
+  `DEBUG`, `FAILOVER`, `SHUTDOWN`.
+
+Commands sent inline (not as RESP arrays) are refused too.
+
+## Give the plug-in a narrow Redis user
+
+The plug-in's filter is a second layer. The first is the server's ACL:
+give the credential its own Redis user that can reach only its keys and
+cannot run administrative, dangerous or scripting commands, so a command
+the filter misses is still refused by the server. For example:
+
+```
+ACL SETUSER agents on >PASSWORD ~app:* &* +@all -@admin -@dangerous -@scripting -select -swapdb -move -migrate -client
+```
+
+Replace `PASSWORD` with a strong random one (`openssl rand -base64 32`)
+and `app:*` with the key pattern the sandbox should reach, then use
+`agents` as the credential's `user`. The user must still be allowed
+`SELECT` of the credential's `db` if one is set: drop `-select` then, as
+the plug-in itself refuses any other database. This ACL still lets
+`COPY <src> <dst> DB <n>` write to another database (an ACL cannot limit
+`COPY`'s options): the plug-in refuses it, and adding `-copy` makes the
+server refuse it too.
 
 ## Not supported yet
 

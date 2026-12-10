@@ -607,15 +607,120 @@ class RedisPlugin(unittest.TestCase):
             self.assertTrue(c.closed(), cmd)
             self.assert_no_secret(c)
 
-    def test_a_command_over_64_mib_is_refused(self):
+    def assert_refused(self, dined, cmd, name):
+        """Logs in, sends cmd and checks the plug-in refused it by name and
+        ended the session."""
+        c = dined.connect()
+        c.cmd("AUTH", "dine-plugin-ok")
+        self.assertEqual(
+            c.cmd(*cmd),
+            ("err", "ERR dine: %s is not allowed through dine's redis plug-in" % name),
+            cmd,
+        )
+        self.assertTrue(c.closed(), cmd)
+        self.assertEqual(dined.wait_end(dined.next_conn - 1)["reason"], "refused %s" % name)
+
+    def test_a_script_cannot_reach_another_database(self):
+        admin = Client(socket.create_connection(("127.0.0.1", self.redis.port)))
+        self.addCleanup(admin.sock.close)
+        self.assertEqual(admin.cmd("AUTH", self.redis.default_password), "OK")
+        self.assertEqual(admin.cmd("SELECT", "5"), "OK")
+        self.assertEqual(admin.cmd("SET", "elsewhere", "secret-value"), "OK")
+        script = "redis.call('SELECT', 5); return redis.call('GET', 'elsewhere')"
         dined = self.run_plugin()
         c = dined.connect()
         c.cmd("AUTH", "dine-plugin-ok")
-        c.sock.sendall(b"*2\r\n$3\r\nGET\r\n$%d\r\n" % (64 * 1024 * 1024))
+        reply = c.cmd("EVAL", script, "0")
+        self.assertNotIn(b"secret-value", c.seen, reply)
+        self.assert_refused(dined, ["EVAL", script, "0"], "EVAL")
+
+    def test_scripts_functions_and_whole_server_commands_are_refused(self):
+        # Forms that change nothing if one got through: alice may run them all.
+        sha = "e0e1f9fabfc9d4800c877a703b823ac0578ff8db"
+        dined = self.run_plugin()
+        for cmd in (
+            ["EVALSHA", sha, "0"],
+            ["eval_ro", "return 1", "0"],
+            ["EVALSHA_RO", sha, "0"],
+            ["FCALL", "f", "0"],
+            ["FCALL_RO", "f", "0"],
+            ["FUNCTION", "LIST"],
+            ["SCRIPT", "EXISTS", sha],
+            ["SWAPDB", "6", "7"],
+            ["MOVE", "no-such-key", "6"],
+            ["SHUTDOWN", "ABORT"],
+        ):
+            self.assert_refused(dined, cmd, cmd[0].upper())
+
+    def test_client_reaches_only_the_sessions_own_connection(self):
+        dined = self.run_plugin()
+        c = dined.connect()
+        c.cmd("AUTH", "dine-plugin-ok")
+        for cmd in (
+            ["CLIENT", "SETNAME", "worker"],
+            ["client", "getname"],
+            ["CLIENT", "ID"],
+            ["CLIENT", "INFO"],
+            ["CLIENT", "SETINFO", "LIB-NAME", "x"],
+            ["CLIENT", "NO-EVICT", "OFF"],
+            ["CLIENT", "NO-TOUCH", "OFF"],
+            ["CLIENT", "REPLY", "ON"],
+        ):
+            reply = c.cmd(*cmd)
+            self.assertFalse(isinstance(reply, tuple) and "dine:" in reply[1], (cmd, reply))
+        self.assertEqual(c.cmd("CLIENT", "GETNAME"), b"worker")
+        # Forms that change nothing if one got through.
+        for cmd in (
+            ["CLIENT"],
+            ["CLIENT", "LIST"],
+            ["client", "kill", "ID", "999999"],
+            ["CLIENT", "PAUSE", "1"],
+            ["CLIENT", "TRACKING", "ON", "REDIRECT", "999999"],
+            ["CLIENT", "UNBLOCK", "999999"],
+        ):
+            self.assert_refused(dined, cmd, "CLIENT")
+
+    def test_copy_stays_in_the_credentials_database(self):
+        dined = self.run_plugin()
+        c = dined.connect()
+        c.cmd("AUTH", "dine-plugin-ok")
+        self.assertEqual(c.cmd("SET", "src", "v"), "OK")
+        self.assertEqual(c.cmd("COPY", "src", "dst", "REPLACE"), 1)
+        self.assertEqual(c.cmd("GET", "dst"), b"v")
+        # Keys named DB are only keys.
+        self.assertEqual(c.cmd("COPY", "src", "DB", "REPLACE"), 1)
+        self.assertEqual(c.cmd("COPY", "DB", "db2", "REPLACE"), 1)
+        c.cmd("COPY", "src", "copied", "DB", "6", "REPLACE")
+        admin = Client(socket.create_connection(("127.0.0.1", self.redis.port)))
+        self.addCleanup(admin.sock.close)
+        self.assertEqual(admin.cmd("AUTH", self.redis.default_password), "OK")
+        self.assertEqual(admin.cmd("SELECT", "6"), "OK")
+        self.assertEqual(admin.cmd("EXISTS", "copied"), 0)
+        for cmd in (
+            ["COPY", "src", "copied", "DB", "6"],
+            ["copy", "src", "copied", "replace", "db", "6"],
+            ["COPY", "src", "copied", "REPLACE", "REPLACE", "DB", "6"],
+        ):
+            self.assert_refused(dined, cmd, "COPY")
+
+    def test_a_command_over_8_mib_is_refused(self):
+        dined = self.run_plugin()
+        c = dined.connect()
+        c.cmd("AUTH", "dine-plugin-ok")
+        # Refused on the length alone, before the plug-in holds any of it.
+        c.sock.sendall(b"*2\r\n$3\r\nGET\r\n$%d\r\n" % (8 * 1024 * 1024))
         reply = c.reply()
         self.assertEqual(reply[0], "err")
-        self.assertIn("64 MiB", reply[1])
+        self.assertIn("8 MiB", reply[1])
         self.assertTrue(c.closed())
+
+    def test_a_command_under_8_mib_passes(self):
+        dined = self.run_plugin()
+        c = dined.connect()
+        c.cmd("AUTH", "dine-plugin-ok")
+        big = b"x" * (7 * 1024 * 1024)
+        self.assertEqual(c.cmd("SET", "big", big), "OK")
+        self.assertEqual(c.cmd("STRLEN", "big"), len(big))
 
     def test_a_login_the_server_refuses_is_reported_without_the_secret(self):
         dined = self.run_plugin(password="not-" + secrets.token_hex(8))
