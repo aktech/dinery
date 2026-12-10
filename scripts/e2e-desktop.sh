@@ -10,8 +10,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 repo="$PWD"
 . scripts/sandbox.sh
-tester=${DINE_DESKTOP_TESTER:-$(sandbox_name dine-desktop-tester)}
-image="rust:1.100.0-bookworm@sha256:198cd28b4ba92b20fe849d5d8b119ace1bd28423d9e82e9c4de5ee1300d453a0"
+# The image is the multi-arch index digest (one platform's manifest fails on the other
+# architecture), and the builder's name carries it, so a new image never reuses an old builder.
+image="rust:1.100.0-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94"
+tester=${DINE_DESKTOP_TESTER:-$(sandbox_name "dine-desktop-tester-$(printf %s "$image" | sha1sum | cut -c1-6)")}
 # The AppImage runs on another distribution, without WebKitGTK or GTK.
 other="$tester-noble"
 other_image="ubuntu:24.04@sha256:9c7f200c07e3d4a03e7249d2c16bf66a51120fb876aa2242cf31451412543289"

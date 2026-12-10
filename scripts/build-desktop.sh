@@ -9,8 +9,10 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 repo="$PWD"
 . scripts/sandbox.sh
-builder=${DINE_DESKTOP_BUILDER:-$(sandbox_name dine-desktop-builder)}
-image="rust:1.100.0-bookworm@sha256:198cd28b4ba92b20fe849d5d8b119ace1bd28423d9e82e9c4de5ee1300d453a0"
+# The image is the multi-arch index digest (one platform's manifest fails on the other
+# architecture), and the builder's name carries it, so a new image never reuses an old builder.
+image="rust:1.100.0-bookworm@sha256:75d26c23c24cc6ea1cdabf0714a6bff8fd7bf3248716043fd7ae86dac7f41b94"
+builder=${DINE_DESKTOP_BUILDER:-$(sandbox_name "dine-desktop-builder-$(printf %s "$image" | sha1sum | cut -c1-6)")}
 
 desktop/stage-web.sh web/dist
 
