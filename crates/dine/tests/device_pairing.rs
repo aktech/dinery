@@ -353,6 +353,34 @@ async fn a_scanned_code_is_confirmed_by_whoever_showed_it() {
     let _ = std::fs::remove_dir_all(&msb);
 }
 
+/// Devices added at the same moment are each let in, and all of them are
+/// still in the fleet after dined restarts.
+#[tokio::test]
+async fn devices_added_at_once_are_all_let_in() {
+    let (env, msb) = fake_msb();
+    let mut d = Dine::start_with(env, alone);
+    let keys: Vec<SecretKey> = (0..16).map(|_| SecretKey::generate()).collect();
+    std::thread::scope(|s| {
+        for (i, key) in keys.iter().enumerate() {
+            let d = &d;
+            s.spawn(move || d.add_device(key, &format!("laptop {i}")));
+        }
+    });
+    d.crash_and_restart_after(|_| {});
+    let Response::Fleet { clients, .. } = d.request(Request::Fleet).await else {
+        panic!("no fleet")
+    };
+    for key in &keys {
+        let id = key.public().to_string();
+        assert!(
+            clients.iter().any(|c| c.id == id),
+            "{id} is missing: {clients:?}"
+        );
+    }
+    d.signal(rustix::process::Signal::KILL);
+    let _ = std::fs::remove_dir_all(&msb);
+}
+
 #[tokio::test]
 async fn removing_a_device_removes_the_devices_it_let_in() {
     let (env, msb) = fake_msb();

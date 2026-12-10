@@ -118,6 +118,8 @@ pub struct Daemon {
     endpoint: Endpoint,
     fleet: Mutex<Fleet>,
     fleet_path: PathBuf,
+    /// Held while the fleet log is written to `fleet_path` (`save_fleet`).
+    fleet_saving: Mutex<()>,
     /// One-time codes that let another machine join.
     invites: Mutex<Pairings>,
     /// Bumped whenever the fleet log changes, so it spreads to the other machines.
@@ -478,6 +480,7 @@ pub async fn run(
         endpoint: endpoint.clone(),
         fleet: Mutex::new(fleet),
         fleet_path,
+        fleet_saving: Mutex::default(),
         invites: Mutex::new(Pairings::default()),
         fleet_changes: watch::channel(0).0,
         relays: tokio::sync::Mutex::new(relays.clone()),

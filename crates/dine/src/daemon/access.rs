@@ -48,6 +48,9 @@ impl Daemon {
 
     /// Saves the fleet log and starts spreading it to the other machines.
     pub(super) fn save_fleet(&self) -> anyhow::Result<()> {
+        // One save at a time: two would share the temporary file, and an
+        // older log could land after a newer one.
+        let _saving = self.fleet_saving.lock().unwrap();
         let json = serde_json::to_vec_pretty(&*self.fleet.lock().unwrap())?;
         write_private(&self.fleet_path, &json)?;
         self.fleet_changes.send_modify(|v| *v += 1);
