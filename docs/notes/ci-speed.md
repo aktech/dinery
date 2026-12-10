@@ -125,6 +125,7 @@ Wall clock for the workflow: about 4 minutes (changes, then test-build, then the
 | lifecycle | (in fresh) | 210 s | base image 152 s |
 | audit-rollout | (in fresh) | 360 s | base image 122 s, guest_rollout 189 s (waits for dined to roll the new guest out); net_audit failed: "DNS to 8.8.8.8 left the sandbox", as on the one-job run of 2026-12-07 |
 | source | (in fresh) | 375 s | base image 160 s, signin_relay 48 s, relay_self_hosted 76 s, sharing 51 s (failed: `people::a_documents_images_are_served_to_whom_may_see_it_as_images_that_run_nothing`, a test failure, as sharing also failed on the 2026-12-07 run). Now three shards: signin, relay, sharing |
+| signin, relay, sharing (run 48532172280, after the split) | (in source) | 250, 122, 80 s | signin: base image and signin_relay; relay: no base image, relay_self_hosted compiles the tests from ci's cache; sharing: nothing installed, the same people:: test failed. The other shards' times held (build 15 s on a cache hit, basics 27 s, the rest 165 to 386 s) |
 
 Every shard that needs the base image is over 2 minutes: dined builds it on the fresh runner (115 to 160 s) before the shard's own steps start, and building it there is what `setup` checks.
 
