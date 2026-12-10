@@ -17,7 +17,8 @@ harness-gemini       40       -     install,setup,harness_gemini
 harness-opencode     40       -     install,setup,harness_opencode
 harness-pi           40       -     install,setup,harness_pi
 harness-antigravity  40       -     install,setup,harness_antigravity
-lifecycle            20       -     install,setup,pause_resume_rm,reinstall
+lifecycle            20       -     install,setup,pause_resume_rm
+reinstall            20       -     install,setup,reinstall
 cred-swap            20       -     install,setup,cred_swap
 audit                20       -     install,setup,net_audit,admission
 rollout              20       -     install,setup,guest_rollout
