@@ -1,6 +1,6 @@
 # Motion
 
-All motion lives in `web/src/motion.css` (tokens and every surface) and `web/src/motion.ts` (the tab-line helper, `reducedMotion`). Values follow transitions.dev's scale. `transform`, `opacity` and `filter` move; a fold's height (grid rows) is the one layout property that eases. Durations: `--m-fast` 150 ms, `--m-med` 250 ms (open), `--m-close` 150 ms, `--m-slow` 350 ms. Easing: `--m-out` `cubic-bezier(0.22, 1, 0.36, 1)`, `--m-swap` ease-in-out, `--m-spring` `cubic-bezier(0.34, 1.35, 0.64, 1)`. Blur `--m-blur` 2 px. With `prefers-reduced-motion: reduce` every duration is zero, loops stop and the theme cross-fade is skipped; state still changes.
+All motion lives in `web/src/motion.css` (tokens and every surface) and `web/src/motion.ts` (the tab-line helper, `reducedMotion`, `useChanges` for motion that plays only when a value changes). Values follow transitions.dev's scale. `transform`, `opacity` and `filter` move; a fold's height (grid rows) is the one layout property that eases. Durations: `--m-fast` 150 ms, `--m-med` 250 ms (open), `--m-close` 150 ms, `--m-slow` 350 ms. Easing: `--m-out` `cubic-bezier(0.22, 1, 0.36, 1)`, `--m-swap` ease-in-out, `--m-spring` `cubic-bezier(0.34, 1.35, 0.64, 1)`. Blur `--m-blur` 2 px. With `prefers-reduced-motion: reduce` every duration is zero, loops stop and the theme cross-fade is skipped; state still changes.
 
 | Surface | Motion |
 | --- | --- |
@@ -9,7 +9,8 @@ All motion lives in `web/src/motion.css` (tokens and every surface) and `web/src
 | Sidebar collapse and expand | Column swap is instant (no layout animation); labels fade in on expand |
 | Repository tree folding | Chevron springs; rows drop in with a 20 ms stagger |
 | Agent rows | Hover and press ease in 120 ms; press scales to 0.99 |
-| Status changes | Dot and mark colour cross-fade 240 ms; `.changed` pops |
+| Status changes | Dot and mark colour cross-fade 240 ms |
+| Agent state changes (list row, agent screen header) | The new mark grows in from 0.25 through a 2 px blur with one overshoot (350 ms); the row's word rises 4 px through a blur (150 ms). Only a change seen on screen plays (`useChanges`), never a first draw |
 | Folds (Profile, Settings) | Chevron turns; height eases open and shut with a fade (250 ms) |
 | Right panel (dock) | Slides in 14 px through a blur (400 ms); tab line glides under the active tab; pane content rises |
 | Tabs (status filters, All agents / By repository, side panel) | No line across the row: a short bar under the chosen tab's words slides to the next (250 ms); a soft highlight follows the pointer from tab to tab |

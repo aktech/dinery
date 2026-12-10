@@ -9,6 +9,7 @@ import { BareBadge } from "./bare-view";
 import { agentHeading, branchOf, childRows, delegateNote, harnessName, lineIndex, offlineText, parentRow, rows, status, subtitle, title, type Row } from "./model";
 import { connected, endedCode, exitTitle, GRACE_MS, lastOutput, QUIET_MS, retryDelay, termEnded, termGaveUp, termLink, termNotice, tryLimit, within, type TermNotice } from "./link-state";
 import { Button, Glyph, Icon, Kbd, KindTile, LineBadge, MOD, toast, useMedia, usePresence } from "./ui";
+import { useChanges } from "./motion";
 import { Face } from "./avatar-view";
 import { chipAvatar } from "./repos";
 import { brandOf } from "./brand";
@@ -379,6 +380,7 @@ export function TerminalView({ dine, row, onBack, onSettings, onBrowser, onChang
 		if (resumeOnOpen(row, machine.link)) void act(dine, row, "start", () => {});
 	}, [row.machine.id, row.workspace.id, machine.link]);
 	const s = status(row);
+	const toneChanged = useChanges(s.tone);
 	const branch = branchOf(row.workspace);
 	const [menu, setMenu] = useState(false);
 	// A phone's header keeps Back, the agent and More: the bell, the memory readout and voice are in More.
@@ -755,7 +757,7 @@ export function TerminalView({ dine, row, onBack, onSettings, onBrowser, onChang
 					<span class="term-title">
 						<span class="term-title-text">{heading.title}</span>
 						<span title={s.text}>
-							<Glyph tone={s.tone} />
+							<Glyph tone={s.tone} changed={toneChanged} />
 						</span>
 						<span class="visually-hidden">{s.text}</span>
 					</span>

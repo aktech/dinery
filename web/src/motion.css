@@ -155,9 +155,15 @@
 	transition: background-color var(--m-slow) var(--m-out), color var(--m-slow) var(--m-out);
 }
 
-.glyph.changed,
 .state-dot.changed {
 	animation: m-pop var(--m-slow) var(--m-spring);
+}
+
+/* An agent's state mark that changes while it is on screen (its list row, its screen's header) grows in from a
+   quarter of its size through a blur, with one small overshoot (350 ms). Only a real change plays it, never a
+   first draw (useChanges). */
+.glyph.changed {
+	animation: m-icon-in var(--m-slow) var(--m-spring) backwards;
 }
 
 /* Folds: the chevron turns; the body's height eases open and shut (grid rows)
@@ -340,6 +346,11 @@
 .pill,
 .m-swap {
 	animation: m-swap-in var(--m-fast) var(--m-swap) backwards;
+}
+
+/* A box of its own, so the rise moves it (an inline span takes no transform). */
+.m-swap {
+	display: inline-block;
 }
 
 .m-icon {

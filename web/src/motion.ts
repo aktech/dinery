@@ -10,6 +10,23 @@ export function sliderVars(tab: { offsetLeft: number; offsetWidth: number } | nu
 	return { "--tab-x": `${tab.offsetLeft}px`, "--tab-w": `${tab.offsetWidth}` };
 }
 
+/** A value and how many times it changed since it was first seen. */
+export type Changes<T> = { value: T; n: number };
+
+/** The count after seeing `value`: 0 the first time, one more each time it differs from the last. */
+export function countChange<T>(last: Changes<T> | null, value: T): Changes<T> {
+	if (!last) return { value, n: 0 };
+	return last.value === value ? last : { value, n: last.n + 1 };
+}
+
+/** How many times `value` changed while this component was on screen: 0 at first, so a key or class built on
+ * it plays its motion only when the value really changes, never when the screen first draws. */
+export function useChanges<T>(value: T): number {
+	const seen = useRef<Changes<T> | null>(null);
+	seen.current = countChange(seen.current, value);
+	return seen.current.n;
+}
+
 /** Whether the person asked for less motion. */
 export function reducedMotion(): boolean {
 	return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

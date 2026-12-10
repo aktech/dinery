@@ -62,7 +62,7 @@ import { ClippedText } from "./full-text";
 import { DEMO_REPOS, demoScenario, startDemo } from "./demo";
 import { offerTours, playHere, tourAsked, tourPath } from "./demo-tour";
 import { copy } from "./copy";
-import { hoverFollow, useSlider } from "./motion";
+import { hoverFollow, useChanges, useSlider } from "./motion";
 import { SignIn } from "./sign-in";
 import { PreviewAuth } from "./preview-auth-view";
 import { SignedOut } from "./signed-out";
@@ -968,6 +968,10 @@ function AgentRow({ dine, bulk, leaving, order, r, onOpen }: { dine: Dine; bulk:
 	const st = status(r);
 	const b = bucketOf(r);
 	const act = activityLine(r.agent.activity, 90);
+	const tone: Tone = st.tone === "stalled" ? "stalled" : b === "stopped" ? (st.tone === "failed" ? "failed" : "done") : b;
+	// A state that changes while the row is on screen plays once: the mark pops in, the word rises.
+	const toneChanged = useChanges(tone);
+	const wordChanged = useChanges(st.text);
 	return (
 		<li class={`ag-row pick-row${bulk.sel.keys.has(rowKey(r)) ? " picked" : ""}`}>
 			<PickBox bulk={bulk} order={order} k={rowKey(r)} label={subtitle(r)} />
@@ -993,8 +997,10 @@ function AgentRow({ dine, bulk, leaving, order, r, onOpen }: { dine: Dine; bulk:
 				<ListVitals usage={dine.states.get(r.machine.id)?.usage} workspace={r.workspace} />
 				<span class="c-status">
 					<span class={`ag-state ${st.tone === "failed" || st.tone === "stalled" ? st.tone : b}`}>
-						<Glyph tone={st.tone === "stalled" ? "stalled" : b === "stopped" ? (st.tone === "failed" ? "failed" : "done") : b} />
-						{st.text}
+						<Glyph tone={tone} changed={toneChanged} />
+						<span key={wordChanged} class={wordChanged ? "m-swap" : undefined}>
+							{st.text}
+						</span>
 					</span>
 				</span>
 				<Elapsed since={r.agent.since} label={st.text} />
