@@ -460,7 +460,7 @@ jobs:
           retention-days: 1
 
   # The web app's tests and bundle. On a push it also runs for a Rust-only
-  # change, since the edge release ships the bundle.
+  # change, as release-dine needs the wasm job before it.
   web:
     needs: [changes, wasm]
     if: needs.changes.outputs.web == 'true' || (github.event_name == 'push' && needs.changes.outputs.rust == 'true')
@@ -498,12 +498,6 @@ jobs:
         run: |
           npm audit --audit-level=low
           npm run build
-      - if: github.event_name == 'push' && matrix.shard == 1
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-dist
-          path: web/dist
-          retention-days: 3
 
   # Fails when the tree or a new commit holds something shaped like a
   # secret (gitleaks' default rules; known test values are listed in
@@ -554,7 +548,7 @@ jobs:
   # dine for the edge release, built once; publish adds the guest and the
   # web bundle from the jobs above.
   release-dine:
-    needs: changes
+    needs: [changes, wasm]
     if: github.event_name == 'push' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.web == 'true')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     # Built with the edge profile (Cargo.toml): dependencies optimised as
@@ -584,8 +578,34 @@ jobs:
             edge-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
             edge-
             release-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+      # dine embeds web/dist (crates/dine/build.rs), so the bundle is built
+      # first, from the wasm job's web/pkg, and published from here too.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-pkg
+          path: web/pkg
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Web bundle
+        working-directory: web
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run build
+          test -f dist/index.html
       - name: Build
-        run: cargo build --locked --profile edge -p dine
+        run: |
+          set -euo pipefail
+          cargo build --locked --profile edge -p dine
+          # The bundle's file names (hashed) are in the binary only if the
+          # web app was embedded.
+          files=$(cd web/dist && find . -type f -name '*.js' | sed 's#^\./##')
+          [ -n "$files" ]
+          for f in $files; do
+            grep -qF "$f" target/edge/dine || { echo "::error::web/dist/$f is not embedded in dine"; exit 1; }
+          done
       - if: always() && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -598,6 +618,11 @@ jobs:
         with:
           name: dine
           path: target/edge/dine
+          retention-days: 3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist
           retention-days: 3
 
   # Signs the build and moves the `edge` release to it; every machine with
