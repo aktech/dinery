@@ -9,7 +9,7 @@ import fs from "node:fs";
 const [appUrl, out] = process.argv.slice(2);
 fs.mkdirSync(out, { recursive: true });
 const prof = fs.mkdtempSync(`${(await import("node:os")).tmpdir()}/readme-demo-`);
-const chrome = spawn("chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--remote-debugging-port=9555", "--window-size=390,844", "--force-device-scale-factor=2", `--user-data-dir=${prof}`, "about:blank"], { stdio: "ignore" });
+const chrome = spawn("chromium", ["--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars", "--remote-debugging-port=9555", "--window-size=390,844", "--force-device-scale-factor=2", `--user-data-dir=${prof}`, "about:blank"], { stdio: "ignore", detached: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let ws;
 for (let i = 0; i < 60 && !ws; i++) {
@@ -106,8 +106,9 @@ await sleep(300);
 fs.writeFileSync(`${out}/timing.json`, JSON.stringify(frames));
 console.log(`${frames.length} frames over ${(frames.at(-1) - frames[0]).toFixed(1)} s`);
 ws.close();
-const exited = new Promise((r) => chrome.once("exit", r));
-chrome.kill();
-await exited;
-// Chromium's helper processes can still be writing to the profile a moment after the browser exits.
-fs.rmSync(prof, { recursive: true, force: true, maxRetries: 10 });
+// Chromium's helper processes outlive the browser and keep writing to the profile, so the whole process group
+// (detached above) is stopped, and the profile removed once none of it is left.
+process.kill(-chrome.pid, "SIGTERM");
+const groupAlive = () => { try { process.kill(-chrome.pid, 0); return true; } catch { return false; } };
+for (let i = 0; i < 100 && groupAlive(); i++) await sleep(100);
+fs.rmSync(prof, { recursive: true, force: true });
