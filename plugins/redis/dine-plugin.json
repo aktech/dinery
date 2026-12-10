@@ -1,0 +1,18 @@
+{
+  "manifest": 1,
+  "name": "redis",
+  "protocol": "redis",
+  "exec": "dine-redis-plugin",
+  "port": 6379,
+  "description": "Logs in to a Redis server for the sandbox with the real password; the sandbox only holds a placeholder.",
+  "fields": [
+    {"name": "host", "description": "The Redis server's host name or IP address."},
+    {"name": "port", "description": "The Redis server's port."},
+    {"name": "user", "required": false, "description": "The ACL user to log in as; without it, the default user."},
+    {"name": "db", "required": false, "description": "The database number the session uses; default 0."},
+    {"name": "password", "secret": true, "description": "The user's password."}
+  ],
+  "upstreams": ["127.0.0.1:6379"],
+  "env": "REDIS_URL",
+  "url": "redis://agent:{placeholder}@127.0.0.1:{port}/0"
+}

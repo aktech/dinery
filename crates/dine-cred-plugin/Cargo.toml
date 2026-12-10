@@ -1,0 +1,21 @@
+[package]
+name = "dine-cred-plugin"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "dine_cred_plugin"
+
+[[bin]]
+name = "dine-redis-plugin"
+path = "src/bin/dine-redis-plugin.rs"
+
+[dependencies]
+dine-proto.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+{
+  "manifest": 1,
+  "name": "redis-py",
+  "protocol": "redis",
+  "exec": "redis_plugin.py",
+  "port": 6380,
+  "fields": [
+    {"name": "host", "description": "The Redis server's host name or IP address"},
+    {"name": "port", "description": "The Redis server's port"},
+    {"name": "user", "required": false, "description": "The ACL user to log in as; without it, the default user"},
+    {"name": "password", "secret": true, "description": "The password the plug-in logs in with"}
+  ],
+  "upstreams": ["127.0.0.1:6379"],
+  "env": "REDIS_URL",
+  "url": "redis://agent:{placeholder}@127.0.0.1:{port}/0",
+  "description": "Example Redis plug-in in Python: AUTH with the placeholder, the plug-in logs in with the real password"
+}

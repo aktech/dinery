@@ -167,7 +167,7 @@ jobs:
   # The test binaries, built once per crate group and packed
   # (.github/actions/test-build, scripts/ci/test-pack.sh); the shards below
   # run them. dine is one big crate (95,000 lines, plus 69,000 in its `it`
-  # test binary); the others are dine-proto and dine-guest, plus the debug
+  # test binary); the others are dine-proto, dine-guest and dine-cred-plugin, plus the debug
   # dine-guest the tests run (tests/common/mod.rs, guest_bin).
   test-build:
     needs: changes
@@ -190,8 +190,8 @@ jobs:
             doc: -p dine
             deps: test-dine
           - group: others
-            pkgs: -p dine-proto -p dine-guest
-            doc: -p dine-proto -p dine-guest
+            pkgs: -p dine-proto -p dine-guest -p dine-cred-plugin
+            doc: -p dine-proto -p dine-guest -p dine-cred-plugin
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test-build
@@ -393,6 +393,8 @@ jobs:
         run: python3 -I scripts/ci/prune_target_test.py
       - name: CI test shard tests
         run: python3 -I scripts/ci/test_shard_test.py
+      - name: Python credential plug-in SDK and example tests (a real Redis)
+        run: python3 -I plugins/python/dine_plugin_test.py
 
   rust:
     needs: [changes, fmt, clippy, test-build, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts]

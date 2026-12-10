@@ -824,6 +824,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "dine-cred-plugin"
+version = "0.2.0"
+dependencies = [
+ "dine-proto",
+ "rustix",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "dine-guest"
 version = "0.2.0"
 dependencies = [

@@ -1,5 +1,5 @@
 name: test-env
-description: What the tests use besides Rust - sshd, PostgreSQL, dash and macOS's sh (bash 3.2.57) - with DINE_TEST_SHELLS naming the shells
+description: What the tests use besides Rust - sshd, PostgreSQL, Redis, dash and macOS's sh (bash 3.2.57) - with DINE_TEST_SHELLS naming the shells
 runs:
   using: composite
   steps:
@@ -11,11 +11,14 @@ runs:
       run: |
         set -euo pipefail
         # The SSH agent tests log in to a real sshd; the database proxy tests
-        # run a real PostgreSQL. GitHub's image has all three; apt-get is for
-        # other runners.
+        # run a real PostgreSQL; the credential plug-in tests a real Redis
+        # (redis-server, with redis-cli from redis-tools). apt-get installs
+        # what the runner's image lacks.
         need=
         [ -x /usr/sbin/sshd ] || need="$need openssh-server"
         ls /usr/lib/postgresql/*/bin/postgres >/dev/null 2>&1 || need="$need postgresql"
+        command -v redis-server >/dev/null || need="$need redis-server"
+        command -v redis-cli >/dev/null || need="$need redis-tools"
         command -v dash >/dev/null || need="$need dash"
         if [ -n "$need" ]; then
           sudo apt-get -o DPkg::Lock::Timeout=600 update -qq
