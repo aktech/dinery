@@ -317,7 +317,7 @@ h1,h2,h3,.brand-word{font-family:var(--display);letter-spacing:-.02em}
 .pk-phone:focus{outline:none}
 .pk-shell{position:relative;width:calc(426px * var(--k));height:calc(898px * var(--k))}
 .pk-screen{position:absolute;left:0;top:0;width:402px;height:874px;margin:12px;border-radius:55px;overflow:hidden;background:#0d1013;transform:scale(var(--k));transform-origin:-12px -12px;box-shadow:0 0 0 12px #121316,0 0 0 13px #2a2c31,0 40px 90px -30px rgb(0 0 0 / .55)}
-.pk-screen iframe{position:absolute;inset:0;width:402px;height:874px;border:0;display:block;background:#0d1013;opacity:0;transition:opacity .45s var(--out)}
+.pk-screen iframe{position:absolute;inset:0;width:402px;height:874px;border:0;display:block;background:transparent;opacity:0;transition:opacity .45s var(--out)}
 .pk-screen iframe.on{opacity:1}
 .pk-still img{width:402px;height:874px;display:block;object-fit:cover}
 .pk-bar{position:absolute;inset:0 0 auto;height:62px;z-index:3;pointer-events:none;color:#fff;font:600 17px/1 -apple-system,"SF Pro Text",var(--sans);transition:color .3s}
@@ -327,8 +327,8 @@ h1,h2,h3,.brand-word{font-family:var(--display);letter-spacing:-.02em}
 .pk-home{position:absolute;left:50%;bottom:8px;width:144px;height:5px;margin-left:-72px;border-radius:3px;background:#fff;z-index:3;pointer-events:none;transition:background-color .3s}
 .pk-screen.ink-dark .pk-bar{color:#000}
 .pk-screen.ink-dark .pk-home{background:#000}
-/* The pointer: its tip at --x, --y; it glides there, presses (scales down from the tip) and lets go. */
-.pk-cursor{position:absolute;left:0;top:0;z-index:4;width:30px;height:42px;margin:-3px 0 0 -3px;pointer-events:none;overflow:visible;filter:drop-shadow(0 3px 4px rgb(0 0 0 / .35));opacity:0;transform-origin:3px 3px;transform:translate(var(--x,300px),var(--y,640px)) scale(var(--s,1));transition:transform .6s var(--out),opacity .3s var(--out)}
+/* The pointer, a pointing hand: its fingertip at --x, --y; it glides there, presses (scales down from the fingertip) and lets go. */
+.pk-cursor{position:absolute;left:0;top:0;z-index:4;width:30px;height:35px;margin:-2px 0 0 -11px;pointer-events:none;overflow:visible;filter:drop-shadow(0 3px 4px rgb(0 0 0 / .35));opacity:0;transform-origin:11px 2px;transform:translate(var(--x,300px),var(--y,640px)) scale(var(--s,1));transition:transform .6s var(--out),opacity .3s var(--out)}
 .pk-cursor.on{opacity:1}
 .pk-cursor.down{--s:.82;transition:transform .1s ease-out,opacity .3s var(--out)}
 @media (max-width:760px){

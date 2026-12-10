@@ -513,7 +513,7 @@ function livePhone(el, tour) {
 		};
 	};
 	// A fresh app for each loop: the last loop's answers and the visitor's taps are gone.
-	const boot = (sig) => new Promise((ok, no) => {
+	const boot = (sig, open) => new Promise((ok, no) => {
 		const next = document.createElement("iframe");
 		next.title = el.dataset.title;
 		next.src = "app/?demo=agents";
@@ -528,7 +528,22 @@ function livePhone(el, tour) {
 				next.contentDocument.head.append(style);
 				const old = frame;
 				frame = next;
-				await pkUntil(() => doc().querySelector("[data-agent]"), sig);
+				await pkUntil(() => doc().querySelector(".app"), sig);
+				// Straight to this phone's own screen, before it shows: no phone passes through the agent list.
+				// Asked again until it takes: the app may not be listening yet when its first frame is up.
+				let asked = 0;
+				await pkUntil(() => {
+					const there = doc().querySelector(open.ready);
+					if (!there && performance.now() - asked > 300) {
+						asked = performance.now();
+						win.dispatchEvent(new win.CustomEvent("dine:go", { detail: { view: open.view, replace: true } }));
+					}
+					return there;
+				}, sig, 12000);
+				await doc().fonts?.ready;
+				// Shown only once it has painted: until then the last loop's app stays on screen under it.
+				for (let i = 0; i < 3; i++) await new Promise((r) => win.requestAnimationFrame(r));
+				await pkSleep(250, sig);
 				ink();
 				next.classList.add("on");
 				el.querySelector(".pk-still")?.remove();
@@ -547,8 +562,8 @@ function livePhone(el, tour) {
 		while (!c.signal.aborted) {
 			try {
 				away();
-				await boot(c.signal);
-				await tour(api, c.signal);
+				await boot(c.signal, tour.open);
+				await tour.play(api, c.signal);
 				release();
 			} catch (e) {
 				if (c.signal.aborted) break;
@@ -586,85 +601,87 @@ function livePhone(el, tour) {
 	return { run };
 }
 
+// Each phone keeps to its own screens; no two show the same one, and none shows the agent list.
 const PK_TOURS = {
-	// Every agent in one list, then the machines they run on.
-	async list(a, sig) {
-		await pkSleep(1800, sig);
-		await a.tap(await pkUntil(() => a.named("Open menu"), sig), sig);
-		await pkSleep(1300, sig);
-		await a.tap(await pkUntil(() => a.named("Hosts", true), sig), sig);
-		await pkUntil(() => a.doc().querySelector(".host-card"), sig);
-		a.away();
-		await pkSleep(1500, sig);
-		const card = a.doc().querySelector(".host-card");
-		const pane = [...a.doc().querySelectorAll("*")].find((e) => e.scrollHeight > e.clientHeight + 40 && /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.contains(card)) ?? a.doc().scrollingElement;
-		pane.scrollTo({ top: pane.scrollHeight, behavior: pkStill.matches ? "auto" : "smooth" });
-		await pkSleep(2200, sig);
-		pane.scrollTo({ top: 0, behavior: pkStill.matches ? "auto" : "smooth" });
-		await pkSleep(800, sig);
-		await a.tap(await pkUntil(() => a.named("Open menu"), sig), sig);
-		await pkSleep(600, sig);
-		await a.tap(await pkUntil(() => a.named("Agents", true), sig), sig);
-		a.away();
-		await pkSleep(1800, sig);
+	// The fleet: Hosts with each machine's OS, a machine's own page, the menu.
+	list: {
+		open: { view: { name: "hosts" }, ready: ".host-card" },
+		async play(a, sig) {
+			await pkSleep(1800, sig);
+			await a.tap(await pkUntil(() => [...a.doc().querySelectorAll(".host-card")].find((c) => a.shown(c) && c.textContent.includes("workstation")), sig), sig);
+			await pkUntil(() => !a.doc().querySelector(".host-card") && a.doc().body.textContent.includes("Sandbox"), sig);
+			a.away();
+			await pkSleep(1600, sig);
+			const pane = [...a.doc().querySelectorAll("*")].find((e) => e.scrollHeight > e.clientHeight + 40 && /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.clientHeight > 300) ?? a.doc().scrollingElement;
+			pane.scrollTo({ top: pane.scrollHeight, behavior: pkStill.matches ? "auto" : "smooth" });
+			await pkSleep(2200, sig);
+			pane.scrollTo({ top: 0, behavior: pkStill.matches ? "auto" : "smooth" });
+			await pkSleep(900, sig);
+			await a.tap(await pkUntil(() => a.named("Open menu"), sig), sig);
+			await pkSleep(1500, sig);
+			await a.tap(await pkUntil(() => a.named("Hosts", true), sig), sig);
+			await pkUntil(() => a.doc().querySelector(".host-card"), sig);
+			a.away();
+			await pkSleep(1800, sig);
+		},
 	},
-	// An agent that needs you: read its question, type the answer into its terminal, and it goes back to work.
-	async reply(a, sig) {
-		await pkSleep(1000, sig);
-		await a.tap(await pkUntil(() => a.row("Migrate the billing"), sig), sig);
-		const rows = await pkUntil(() => (a.doc().querySelector(".xterm-rows")?.textContent.includes("Run it against staging") ? a.doc().querySelector(".xterm-rows") : null), sig);
-		a.away();
-		await pkSleep(2400, sig);
-		// A tap on the blank line under the question.
-		const last = [...rows.children].filter((r) => r.textContent.trim()).at(-1).getBoundingClientRect();
-		await a.tap(rows, sig, [60, last.bottom + 34]);
-		await a.takeKeys(sig);
-		await pkSleep(400, sig);
-		await a.keys("yes, run it on staging", sig);
-		await pkSleep(500, sig);
-		// Send: the key row's Enter where it shows, else Enter straight into the terminal.
-		const enter = a.doc().querySelector('nav.keys [aria-label="Enter"]');
-		if (a.shown(enter)) await a.tap(enter, sig);
-		else await a.keys("\r", sig);
-		await pkUntil(() => a.doc().querySelector(".xterm-rows")?.textContent.includes("checkout totals match"), sig);
-		a.away();
-		await pkSleep(1600, sig);
-		await a.tap(await pkUntil(() => a.named("Back", true), sig), sig);
-		a.release();
-		await pkUntil(() => [...a.doc().querySelectorAll("[data-agent]")].find((r) => r.textContent.includes("Migrate the billing") && /Working/.test(r.textContent)), sig);
-		a.away();
-		await pkSleep(2800, sig);
+	// One agent's conversation: its question, a reply typed at its input bar, the run going on, its More menu.
+	reply: {
+		open: { view: { name: "agent", machine: "m-workstation", agent: "a1b2c3d4:0" }, ready: ".xterm-rows" },
+		async play(a, sig) {
+			const rows = await pkUntil(() => (a.doc().querySelector(".xterm-rows")?.textContent.includes("Run it against staging") ? a.doc().querySelector(".xterm-rows") : null), sig);
+			await pkSleep(2200, sig);
+			// A tap on the input bar's prompt line.
+			const bar = [...rows.children].filter((r) => r.textContent.includes("❯")).at(-1) ?? [...rows.children].filter((r) => r.textContent.trim()).at(-1);
+			const r = bar.getBoundingClientRect();
+			await a.tap(rows, sig, [70, r.top + r.height / 2]);
+			await a.takeKeys(sig);
+			await pkSleep(400, sig);
+			await a.keys("yes, run it on staging", sig);
+			await pkSleep(500, sig);
+			const enter = a.doc().querySelector('nav.keys [aria-label="Enter"]');
+			if (a.shown(enter)) await a.tap(enter, sig);
+			else await a.keys("\r", sig);
+			await pkUntil(() => a.doc().querySelector(".xterm-rows")?.textContent.includes("checkout totals match"), sig);
+			a.away();
+			a.release();
+			await pkSleep(2400, sig);
+			await a.tap(await pkUntil(() => a.named("More"), sig), sig);
+			a.away();
+			await pkSleep(2600, sig);
+		},
 	},
-	// A new agent on a repository, then its sandbox's browser with the app it built.
-	async build(a, sig) {
-		await pkSleep(1000, sig);
-		await a.tap(await pkUntil(() => a.named("New agent"), sig), sig);
-		const prompt = await pkUntil(() => [...a.doc().querySelectorAll("textarea")].find(a.shown), sig);
-		await pkSleep(700, sig);
-		await a.tap(prompt, sig);
-		await a.write(prompt, "Migrate the billing tables to integer cents", sig);
-		await pkSleep(500, sig);
-		const add = a.named("Add repository", true);
-		if (add) await a.tap(add, sig);
-		const search = await pkUntil(() => [...a.doc().querySelectorAll("input")].find((i) => a.shown(i) && (i.placeholder || "").startsWith("Search your repositories")), sig);
-		await a.tap(search, sig);
-		await a.write(search, "api", sig);
-		await pkSleep(500, sig);
-		await a.tap(await pkUntil(() => { const opts = [...a.doc().querySelectorAll("[role=option]")].filter(a.shown); return opts.find((o) => o.textContent.includes("api-server")) ?? opts[0]; }, sig), sig);
-		await pkSleep(700, sig);
-		a.release();
-		await a.tap(await pkUntil(() => a.named("Start agent", true), sig), sig);
-		a.away();
-		await pkUntil(() => a.doc().querySelector(".xterm-rows")?.textContent.includes("Run it against staging"), sig, 15000);
-		await pkSleep(1600, sig);
-		await a.tap(await pkUntil(() => a.named("More"), sig), sig);
-		await pkSleep(600, sig);
-		await a.tap(await pkUntil(() => a.named("Browser", true), sig), sig);
-		await pkSleep(800, sig);
-		const start = a.named("Start the browser");
-		if (start) await a.tap(start, sig);
-		a.away();
-		await pkSleep(3400, sig);
+	// Starting work: New agent filled in, the sandbox being set up, then its browser with the app it built.
+	build: {
+		open: { view: { name: "new" }, ready: "textarea" },
+		async play(a, sig) {
+			await pkSleep(1000, sig);
+			const prompt = await pkUntil(() => [...a.doc().querySelectorAll("textarea")].find(a.shown), sig);
+			await a.tap(prompt, sig);
+			await a.write(prompt, "Migrate the billing tables to integer cents", sig);
+			await pkSleep(500, sig);
+			const add = a.named("Add repository", true);
+			if (add) await a.tap(add, sig);
+			const search = await pkUntil(() => [...a.doc().querySelectorAll("input")].find((i) => a.shown(i) && (i.placeholder || "").startsWith("Search your repositories")), sig);
+			await a.tap(search, sig);
+			await a.write(search, "api", sig);
+			await pkSleep(500, sig);
+			await a.tap(await pkUntil(() => { const opts = [...a.doc().querySelectorAll("[role=option]")].filter(a.shown); return opts.find((o) => o.textContent.includes("api-server")) ?? opts[0]; }, sig), sig);
+			await pkSleep(700, sig);
+			a.release();
+			await a.tap(await pkUntil(() => a.named("Start agent", true), sig), sig);
+			a.away();
+			// Setting up the sandbox, step by step; once the agent is there, its sandbox's browser instead of its terminal.
+			const path = await pkUntil(() => (/\/a\/[^/]+\/[^/]+$/.test(a.doc().location.pathname) ? a.doc().location.pathname : null), sig, 20000);
+			const [machine, agent] = path.split("/").slice(-2).map(decodeURIComponent);
+			const win = a.doc().defaultView;
+			win.dispatchEvent(new win.CustomEvent("dine:go", { detail: { view: { name: "browser", machine, agent }, replace: true } }));
+			await pkSleep(1200, sig);
+			const start = await pkUntil(() => a.named("Start the browser"), sig).catch(() => null);
+			if (start) await a.tap(start, sig);
+			a.away();
+			await pkSleep(3600, sig);
+		},
 	},
 };
 
