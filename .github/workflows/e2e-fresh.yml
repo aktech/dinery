@@ -126,6 +126,7 @@ jobs:
       actions: read
     outputs:
       key: ${{ steps.key.outputs.key }}
+      built: ${{ steps.cached.outputs.cache-hit != 'true' && !steps.kept.outputs.run }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -198,10 +199,24 @@ jobs:
         with:
           path: ~/e2e-store.tar.zst
           key: ${{ steps.key.outputs.key }}
-      - if: steps.cached.outputs.cache-hit != 'true' && !steps.kept.outputs.run
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+
+  # Keeps a store the base job built 30 days as an artifact, beside the
+  # shards rather than in the base job they wait for (its upload took 17
+  # to 27 s there).
+  keep:
+    needs: base
+    if: needs.base.outputs.built == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          name: ${{ steps.key.outputs.key }}
+          path: ~/e2e-store.tar.zst
+          key: ${{ needs.base.outputs.key }}
+          fail-on-cache-miss: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.base.outputs.key }}
           path: ~/e2e-store.tar.zst
           retention-days: 30
           # zstd already.
