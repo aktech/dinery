@@ -331,8 +331,9 @@ test("scrolling and moving the mouse over the demo terminal downloads no model",
 });
 
 test("every message the landing page's phone tour types into the demo terminal gets the scripted reply and downloads no model", async () => {
-	const tour = readFileSync(new URL("../../site/main.js", import.meta.url), "utf8");
-	const typed = [...tour.matchAll(/\.keys\("((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string).filter((s) => s !== "\r");
+	// The tour plays in the app itself (demo-tour.ts), which the landing page's phones show.
+	const tour = readFileSync(new URL("./demo-tour.ts", import.meta.url), "utf8");
+	const typed = [...tour.matchAll(/\bkeys\("((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string).filter((s) => s !== "\r");
 	assert.ok(typed.length > 0, "the tour types into the terminal");
 	for (const said of typed) {
 		started.length = 0;
