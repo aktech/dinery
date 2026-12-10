@@ -883,14 +883,41 @@ fn with_no_history_in_common_the_pack_is_whole() {
     git(&other, &["add", "-A"]);
     git(&other, &["commit", "-q", "-m", "a"]);
 
-    let (_, whole) = pack_with(&root, &sandbox, &work_pack::Haves::None, "x");
-    let (_, unshared) = pack_with(&root, &sandbox, &haves_of(&other), "x");
+    let whole = bundle_at_a_fixed_time(&sandbox, &work_pack::Haves::None);
+    let unshared = bundle_at_a_fixed_time(&sandbox, &haves_of(&other));
     // Commits the sandbox never saw are no use: the same bytes as a whole pack.
-    assert_eq!(unshared, whole);
+    assert!(
+        unshared == whole,
+        "{} bytes, not {}",
+        unshared.len(),
+        whole.len()
+    );
     // And haves that are not commit ids at all are never passed to git.
     let odd = work_pack::Haves::Commits(vec!["--all".into(), "HEAD".into(), "../x".into()]);
-    let (_, odd) = pack_with(&root, &sandbox, &odd, "x");
-    assert_eq!(odd, whole);
+    let odd = bundle_at_a_fixed_time(&sandbox, &odd);
+    assert!(odd == whole, "{} bytes, not {}", odd.len(), whole.len());
+}
+
+/// The bundle `work_pack::snapshot` makes of all of `dir`'s work, with its
+/// work-in-progress commit dated the same each time: dated now, two packs
+/// of the same work taken a second apart differ in their compressed bytes.
+fn bundle_at_a_fixed_time(dir: &Path, haves: &work_pack::Haves) -> Vec<u8> {
+    let out = Command::new("sh")
+        .args(["-c", work_pack::SNAPSHOT, "sh"])
+        .arg(dir)
+        .arg("all")
+        .args(haves.args())
+        .env("GIT_AUTHOR_DATE", "1700000000 +0000")
+        .env("GIT_COMMITTER_DATE", "1700000000 +0000")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    out.stdout
 }
 
 #[test]
