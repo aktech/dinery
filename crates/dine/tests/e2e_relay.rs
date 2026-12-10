@@ -164,25 +164,11 @@ async fn dine_relay_set_moves_a_machine_onto_the_fleet_relay() {
         ("DINE_RELAY".into(), old.to_string()),
         ("DINE_RELAY_ACCESS".into(), env("DINE_E2E_RELAY_ACCESS")),
     ]);
-    let on = |relay: RelayUrl| {
-        let w = &w;
-        async move {
-            let deadline = Instant::now() + Duration::from_secs(60);
-            loop {
-                let m = w.d.machine().await;
-                if m.relay == relay.to_string() {
-                    return m;
-                }
-                assert!(Instant::now() < deadline, "{m:?}\n{}", w.d.log());
-                tokio::time::sleep(Duration::from_millis(200)).await;
-            }
-        }
-    };
-    on(old.clone()).await;
+    announced(&w, &old).await;
 
     let out = w.d.cli(&["relay", "set", new.as_str()]);
     assert!(out.status.success());
-    let machine = on(new.clone()).await;
+    let machine = announced(&w, &new).await;
 
     // A device that knows only the new relay reaches the machine there.
     let phone = SecretKey::generate();
@@ -245,21 +231,7 @@ async fn a_connection_busy_through_the_move_leaves_dined_nothing_on_the_old_rela
         ("DINE_RELAY".into(), old.to_string()),
         ("DINE_RELAY_ACCESS".into(), env("DINE_E2E_RELAY_ACCESS")),
     ]);
-    let announced = |relay: RelayUrl| {
-        let w = &w;
-        async move {
-            let deadline = Instant::now() + Duration::from_secs(60);
-            loop {
-                let m = w.d.machine().await;
-                if m.relay == relay.to_string() {
-                    return m;
-                }
-                assert!(Instant::now() < deadline, "{m:?}\n{}", w.d.log());
-                tokio::time::sleep(Duration::from_millis(200)).await;
-            }
-        }
-    };
-    let machine = announced(old.clone()).await;
+    let machine = announced(&w, &old).await;
 
     // A device (or another machine's cached control-plane link) keeps one
     // connection busy from before the move until after it.
@@ -280,7 +252,7 @@ async fn a_connection_busy_through_the_move_leaves_dined_nothing_on_the_old_rela
     });
 
     assert!(w.d.cli(&["relay", "set", new.as_str()]).status.success());
-    announced(new.clone()).await;
+    announced(&w, &new).await;
 
     let old_port = old.port().unwrap();
     let deadline = Instant::now() + Duration::from_secs(100);
@@ -294,6 +266,23 @@ async fn a_connection_busy_through_the_move_leaves_dined_nothing_on_the_old_rela
     }
     busy.abort();
     ep.close().await;
+}
+
+/// This machine once it announces `relay`. Moving onto another relay
+/// restarts dined in place (daemon/relay.rs), so for a moment it does not
+/// answer: the wait goes on through that.
+async fn announced(w: &World, relay: &RelayUrl) -> dine_proto::MachineInfo {
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        let m = w.d.try_machine().await;
+        if let Some(m) = &m
+            && m.relay == relay.to_string()
+        {
+            return m.clone();
+        }
+        assert!(Instant::now() < deadline, "{m:?}\n{}", w.d.log());
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
 }
 
 /// Established TCP connections to `port` that process `pid` holds.

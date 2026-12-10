@@ -361,6 +361,16 @@ impl Dine {
         }
     }
 
+    /// This machine, or None while dined does not answer, as during the
+    /// restart in place that a move to another relay makes (daemon/relay.rs).
+    pub async fn try_machine(&self) -> Option<MachineInfo> {
+        let client = Client::connect(&self.home.join("dined.sock")).await.ok()?;
+        match client.request(&Request::Fleet).await.ok()? {
+            Response::Fleet { machines, .. } => Some(machines[0].clone()),
+            other => panic!("{other:?}"),
+        }
+    }
+
     /// The owner adds a device key with `dine device add`.
     pub fn add_device(&self, key: &SecretKey, name: &str) {
         self.cli(&["device", "add", &key.public().to_string(), "--name", name]);
