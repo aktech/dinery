@@ -13,7 +13,7 @@ A microVM sandbox has no network device of its own on the host. Its packets reac
 | TCP (any port), including HTTPS whose credential placeholders msb swaps | msb's TCP relay or TLS proxy, dialing through the SOCKS5 proxy msb's config names for the sandbox | the egress proxy |
 | UDP other than DNS | msb's UDP relay, through the same proxy (UDP ASSOCIATE) | the egress proxy |
 | DNS | `dine-guest dns` in the guest (the guest's resolver, 127.0.0.53) asks over TCP at 192.0.2.53:7453, an address no network routes; msb carries it through the proxy like any connection, and the proxy answers it | the egress proxy |
-| DNS to the gateway (msb's own resolver), and to any other resolver (UDP/TCP 53, DoT 853) | msb's forwarder, straight to the host's resolvers | closed: not allowed by rule |
+| DNS to the gateway (msb's own resolver), and to any other resolver (UDP/TCP 53, DoT 853) | msb's forwarder, straight to the host's resolvers | closed: not allowed by rule. msb takes in every DNS query whatever resolver it names, and answers one the rules deny itself, with NXDOMAIN and no records: nothing leaves, and the guest sees a name that does not exist (the e2e-fresh `net_audit` step checks this) |
 | ICMP echo (ping) | msb's ICMP relay, straight out | closed: denied by rule |
 | Connections to the host or its gateway address | msb, straight to the host's loopback | closed: denied by rule (`deny@host`) |
 | Cloud, cluster, database, Azure/Graph/Cloudflare and cookie services | the services pipe (`msb exec --stream`) to dined's own proxies, which dial out | dined: each request as an `http` record (`via` the service, the credential by name) or a `blocked` one with the guard's or proxy's reason |
