@@ -264,8 +264,8 @@ export class WsTransport implements Transport {
 		return this.raw(m, { op: "tunnel", workspace, port });
 	}
 
-	voice(m: MachineInfo): Promise<Tunnel> {
-		return this.raw(m, { op: "voice_stream" });
+	voice(m: MachineInfo, dictate: boolean): Promise<Tunnel> {
+		return this.raw(m, dictate ? { op: "voice_stream", dictate } : { op: "voice_stream" });
 	}
 
 	/** A stream that switches to raw bytes after its reply. */

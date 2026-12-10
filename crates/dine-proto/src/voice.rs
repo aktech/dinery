@@ -12,9 +12,12 @@ use serde::{Deserialize, Serialize};
 pub enum VoiceEvent {
     /// The provider is listening.
     Ready,
-    /// The words of the turn so far; each replaces the last.
+    /// The words of the turn so far; each replaces the last. `tail`: the
+    /// end of `text` that may still change (dictation); empty: unknown.
     Partial {
         text: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        tail: String,
     },
     /// The owner started talking: whatever is being said stops.
     Start,

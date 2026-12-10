@@ -58,7 +58,8 @@ export interface Transport {
 	attach(m: MachineInfo, agent: string, cols: number, rows: number): Promise<Term>;
 	tunnel(m: MachineInfo, workspace: string, port: number): Promise<Tunnel>;
 	/** A voice stream (docs/voice.md) to the machine holding the speech provider's key: voice frames both ways. */
-	voice(m: MachineInfo): Promise<Tunnel>;
+	/** `dictate`: a stream for dictation, whose words show while the owner speaks. */
+	voice(m: MachineInfo, dictate: boolean): Promise<Tunnel>;
 	/** Drops connections iOS may have killed while the page was in the background. */
 	reset(): void;
 }
@@ -117,8 +118,8 @@ export class IrohTransport implements Transport {
 		return this.node.tunnel(this.to(m), workspace, port, false);
 	}
 
-	voice(m: MachineInfo): Promise<Tunnel> {
-		return this.node.voice(this.to(m));
+	voice(m: MachineInfo, dictate: boolean): Promise<Tunnel> {
+		return this.node.voice(this.to(m), dictate);
 	}
 
 	reset() {

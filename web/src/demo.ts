@@ -1481,7 +1481,7 @@ export class DemoDine {
 	}
 
 	/** The voice stream: the demo's speech server (demo-voice.ts). */
-	async voice(_m: MachineInfo) {
+	async voice(_m: MachineInfo, _dictate = false) {
 		return demoVoiceTunnel();
 	}
 

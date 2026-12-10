@@ -16,7 +16,10 @@ fn voice_frames_survive_arriving_in_any_pieces() {
             voice: Some("alba".into()),
         }),
         VoiceFrame::Control(Control::Hush),
-        VoiceFrame::Event(VoiceEvent::Partial { text: "run".into() }),
+        VoiceFrame::Event(VoiceEvent::Partial {
+            text: "run".into(),
+            tail: String::new(),
+        }),
         VoiceFrame::Speech {
             id: 7,
             pcm: vec![9; 3000],
@@ -157,5 +160,28 @@ fn with_no_setup_the_browser_hears_and_speaks_so_no_server_is_needed() {
             .unwrap()
             .listen
             .is_none()
+    );
+}
+
+#[test]
+fn a_dictation_stream_opens_on_a_dined_from_before_dictation_as_a_plain_one() {
+    // Request::VoiceStream as it was before dictation.
+    #[derive(serde::Deserialize, Debug, PartialEq)]
+    #[serde(tag = "op", rename_all = "snake_case")]
+    enum Before {
+        VoiceStream,
+    }
+    let asked = serde_json::to_string(&dine_proto::Request::VoiceStream { dictate: true }).unwrap();
+    assert_eq!(
+        serde_json::from_str::<Before>(&asked).unwrap(),
+        Before::VoiceStream
+    );
+    // A plain stream is asked for as before.
+    let plain =
+        serde_json::to_string(&dine_proto::Request::VoiceStream { dictate: false }).unwrap();
+    assert_eq!(plain, r#"{"op":"voice_stream"}"#);
+    assert_eq!(
+        serde_json::from_str::<dine_proto::Request>(&plain).unwrap(),
+        dine_proto::Request::VoiceStream { dictate: false }
     );
 }

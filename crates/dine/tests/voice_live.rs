@@ -104,7 +104,9 @@ async fn a_recorded_turn_through_real_speech_servers_timed() {
     audio.extend((0..24_000).map(|i| ((i as f64 * 0.3).sin() * 20.0) as i16));
 
     let mut c = d.client().await;
-    c.raw(&Request::VoiceStream).await.unwrap();
+    c.raw(&Request::VoiceStream { dictate: false })
+        .await
+        .unwrap();
     let s = c.into_stream();
     let (mut rd, mut wr) = tokio::io::split(s);
     let t0 = Instant::now();
@@ -129,7 +131,7 @@ async fn a_recorded_turn_through_real_speech_servers_timed() {
             VoiceFrame::Event(VoiceEvent::Start) => {
                 started.get_or_insert(ms);
             }
-            VoiceFrame::Event(VoiceEvent::Partial { text }) => partials.push((ms, text)),
+            VoiceFrame::Event(VoiceEvent::Partial { text, .. }) => partials.push((ms, text)),
             VoiceFrame::Event(VoiceEvent::Turn { text }) => break text,
             VoiceFrame::Event(e) => panic!("{e:?}"),
             _ => {}
@@ -244,4 +246,174 @@ async fn next(rd: &mut (impl tokio::io::AsyncRead + Unpin), dec: &mut VoiceDecod
         assert!(n > 0, "the voice stream ended");
         dec.push(&buf[..n]);
     }
+}
+
+/// The words of `wav` and when each ends, in ms, from the server's
+/// `verbose_json` (whisper.cpp gives each word's times).
+async fn word_ends(stt: &str, wav: &str) -> Vec<(String, f64)> {
+    let boundary = "dine-live-words";
+    let mut body = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"response_format\"\r\n\r\nverbose_json\r\n--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n"
+    )
+    .into_bytes();
+    body.extend(std::fs::read(wav).unwrap());
+    body.extend(format!("\r\n--{boundary}--\r\n").into_bytes());
+    let reply = dine::speech::client_for(stt, Duration::from_secs(60))
+        .await
+        .unwrap()
+        .post(format!("{stt}/audio/transcriptions"))
+        .header(
+            "content-type",
+            format!("multipart/form-data; boundary={boundary}"),
+        )
+        .body(body)
+        .send()
+        .await
+        .unwrap()
+        .bytes()
+        .await
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&reply).unwrap();
+    let mut out = Vec::new();
+    for s in v["segments"].as_array().expect("segments") {
+        for w in s["words"].as_array().expect("words: whisper.cpp's server") {
+            let word = plain(w["word"].as_str().unwrap());
+            if !word.is_empty() {
+                out.push((word, w["end"].as_f64().unwrap() * 1000.0));
+            }
+        }
+    }
+    out
+}
+
+/// A word without case or punctuation, to compare.
+fn plain(w: &str) -> String {
+    w.chars()
+        .filter(|c| c.is_alphanumeric())
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+/// Dictation (a stream with `dictate`): the recording streamed in real time
+/// with no turns, Stop after its last word. Prints, for each word, how long
+/// after it was spoken it first showed. Needs only DINE_TEST_STT_URL (a
+/// whisper.cpp server, for its word times) and DINE_TEST_WAV.
+#[tokio::test]
+#[ignore = "needs a real speech server"]
+async fn dictation_through_a_real_speech_server_timed() {
+    let (Ok(stt), Ok(wav)) = (
+        std::env::var("DINE_TEST_STT_URL"),
+        std::env::var("DINE_TEST_WAV"),
+    ) else {
+        panic!("set DINE_TEST_STT_URL and DINE_TEST_WAV");
+    };
+    let spoken = word_ends(&stt, &wav).await;
+    let w = World::start();
+    let d: &Dine = &w.d;
+    let settings = VoiceSettings {
+        machine: d.machine().await.id,
+        listen: Some(ListenEngine {
+            api: ListenApi::Transcriptions,
+            url: stt,
+            model: "base.en".into(),
+            language: Some("en".into()),
+        }),
+        speak: SpeakEngine {
+            api: SpeakApi::Browser,
+            url: String::new(),
+            model: String::new(),
+            voice: String::new(),
+        },
+        end_of_turn_ms: None,
+    };
+    let r = d
+        .request(Request::VoiceSet {
+            settings: Some(settings),
+        })
+        .await;
+    assert_eq!(r, Response::Ok);
+    let audio = read_wav(&wav);
+    let (_, end) = speech_span(&audio);
+    let cut = audio[..(((end + 300) * 16) as usize).min(audio.len())].to_vec();
+
+    let mut c = d.client().await;
+    c.raw(&Request::VoiceStream { dictate: true })
+        .await
+        .unwrap();
+    let (mut rd, mut wr) = tokio::io::split(c.into_stream());
+    let t0 = Instant::now();
+    let sender = tokio::spawn(async move {
+        for (i, chunk) in cut.chunks(16 * CHUNK_MS as usize).enumerate() {
+            tokio::time::sleep_until((t0 + Duration::from_millis(i as u64 * CHUNK_MS)).into())
+                .await;
+            let bytes: Vec<u8> = chunk.iter().flat_map(|x| x.to_le_bytes()).collect();
+            wr.write_all(&VoiceFrame::Mic(bytes).encode())
+                .await
+                .unwrap();
+        }
+        let stopped = Instant::now();
+        wr.write_all(&VoiceFrame::Control(Control::Finish).encode())
+            .await
+            .unwrap();
+        (wr, stopped)
+    });
+    let mut dec = VoiceDecoder::default();
+    let mut partials: Vec<(f64, String, String)> = Vec::new();
+    let last = loop {
+        let f = next(&mut rd, &mut dec).await;
+        let ms = t0.elapsed().as_secs_f64() * 1000.0;
+        match f {
+            VoiceFrame::Event(VoiceEvent::Partial { text, tail }) => {
+                partials.push((ms, text, tail))
+            }
+            VoiceFrame::Event(VoiceEvent::Turn { text }) => break text,
+            VoiceFrame::Event(VoiceEvent::Error { message }) => panic!("{message}"),
+            _ => {}
+        }
+    };
+    let (_wr, stopped) = sender.await.unwrap();
+    let final_ms = stopped.elapsed().as_secs_f64() * 1000.0;
+    for (ms, text, tail) in &partials {
+        println!("{ms:>6.0} ms  {text:?}  (tail {tail:?})");
+    }
+    println!("final, {final_ms:.0} ms after Stop: {last:?}");
+    // Each word's delay: from the end of its sound to the first partial
+    // with it in its place, give or take a word (whisper may hear one word
+    // as two, or "ask" as "asked").
+    let mut delays = Vec::new();
+    for (i, (word, end_ms)) in spoken.iter().enumerate() {
+        let shown = partials.iter().find(|(_, text, _)| {
+            let ws: Vec<String> = text
+                .split_whitespace()
+                .map(plain)
+                .filter(|w| !w.is_empty())
+                .collect();
+            (i.saturating_sub(1)..=i + 1).any(|j| ws.get(j) == Some(word))
+        });
+        match shown {
+            Some((ms, ..)) => {
+                println!(
+                    "{word:>12}: spoken by {end_ms:>5.0} ms, shown at {ms:>5.0} ms: {:>5.0} ms later",
+                    ms - end_ms
+                );
+                delays.push(ms - end_ms);
+            }
+            None => {
+                println!("{word:>12}: spoken by {end_ms:>5.0} ms, first shown in the final words")
+            }
+        }
+    }
+    let n = delays.len();
+    assert!(
+        n > spoken.len() / 2,
+        "most words showed while speaking: {n} of {}",
+        spoken.len()
+    );
+    println!(
+        "{n} of {} words showed while speaking; delay median {:.0} ms, max {:.0} ms",
+        spoken.len(),
+        median(&mut delays.clone()),
+        delays.iter().copied().fold(0.0, f64::max)
+    );
+    assert!(plain(&last).contains("country"), "{last}");
 }

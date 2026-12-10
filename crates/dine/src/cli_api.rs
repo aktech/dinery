@@ -22,7 +22,7 @@ pub async fn run(paths: &Paths, json: Option<String>) -> anyhow::Result<ExitCode
         .map_err(|e| anyhow::anyhow!("not a request this dine knows: {e}"))?;
     match req {
         Request::Watch { .. } => return watch(paths, &req).await,
-        Request::Attach { .. } | Request::Tunnel { .. } | Request::VoiceStream => {
+        Request::Attach { .. } | Request::Tunnel { .. } | Request::VoiceStream { .. } => {
             anyhow::bail!(
                 "{} switches the stream to frames of its own: use dine attach or dine open",
                 value["op"]

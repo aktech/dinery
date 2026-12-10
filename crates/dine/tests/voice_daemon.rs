@@ -31,6 +31,8 @@ const CHUNK: usize = 1280;
 struct Heard {
     /// Each transcription request's body size and whether it held a WAV.
     transcribe: Vec<(usize, bool)>,
+    /// Each transcription request's `temperature_inc` field ("": none).
+    temperature_inc: Vec<String>,
     /// Each /tts request: its text and voice.
     tts: Vec<(String, String)>,
     /// Messages the realtime stand-in got.
@@ -107,6 +109,11 @@ async fn fake_servers(heard: Arc<Mutex<Heard>>, pieces: usize, gap: Duration) ->
                         .unwrap()
                         .transcribe
                         .push((len, text.contains("RIFF")));
+                    heard
+                        .lock()
+                        .unwrap()
+                        .temperature_inc
+                        .push(field(&text, "temperature_inc"));
                     let reply = r#"{"text":" run the tests "}"#;
                     let _ = tcp
                         .write_all(
@@ -201,8 +208,13 @@ struct Voice {
 
 impl Voice {
     async fn open(d: &Dine) -> Voice {
+        Voice::opened(d, false).await
+    }
+
+    /// `dictate`: a stream for dictation.
+    async fn opened(d: &Dine, dictate: bool) -> Voice {
         let mut c = d.client().await;
-        c.raw(&Request::VoiceStream).await.unwrap();
+        c.raw(&Request::VoiceStream { dictate }).await.unwrap();
         Voice {
             s: c.into_stream(),
             dec: VoiceDecoder::default(),
@@ -295,7 +307,7 @@ async fn dined_hears_the_owners_turns_and_speaks_each_sentence_in_the_chosen_voi
     );
     let mut c = d.client().await;
     let e = c
-        .raw(&Request::VoiceStream)
+        .raw(&Request::VoiceStream { dictate: false })
         .await
         .err()
         .expect("refused")
@@ -340,7 +352,8 @@ async fn dined_hears_the_owners_turns_and_speaks_each_sentence_in_the_chosen_voi
     assert_eq!(
         v.event().await,
         VoiceEvent::Partial {
-            text: "run the tests".into()
+            text: "run the tests".into(),
+            tail: String::new(),
         }
     );
     v.mic(320, false).await;
@@ -555,6 +568,65 @@ async fn finish_ends_the_turn_at_once_with_its_last_words_then_says_finished() {
 }
 
 #[tokio::test]
+async fn dictation_shows_the_words_while_the_owner_speaks_through_pauses_and_stop_gives_the_whole_clips()
+ {
+    let heard = Arc::new(Mutex::new(Heard::default()));
+    let url = fake_servers(heard.clone(), 1, Duration::ZERO).await;
+    let w = World::start();
+    let d = &w.d;
+    let me = d.machine().await.id;
+    set_up(d, settings(&me, &url, &url, ListenApi::Transcriptions)).await;
+    let mut v = Voice::opened(d, true).await;
+    v.mic(500, false).await;
+    v.mic(1500, true).await;
+    // The words show while the owner is still speaking.
+    assert_eq!(
+        v.event().await,
+        VoiceEvent::Partial {
+            text: "run the tests".into(),
+            tail: "run the tests".into()
+        }
+    );
+    // A pause longer than the end of a turn (400 ms) ends nothing.
+    v.mic(1000, false).await;
+    v.mic(1500, true).await;
+    v.put(VoiceFrame::Control(Control::Finish)).await;
+    let mut events = Vec::new();
+    loop {
+        match v.event().await {
+            VoiceEvent::Finished => break,
+            e => events.push(e),
+        }
+    }
+    let (last, partials) = events.split_last().expect("words");
+    assert_eq!(
+        last,
+        &VoiceEvent::Turn {
+            text: "run the tests".into()
+        },
+        "{events:?}"
+    );
+    for e in partials {
+        assert!(
+            matches!(e, VoiceEvent::Partial { text, .. } if text == "run the tests"),
+            "{e:?}"
+        );
+    }
+    // Stop asked once for the whole clip: 4.5 s of 16 kHz audio, 144 kB.
+    let got = heard.lock().unwrap().transcribe.clone();
+    let (len, wav) = *got.last().unwrap();
+    assert!(wav && len > 144_000, "{len}");
+    assert!(got[..got.len() - 1].iter().all(|(l, _)| *l <= len));
+    // Partials are asked with no retries at higher temperatures (whisper's
+    // fallback took 3 s on audio ending in a pause, the words 0.2 s); the
+    // final words keep them.
+    let inc = heard.lock().unwrap().temperature_inc.clone();
+    let (last_inc, partial_inc) = inc.split_last().unwrap();
+    assert!(partial_inc.iter().all(|t| t == "0"), "{inc:?}");
+    assert_eq!(last_inc, "");
+}
+
+#[tokio::test]
 async fn a_realtime_server_decides_the_turns_itself() {
     let heard = Arc::new(Mutex::new(Heard::default()));
     let speak = fake_servers(heard.clone(), 1, Duration::ZERO).await;
@@ -571,7 +643,8 @@ async fn a_realtime_server_decides_the_turns_itself() {
     assert_eq!(
         v.event().await,
         VoiceEvent::Partial {
-            text: "run the".into()
+            text: "run the".into(),
+            tail: String::new(),
         }
     );
     assert_eq!(
@@ -655,7 +728,7 @@ async fn a_speech_server_this_machine_cannot_reach_is_named_in_plain_words_befor
     set_up(d, s).await;
     let mut c = d.client().await;
     let e = c
-        .raw(&Request::VoiceStream)
+        .raw(&Request::VoiceStream { dictate: false })
         .await
         .err()
         .expect("refused")

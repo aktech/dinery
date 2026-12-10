@@ -109,7 +109,9 @@ pub async fn serve(
             let ws = workspace.clone();
             return until_revoked(&d, &p, Some(&ws), d.tunnel(s, workspace, port)).await;
         }
-        Request::VoiceStream => return until_revoked(&d, &p, None, d.voice_stream(s)).await,
+        Request::VoiceStream { dictate } => {
+            return until_revoked(&d, &p, None, d.voice_stream(s, dictate)).await;
+        }
         Request::PreviewHttp => return until_revoked(&d, &p, None, d.preview_http(s)).await,
         Request::WorkPackStream {
             workspace,

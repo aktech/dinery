@@ -282,8 +282,8 @@ export class Dine {
 	}
 
 	/** A voice stream to the machine holding the speech provider's key (docs/voice.md). */
-	voice(m: MachineInfo) {
-		return this.transport.voice(m);
+	voice(m: MachineInfo, dictate = false) {
+		return this.transport.voice(m, dictate);
 	}
 
 	/** Stops the row's agent, or stops, starts or deletes its sandbox. */

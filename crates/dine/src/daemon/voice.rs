@@ -10,6 +10,7 @@
 use super::Daemon;
 use crate::authz::Principal;
 use crate::client::Stream;
+use crate::dictation::Dictating;
 use crate::speech::{self, TurnStep, Turns, WavStream};
 use crate::wire::write_frame;
 use dine_proto::voice::{
@@ -252,7 +253,7 @@ impl Daemon {
                     speech::Resampler::new(SPEECH_RATE, MIC_RATE).push(&speech::samples(&pcm));
                 let http = speech::client_for(&listen.url, ENGINE_WAIT).await?;
                 let t = Instant::now();
-                let text = speech::transcribe(&http, listen, &at16).await?;
+                let text = speech::transcribe(&http, listen, &at16, false).await?;
                 (Some(t.elapsed().as_millis() as u64), Some(text))
             }
             // A realtime server, or the browser, is timed by talking in the app.
@@ -271,7 +272,7 @@ impl Daemon {
 
     /// Serves a voice stream until the app or an engine ends it, or pipes
     /// it to the machine that serves speech.
-    pub async fn voice_stream(&self, mut app: impl Stream) -> anyhow::Result<()> {
+    pub async fn voice_stream(&self, mut app: impl Stream, dictate: bool) -> anyhow::Result<()> {
         let route = match self.speech_route().await {
             Ok(r) => r,
             Err(e) => {
@@ -280,7 +281,7 @@ impl Daemon {
             }
         };
         if let (_, Some(m)) = route {
-            return self.voice_pipe(app, &m).await;
+            return self.voice_pipe(app, &m, dictate).await;
         }
         let opened = async {
             let s = route.0;
@@ -291,6 +292,11 @@ impl Daemon {
             };
             let listen = match &s.listen {
                 None => Listen::Browser,
+                Some(l) if l.api == ListenApi::Transcriptions && dictate => Listen::Dictate {
+                    http: speech::client_for(&l.url, ENGINE_WAIT).await?,
+                    engine: l.clone(),
+                    d: Box::default(),
+                },
                 Some(l) if l.api == ListenApi::Transcriptions => Listen::Turns {
                     http: speech::client_for(&l.url, ENGINE_WAIT).await?,
                     engine: l.clone(),
@@ -327,7 +333,12 @@ impl Daemon {
     }
 
     /// Carries the app's voice stream to `m`, which serves speech, and back.
-    async fn voice_pipe(&self, mut app: impl Stream, m: &MachineInfo) -> anyhow::Result<()> {
+    async fn voice_pipe(
+        &self,
+        mut app: impl Stream,
+        m: &MachineInfo,
+        dictate: bool,
+    ) -> anyhow::Result<()> {
         let opened = async {
             let conn = tokio::time::timeout(
                 Duration::from_secs(10),
@@ -337,7 +348,7 @@ impl Daemon {
             .map_err(|_| anyhow::anyhow!("{} did not answer", m.name))??;
             let (send, recv) = conn.open_bi().await?;
             let mut up = tokio::io::join(recv, send);
-            write_frame(&mut up, &Request::VoiceStream).await?;
+            write_frame(&mut up, &Request::VoiceStream { dictate }).await?;
             let reply: Response = crate::wire::read_frame(&mut up).await?;
             anyhow::Ok((conn, up, reply))
         };
@@ -442,6 +453,13 @@ enum Listen {
     Realtime {
         ws: Box<WebSocketStream<Box<dyn Stream>>>,
     },
+    /// Dictation: the words of the audio so far, asked for again and again
+    /// (crate::dictation), with no turns.
+    Dictate {
+        http: reqwest::Client,
+        engine: dine_proto::voice::ListenEngine,
+        d: Box<Dictating>,
+    },
 }
 
 /// What the speaker is asked: an id, the text, the voice (None: the default).
@@ -523,7 +541,7 @@ async fn ws_send<S: AsyncRead + AsyncWrite + Unpin>(
     Ok(())
 }
 
-/// The words of turn `turn`: a partial, or the turn's last.
+/// The words of turn `turn` (dictation: of ask `turn`): a partial, or the last.
 struct Heard {
     turn: u64,
     last: bool,
@@ -542,7 +560,7 @@ fn ask_words(
 ) {
     tokio::spawn(async move {
         let t = Instant::now();
-        let asked = speech::transcribe(&http, &engine, &audio);
+        let asked = speech::transcribe(&http, &engine, &audio, !last);
         let text = match tokio::time::timeout(ENGINE_WAIT, asked).await {
             Ok(r) => r,
             Err(_) => Err(anyhow::anyhow!("no words within 30 s")),
@@ -630,6 +648,11 @@ async fn relay(
                                     }
                                 }
                             }
+                            Listen::Dictate { http, engine, d } => {
+                                if let Some(a) = d.push(&speech::samples(&pcm)) {
+                                    ask_words(http.clone(), engine.clone(), a.audio, a.seq, a.last, heard_tx.clone());
+                                }
+                            }
                             Listen::Realtime { ws } => {
                                 let at24 = up.push(&speech::samples(&pcm));
                                 let audio = data_encoding::BASE64.encode(&speech::bytes(&at24));
@@ -650,6 +673,12 @@ async fn relay(
                                 finals += 1;
                                 ask_words(http.clone(), engine.clone(), a, turn, true, heard_tx.clone());
                             }
+                            if let Listen::Dictate { http, engine, d } = &mut listen
+                                && let Some(a) = d.finish()
+                            {
+                                finals += 1;
+                                ask_words(http.clone(), engine.clone(), a.audio, a.seq, true, heard_tx.clone());
+                            }
                             // A realtime server ends its turns itself: what it sent is all.
                             match finals {
                                 0 => events.push(VoiceEvent::Finished),
@@ -669,6 +698,24 @@ async fn relay(
                 }
             }
             Some(h) = heard_rx.recv() => {
+                if let Listen::Dictate { http, engine, d } = &mut listen {
+                    let (shown, next) = d.answered(h.turn, h.text.as_deref().ok());
+                    events.extend(shown);
+                    if let Err(e) = &h.text {
+                        events.push(VoiceEvent::Error { message: format!("the speech-to-text server: {e:#}") });
+                    }
+                    if let Some(a) = next {
+                        ask_words(http.clone(), engine.clone(), a.audio, a.seq, a.last, heard_tx.clone());
+                    }
+                    if h.last {
+                        finals -= 1;
+                        if finishing && finals == 0 {
+                            finishing = false;
+                            events.push(VoiceEvent::Finished);
+                        }
+                    }
+                    continue;
+                }
                 if !h.last && h.turn == turn {
                     pace.answered(ms(), h.took_ms);
                 }
@@ -677,7 +724,7 @@ async fn relay(
                     // A partial that arrives after its turn ended says nothing new.
                     Ok(_) if !h.last && !turns.in_turn() => {}
                     Ok(text) if h.last => events.push(VoiceEvent::Turn { text }),
-                    Ok(text) if !text.is_empty() => events.push(VoiceEvent::Partial { text }),
+                    Ok(text) if !text.is_empty() => events.push(VoiceEvent::Partial { text, tail: String::new() }),
                     Ok(_) => {}
                     Err(e) => events.push(VoiceEvent::Error { message: format!("the speech-to-text server: {e:#}") }),
                 }
@@ -721,6 +768,8 @@ async fn relay(
 async fn next_ws(listen: &mut Listen) -> Option<Result<Message, tokio_websockets::Error>> {
     match listen {
         Listen::Realtime { ws } => poll_fn(|cx| Pin::new(&mut **ws).poll_next(cx)).await,
-        Listen::Turns { .. } | Listen::Browser => std::future::pending().await,
+        Listen::Turns { .. } | Listen::Dictate { .. } | Listen::Browser => {
+            std::future::pending().await
+        }
     }
 }

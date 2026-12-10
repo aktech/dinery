@@ -1415,8 +1415,13 @@ pub enum Request {
     VoiceCheck,
     /// Switches the stream to voice frames (`voice::VoiceFrame`): the
     /// app's microphone up, what was heard and what to say down. Ask the
-    /// speech machine.
-    VoiceStream,
+    /// speech machine. `dictate`: the words show while the owner speaks and
+    /// Stop gives the whole clip's (dine::dictation), with no turns; a dined
+    /// from before it reads the stream as a plain one.
+    VoiceStream {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        dictate: bool,
+    },
     /// The text an agent ended its last turn with, from its harness's own
     /// record, when that turn's prompt came at or after `since_ms`. Replies
     /// `AgentAnswer`; `text: None` for a harness dine reads no record of.

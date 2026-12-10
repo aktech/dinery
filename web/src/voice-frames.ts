@@ -5,7 +5,7 @@
 /** What dined says on a voice stream. */
 export type VoiceEvent =
 	| { kind: "ready" }
-	| { kind: "partial"; text: string }
+	| { kind: "partial"; text: string; /** The end of `text` that may still change (dictation). */ tail?: string }
 	| { kind: "start" }
 	| { kind: "turn"; text: string }
 	| { kind: "spoken"; id: number }

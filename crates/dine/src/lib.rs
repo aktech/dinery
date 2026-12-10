@@ -28,6 +28,7 @@ pub mod cookie_proxy;
 pub mod daemon;
 pub mod delegate;
 pub mod device_key;
+pub mod dictation;
 pub mod disk;
 pub mod egress;
 pub mod failure;

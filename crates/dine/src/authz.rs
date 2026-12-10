@@ -308,7 +308,7 @@ pub fn authorize(p: &Principal, r: &Request, now: u64) -> bool {
         // speech for the machines whose people talk to their agents.
         (
             Principal::Machine(_),
-            VoiceGet | VoiceStream | VoiceVoices | VoicePreview { .. } | VoiceCheck,
+            VoiceGet | VoiceStream { .. } | VoiceVoices | VoicePreview { .. } | VoiceCheck,
         ) => true,
         // Another machine hands the one holding the mail password its emails.
         (Principal::Machine(_), NotifyRelay { .. }) => true,
@@ -555,7 +555,7 @@ pub fn authorize(p: &Principal, r: &Request, now: u64) -> bool {
             | VoiceVoices
             | VoicePreview { .. }
             | VoiceCheck
-            | VoiceStream
+            | VoiceStream { .. }
             | AgentAnswer { .. }
             | Inbox
             | InboxRead { .. }

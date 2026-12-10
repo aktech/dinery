@@ -194,12 +194,14 @@ impl Node {
     }
 
     /// Opens a voice stream (`Request::VoiceStream`) to the machine that
-    /// holds the speech provider's key: raw voice frames both ways.
-    pub async fn voice(&self, machine: String) -> Result<Tunnel, JsError> {
+    /// holds the speech provider's key: raw voice frames both ways;
+    /// `dictate`: for dictation (dine::dictation).
+    pub async fn voice(&self, machine: String, dictate: bool) -> Result<Tunnel, JsError> {
         let machine: MachineInfo = serde_json::from_str(&machine).map_err(err)?;
         let conn = self.client_conn(&machine).await?;
         let opened = async {
-            let (send, recv, early) = open_switching(&conn, &Request::VoiceStream).await?;
+            let (send, recv, early) =
+                open_switching(&conn, &Request::VoiceStream { dictate }).await?;
             Ok(Tunnel {
                 recv: Mutex::new((recv, early)),
                 send: Mutex::new(send),

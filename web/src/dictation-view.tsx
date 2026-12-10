@@ -24,7 +24,7 @@ export interface Mic {
 	cancel(): void;
 }
 
-const OFF: DictationState = { phase: "off", text: "", draft: "", error: null, since: null };
+const OFF: DictationState = { phase: "off", text: "", draft: "", tail: "", error: null, since: null };
 
 /** The browser hears the words; the microphone is opened beside it only for its level. */
 function metered(engine: VoiceEngine, onLevel: (f: () => number) => void): VoiceEngine {
@@ -76,7 +76,7 @@ export function useDictation(dine: Dine, machine: MachineInfo | null): Mic {
 		if (why) throw new Error(why);
 		const speech = dine.states.get(plan.machine)?.machine;
 		if (!speech) throw new Error("The machine that talks to the speech servers is not in the fleet");
-		const p = providerEngine({ open: () => dine.voice(speech), name: speech.name });
+		const p = providerEngine({ open: () => dine.voice(speech, true), name: speech.name });
 		level.current = () => p.levels().mic;
 		return p;
 	};

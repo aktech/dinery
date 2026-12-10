@@ -10,13 +10,15 @@ export interface DictationState {
 	text: string;
 	/** Words still being heard. */
 	draft: string;
+	/** The end of `draft` that may still change; empty when the engine does not say. */
+	tail: string;
 	/** Why it stopped, in plain words. */
 	error: string | null;
 	/** When recording started (ms), for its timer; null while off. */
 	since: number | null;
 }
 
-const OFF: DictationState = { phase: "off", text: "", draft: "", error: null, since: null };
+const OFF: DictationState = { phase: "off", text: "", draft: "", tail: "", error: null, since: null };
 
 const join = (...parts: string[]) => parts.map((p) => p.trim()).filter(Boolean).join(" ");
 
@@ -66,8 +68,8 @@ export class Dictation {
 	private heard(e: EngineEvent) {
 		const s = this.state;
 		if (e.kind === "ready") this.set({ ...s, phase: "recording" });
-		else if (e.kind === "partial") this.set({ ...s, phase: "recording", draft: e.text });
-		else if (e.kind === "turn") this.set({ ...s, phase: "recording", text: join(s.text, e.text), draft: "" });
+		else if (e.kind === "partial") this.set({ ...s, phase: "recording", draft: e.text, tail: e.tail ?? "" });
+		else if (e.kind === "turn") this.set({ ...s, phase: "recording", text: join(s.text, e.text), draft: "", tail: "" });
 		else if (e.kind === "error") this.fail(e.message);
 	}
 

@@ -74,7 +74,7 @@ test("cancelling throws away what was said and lets the microphone go", async ()
 	r.say({ kind: "turn", text: "never mind" });
 	r.d.cancel();
 	assert.deepEqual(r.log, ["start", "close"]);
-	assert.deepEqual(r.last(), { phase: "off", text: "", draft: "", error: null, since: null });
+	assert.deepEqual(r.last(), { phase: "off", text: "", draft: "", tail: "", error: null, since: null });
 	r.say({ kind: "turn", text: "late" });
 	assert.equal(await r.d.finish(), "", "nothing heard after it stopped counts");
 });
@@ -100,7 +100,7 @@ test("dictation only listens: it never speaks", async () => {
 test("an engine that cannot start says why, and lets the microphone go", async () => {
 	const r = rig({ fail: "No microphone" });
 	await r.d.start();
-	assert.deepEqual(r.last(), { phase: "error", text: "", draft: "", error: "No microphone", since: null });
+	assert.deepEqual(r.last(), { phase: "error", text: "", draft: "", tail: "", error: "No microphone", since: null });
 	assert.deepEqual(r.log, ["start", "close"]);
 });
 
@@ -125,4 +125,17 @@ test("finishing waits for the words of what was just said, on an engine that hea
 	assert.equal(await r.d.finish(), "fix the bug and push it");
 	assert.deepEqual(r.log, ["start", "finish", "close"]);
 	assert.equal(r.last().phase, "off");
+});
+
+test("the end of the words heard so far that may still change is kept apart, and none once they are final", async () => {
+	const r = rig();
+	await r.d.start();
+	r.say({ kind: "ready" });
+	r.say({ kind: "partial", text: "run the test", tail: "test" });
+	assert.deepEqual([r.last().draft, r.last().tail], ["run the test", "test"]);
+	r.say({ kind: "partial", text: "run the tests" });
+	assert.equal(r.last().tail, "");
+	r.say({ kind: "partial", text: "run the tests and", tail: "and" });
+	r.say({ kind: "turn", text: "run the tests and push" });
+	assert.deepEqual([r.last().text, r.last().draft, r.last().tail], ["run the tests and push", "", ""]);
 });

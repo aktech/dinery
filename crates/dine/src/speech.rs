@@ -139,7 +139,7 @@ impl Turns {
 }
 
 /// The loudness of `s` in dB below full scale.
-fn level_db(s: &[i16]) -> f32 {
+pub(crate) fn level_db(s: &[i16]) -> f32 {
     let sum: f64 = s.iter().map(|&x| f64::from(x) * f64::from(x)).sum();
     let rms = (sum / s.len().max(1) as f64).sqrt();
     (20.0 * (rms.max(1.0) / 32768.0).log10()) as f32
@@ -487,11 +487,15 @@ impl PartialPace {
 }
 
 /// The words of a turn's audio, from an OpenAI-compatible
-/// `/audio/transcriptions`.
+/// `/audio/transcriptions`. `quick`, for words shown while the owner still
+/// speaks: no retries at higher temperatures (whisper.cpp's
+/// `temperature_inc`), which on audio ending in a pause took 3 s for words
+/// that came in 0.2 s without them. Other servers ignore the field.
 pub async fn transcribe(
     http: &reqwest::Client,
     e: &ListenEngine,
     audio: &[i16],
+    quick: bool,
 ) -> anyhow::Result<String> {
     let boundary = format!("dine-{:016x}", rand_u64());
     let mut body = Vec::new();
@@ -506,6 +510,9 @@ pub async fn transcribe(
     field("model", &e.model);
     field("response_format", "json");
     field("audio_ctx", &audio_ctx(audio.len()).to_string());
+    if quick {
+        field("temperature_inc", "0");
+    }
     if let Some(l) = &e.language {
         field("language", l);
     }
@@ -706,6 +713,7 @@ pub fn realtime_event(json: &str, so_far: &mut String) -> Option<dine_proto::voi
             so_far.push_str(v["delta"].as_str()?);
             Some(VoiceEvent::Partial {
                 text: so_far.trim().to_owned(),
+                tail: String::new(),
             })
         }
         "conversation.item.input_audio_transcription.completed" => {
@@ -842,7 +850,8 @@ mod tests {
                 &mut so
             ),
             Some(VoiceEvent::Partial {
-                text: "run the".into()
+                text: "run the".into(),
+                tail: String::new(),
             })
         );
         assert_eq!(

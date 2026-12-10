@@ -372,7 +372,7 @@ export type Request =
 	| { op: "voice_get" }
 	| { op: "voice_set"; settings: VoiceSettings | null }
 	| { op: "voice_check" }
-	| { op: "voice_stream" }
+	| { op: "voice_stream"; dictate?: boolean }
 	| { op: "voice_voices" }
 	| { op: "voice_prefs_set"; prefs: VoicePrefs }
 	| { op: "voice_preview"; voice: string }

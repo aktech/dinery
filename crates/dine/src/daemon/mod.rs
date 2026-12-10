@@ -1847,7 +1847,7 @@ impl Daemon {
             | Request::Watch { .. }
             | Request::Tunnel { .. }
             | Request::PreviewHttp
-            | Request::VoiceStream
+            | Request::VoiceStream { .. }
             | Request::JoinFleet { .. }
             | Request::SyncFleet { .. }
             | Request::ToControlPlane { .. }
