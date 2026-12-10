@@ -592,18 +592,24 @@ step_admission() {
 # --- network audit --------------------------------------------------------
 
 # Times a sandbox's HTTPS: a small request 10 times (connect and total, in
-# ms, the median) and a 50 MB download (MB/s).
+# ms, the median) and a download of up to 50 MB (MB/s). The download stops
+# after 15 s and its speed is what arrived by then: once it crawled at
+# 0.2 MB/s through the audit and held the step 204 s, though the speed is
+# only printed.
 net_timing() {
 	in_sandbox "$1" 'python3 - <<"PY"
-import statistics, subprocess, time
-def curl(*a):
-    return subprocess.run(["curl", "-sS", "-o", "/dev/null", *a], capture_output=True, text=True, check=True).stdout
+import statistics, subprocess
+def curl(*a, ok=(0,)):
+    r = subprocess.run(["curl", "-sS", "-o", "/dev/null", *a], capture_output=True, text=True)
+    if r.returncode not in ok:
+        raise SystemExit(f"curl {a[-1]}: exit {r.returncode}: {r.stderr.strip()}")
+    return r.stdout
 small = [curl("-w", "%{time_connect} %{time_total}", "https://www.cloudflare.com/cdn-cgi/trace").split() for _ in range(10)]
 c = statistics.median(float(x[0]) for x in small) * 1000
 t = statistics.median(float(x[1]) for x in small) * 1000
-start = time.time()
-curl("https://speed.cloudflare.com/__down?bytes=50000000")
-print(f"connect {c:.1f} ms, request {t:.1f} ms, download {50 / (time.time() - start):.1f} MB/s")
+# Exit 28: the 15 s ran out first.
+size, secs = map(float, curl("--max-time", "15", "-w", "%{size_download} %{time_total}", "https://speed.cloudflare.com/__down?bytes=50000000", ok=(0, 28)).split())
+print(f"connect {c:.1f} ms, request {t:.1f} ms, download {size / 1e6 / secs:.1f} MB/s ({size / 1e6:.1f} MB in {secs:.1f} s)")
 PY'
 }
 
@@ -614,7 +620,9 @@ PY'
 step_net_audit() {
 	local plain id ws out
 	plain=$(new_shell)
-	echo "without the audit: $(net_timing "$plain")"
+	local before after
+	before=$(net_timing "$plain")
+	echo "without the audit: $before"
 	remove_ws "$plain"
 	systemctl --user set-environment DINE_NET_AUDIT=1
 	systemctl --user restart dined.service
@@ -629,7 +637,15 @@ step_net_audit() {
 	cloned=$(dine new https://github.com/octocat/Hello-World --agent "$E2E_SHELL_AGENT" --no-attach --no-creds --memory "$E2E_SANDBOX_MEMORY") || die "dine new with a clone failed with the audit on"
 	wait_agent "$cloned"
 	remove_ws "$cloned"
-	echo "with the audit: $(net_timing "$id")"
+	after=$(net_timing "$id")
+	echo "with the audit: $after"
+	# Shown, not failed: the download's speed is the far end's and the
+	# runner's as much as the proxy's.
+	awk -v b="$before" -v a="$after" 'BEGIN {
+		match(b, /download [0-9.]+/); b = substr(b, RSTART + 9, RLENGTH - 9)
+		match(a, /download [0-9.]+/); a = substr(a, RSTART + 9, RLENGTH - 9)
+		if (a * 10 < b + 0) print "::warning::the download through the audit ran at " a " MB/s, under a tenth of the " b " MB/s without it"
+	}' 
 	# Ways out that are closed: ping, DNS to a resolver of the sandbox's own
 	# choosing. msb takes every DNS query in, whatever resolver it is sent
 	# to, and answers one its rules deny itself, with NXDOMAIN and no
