@@ -14,7 +14,7 @@ import { Face as AvatarFace } from "./avatar-view";
 import { credMark, type Account } from "./cred-groups";
 import { elapsed, nextChange } from "./model";
 import { toastEdge, withToast } from "./toast-edge";
-import { useListMotion } from "./motion";
+import { useChanges, useListMotion } from "./motion";
 import { Link } from "./link";
 import { copy } from "./copy";
 import type { View } from "./view";
@@ -156,11 +156,15 @@ type ButtonProps = Face & { why?: string | null } & Omit<JSX.ButtonHTMLAttribute
  * `why`, set, is why it cannot run now: it stays focusable so the reason can be read (its tooltip and
  * label), ignores clicks, and draws faded.
  */
-export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({ icon, busy, children, class: cls, why, onClick, ...rest }, ref) => (
-	<button ref={ref} class={btnClass(cls)} {...rest} {...(why ? { "aria-disabled": "true", title: why, type: "button", onClick: (e: MouseEvent) => e.preventDefault() } : { onClick })}>
-		{face({ icon, busy, class: cls, children })}
-	</button>
-));
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(({ icon, busy, children, class: cls, why, onClick, ...rest }, ref) => {
+	// Once it has been busy, its icon grows back in where the spinner was (motion.css).
+	const turned = useChanges(!!busy);
+	return (
+		<button ref={ref} class={`${btnClass(cls)}${turned ? " turned" : ""}`} {...rest} {...(why ? { "aria-disabled": "true", title: why, type: "button", onClick: (e: MouseEvent) => e.preventDefault() } : { onClick })}>
+			{face({ icon, busy, class: cls, children })}
+		</button>
+	);
+});
 
 /** A link to a screen (or, with `href`, to a page elsewhere, in a new tab) that looks like a Button, with the same one icon. */
 export function ButtonLink({ to, href, icon, class: cls, children }: Omit<Face, "busy"> & ({ to: View; href?: undefined } | { href: string; to?: undefined })) {

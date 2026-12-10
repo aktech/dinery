@@ -123,6 +123,16 @@
 	transform: scale(0.97);
 }
 
+/* Busy: a button's spinner fades in over its place (150 ms); when the work ends, its icon grows back in from a
+   quarter of its size with one small overshoot (250 ms). */
+.btn > .spinner {
+	animation: spin 0.8s linear infinite, fade-in var(--m-fast) var(--m-out);
+}
+
+.btn.turned > svg:first-child {
+	animation: m-icon-in var(--m-med) var(--m-spring) backwards;
+}
+
 /* Pages: a screen change fades up into place. */
 /* Fills backwards only: a transform left on .page after the rise would make
    it the containing block of every fixed overlay inside. */

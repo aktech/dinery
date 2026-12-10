@@ -5,6 +5,7 @@ All motion lives in `web/src/motion.css` (tokens and every surface) and `web/src
 | Surface | Motion |
 | --- | --- |
 | Buttons, icon buttons, pills, tiles, segmented controls | Press scales to 0.97; colour and shadow ease in 120 ms |
+| Busy buttons | The spinner fades in (150 ms); when the work ends, the icon grows back in from 0.25 with one overshoot (250 ms) |
 | Page changes (list, agent, settings, profile, new) | New screen rises 8 px through a 2 px blur (250 ms), keyed per screen |
 | Sidebar collapse and expand | Column swap is instant (no layout animation); labels fade in on expand |
 | Repository tree folding | Chevron springs; rows drop in with a 20 ms stagger |
