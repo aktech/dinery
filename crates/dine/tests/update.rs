@@ -567,9 +567,20 @@ impl Machine {
                 tests.join("fake-systemd-run.sh").display().to_string(),
             ),
             ("DINE_SANDBOX_UNITS", "inline".into()),
+            // Sandboxes on the stand-in msb, keeping its VMs in `msb`,
+            // never the host's own backend: the health check makes one.
+            ("DINE_BACKEND", "msb".into()),
+            ("DINE_MSB", tests.join("fake-msb.sh").display().to_string()),
+            (
+                "DINE_GUEST",
+                tests.join("fake-msb.sh").display().to_string(),
+            ),
+            ("FAKE_MSB", home.join("msb").display().to_string()),
+            ("MSB_HOME", home.join("msb").display().to_string()),
         ]
         .map(|(k, v)| (k.to_owned(), v))
         .to_vec();
+        std::fs::create_dir_all(home.join("msb")).unwrap();
         let env = [env, extra].concat();
         let m = Machine { home, env };
         m.systemctl("restart");
@@ -766,9 +777,13 @@ fn dined_installs_a_newer_signed_build_and_puts_back_one_that_does_not_come_up()
     let dir = scratch("e2e");
     let (private, public) = keypair(&dir);
     let gh = github::Github::start();
-    // The broken build is given up on after 10 s, not 60.
-    let come_up = vec![("DINE_UPDATE_COME_UP_MS".into(), "10000".into())];
-    let m = Machine::with(&gh.url, come_up, |_| {});
+    // The broken build is given up on after 10 s, not 60. The health check
+    // also makes a new sandbox, as on a real machine.
+    let env = vec![
+        ("DINE_UPDATE_COME_UP_MS".into(), "10000".into()),
+        ("DINE_DEPLOY_SMOKE".into(), "1".into()),
+    ];
+    let m = Machine::with(&gh.url, env, |_| {});
     std::fs::write(m.home.join("data/update-keys.pem"), &public).unwrap();
     let publish = |commit: &str, serial: u64, dine: &[u8]| {
         publish(&gh, &dir, &private, commit, serial, dine);
@@ -956,26 +971,12 @@ fn an_update_under_which_an_agents_program_ended_is_put_back_and_the_owner_told(
     let dir = scratch("gate");
     let (private, public) = keypair(&dir);
     let gh = github::Github::start();
-    let msb = dir.join("msb");
-    std::fs::create_dir_all(&msb).unwrap();
-    let fake = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/fake-msb.sh")
-        .display()
-        .to_string();
     let m = Machine::with(
         &gh.url,
-        [
-            ("DINE_BACKEND", "msb".to_owned()),
-            ("DINE_MSB", fake.clone()),
-            ("DINE_GUEST", fake),
-            ("FAKE_MSB", msb.display().to_string()),
-            ("MSB_HOME", msb.display().to_string()),
-            ("DINE_WATCHDOG_MS", "150".to_owned()),
-        ]
-        .map(|(k, v)| (k.to_owned(), v))
-        .to_vec(),
+        vec![("DINE_WATCHDOG_MS".into(), "150".into())],
         |_| {},
     );
+    let msb = m.home.join("msb");
     std::fs::write(m.home.join("data/update-keys.pem"), &public).unwrap();
     m.cli_with(
         &["cred", "add", "anthropic", "--preset", "anthropic"],
