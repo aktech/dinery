@@ -2,6 +2,7 @@
 // serves the voice stream, and which engine hears and which speaks. Out of
 // the box the browser hears and speaks on the device, with no server.
 
+import { NO_DICTATION } from "./voice-browser.ts";
 import type { EngineEvent, VoiceEngine } from "./voice-engine";
 import type { VoiceSettings } from "./types";
 
@@ -90,10 +91,12 @@ export interface VoiceDevice {
 	inApp: boolean;
 }
 
+/** A page opened without https gets no microphone. */
+const noHttps = (inApp: boolean) => `${inApp ? "The dinery app" : "This browser"} opened this page without https, so it gets no microphone. Open the app over https, or use the dinery app.`;
+
 /** Why voice cannot start on this device with this plan, in plain words; null when it can. */
 export function voiceBlocker(d: VoiceDevice, plan: { browserHears: boolean }): string | null {
-	const host = d.inApp ? "The dinery app" : "This browser";
-	if (!d.secure) return `${host} opened this page without https, so it gets no microphone. Open the app over https, or use the dinery app.`;
+	if (!d.secure) return noHttps(d.inApp);
 	if (!d.microphone) return `${d.inApp ? "The dinery app" : "This browser"} gives this page no microphone, so voice cannot hear you.`;
 	if (plan.browserHears && !d.hearsOnDevice)
 		return `${d.inApp ? "This iPhone" : "This browser"} cannot recognize speech by itself${d.inApp ? "" : " (Chrome 139 or later can)"}. Run any OpenAI-compatible speech server on your network (speaches, whisper.cpp server) and give its address in Settings > Connectors > Speech, like http://10.0.0.20:8000/v1; dine then hears you through it.`;
@@ -109,4 +112,14 @@ export function micWords(e: unknown, d: { inApp: boolean; microphone: boolean })
 	if (name === "NotReadableError") return "the microphone is in use by another app";
 	if (!d.microphone) return d.inApp ? "the dinery app gives this page no microphone" : "this browser gives no microphone here (it needs https)";
 	return `the microphone did not open: ${e instanceof Error ? e.message : String(e)}`;
+}
+
+/** Which engine dictates: the speech server when one is set up to hear, else the browser's own speech recognition.
+ * Throws, in plain words, when neither can: a page without https, or a browser with no recognition (Firefox).
+ * `recognizes`: the browser has SpeechRecognition at all, on the device or not. */
+export function dictationChoice(s: VoiceSettings | null, d: { secure: boolean; recognizes: boolean; inApp: boolean }): "server" | "browser" {
+	if (s?.listen) return "server";
+	if (!d.secure) throw new Error(noHttps(d.inApp));
+	if (!d.recognizes) throw new Error(NO_DICTATION);
+	return "browser";
 }

@@ -6,11 +6,11 @@ import { inPlainWords } from "./machine-error";
 import { ios } from "./shell";
 import type { MachineInfo, VoiceStatus } from "./types";
 import { openMic, primeAudio, releaseAudio } from "./voice-audio.ts";
-import { browserEngine, hearsOnDevice } from "./voice-browser.ts";
+import { browserDictation, recognizes } from "./voice-browser.ts";
 import { Dictation, type DictationState } from "./voice-dictation.ts";
 import type { VoiceEngine } from "./voice-engine.ts";
 import { providerEngine } from "./voice-provider.ts";
-import { speechErrorText, voiceBlocker, voicePlan } from "./voice-start.ts";
+import { dictationChoice, speechErrorText, voiceBlocker, voicePlan } from "./voice-start.ts";
 
 export interface Mic {
 	state: DictationState;
@@ -46,8 +46,8 @@ function metered(engine: VoiceEngine, onLevel: (f: () => number) => void): Voice
 	};
 }
 
-/** Dictation asked of `machine` (an agent's own, or the fleet's for a form): the fleet's speech servers hear, or the
- * browser on the device when set so. */
+/** Dictation asked of `machine` (an agent's own, or the fleet's for a form): the fleet's speech server hears when one
+ * is set up, else the browser's own speech recognition. */
 export function useDictation(dine: Dine, machine: MachineInfo | null): Mic {
 	const [state, setState] = useState<DictationState>(OFF);
 	const status = useRef<VoiceStatus | null>(null);
@@ -69,10 +69,11 @@ export function useDictation(dine: Dine, machine: MachineInfo | null): Mic {
 			if (r.result !== "voice") throw new Error("unexpected reply");
 			s = status.current = r.voice;
 		}
+		const secure = globalThis.isSecureContext !== false;
+		if (dictationChoice(s.settings, { secure, recognizes: recognizes(), inApp: !!ios }) === "browser") return metered(browserDictation(), (f) => (level.current = f));
 		const plan = voicePlan(s.settings, machine.id, dine.controlPlane);
-		const why = voiceBlocker({ secure: globalThis.isSecureContext !== false, microphone: !!navigator.mediaDevices?.getUserMedia, hearsOnDevice: hearsOnDevice(), inApp: !!ios }, plan);
+		const why = voiceBlocker({ secure, microphone: !!navigator.mediaDevices?.getUserMedia, hearsOnDevice: false, inApp: !!ios }, plan);
 		if (why) throw new Error(why);
-		if (plan.browserHears) return metered(browserEngine(globalThis as never, { speak: false }), (f) => (level.current = f));
 		const speech = dine.states.get(plan.machine)?.machine;
 		if (!speech) throw new Error("The machine that talks to the speech servers is not in the fleet");
 		const p = providerEngine({ open: () => dine.voice(speech), name: speech.name });

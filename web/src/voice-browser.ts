@@ -64,8 +64,18 @@ const VOICES_MS = 1000;
 
 /** The recognizer class, only when it can be told to stay on the device. */
 function localRecognizer(win: SpeechWindow): RecognizerClass | undefined {
-	const Rec = (win.SpeechRecognition ?? win.webkitSpeechRecognition) as RecognizerClass | undefined;
+	const Rec = anyRecognizer(win);
 	return Rec && "processLocally" in Rec.prototype && typeof Rec.available === "function" ? Rec : undefined;
+}
+
+/** The recognizer class of any kind: Chrome's default and Safari's may send the audio away to be recognized. */
+function anyRecognizer(win: SpeechWindow): RecognizerClass | undefined {
+	return (win.SpeechRecognition ?? win.webkitSpeechRecognition) as RecognizerClass | undefined;
+}
+
+/** Whether this browser can recognize speech at all, on the device or not. */
+export function recognizes(win: SpeechWindow = globalThis as unknown as SpeechWindow): boolean {
+	return !!anyRecognizer(win);
 }
 
 /** Whether this browser can recognize speech on the device. */
@@ -98,8 +108,14 @@ export function browserVoiceGap(win: SpeechWindow): string | null {
 	return `This browser cannot ${missing} on the device: ${FIX}`;
 }
 
-/** What a recognition error code means, in plain words. */
-function errorText(code: string, lang: string): string {
+export const NO_DICTATION = "This browser has no built-in dictation; set up a speech server in Settings > Connectors > Speech";
+
+/** What a recognition error code means, in plain words; `onDevice` false: dictation with any recognition. */
+function errorText(code: string, lang: string, onDevice: boolean): string {
+	if (!onDevice) {
+		if (code === "not-allowed") return "Allow the microphone to dictate";
+		if (code === "service-not-allowed" || code === "language-not-supported") return `This browser cannot recognize ${lang}; set up a speech server in Settings > Connectors > Speech`;
+	}
 	switch (code) {
 		case "not-allowed":
 			return "The microphone is blocked: allow it for this page in the browser's site settings.";
@@ -113,13 +129,21 @@ function errorText(code: string, lang: string): string {
 	}
 }
 
-/** Hears and speaks with the browser's own engines, on the device only.
+/** Dictation with the browser's own recognition of any kind (Web Speech): it may send the audio away to be
+ * recognized, as the browser's own dictation does. Hears only. */
+export function browserDictation(win: SpeechWindow = globalThis as unknown as SpeechWindow): VoiceEngine {
+	return browserEngine(win, { speak: false, onDevice: false });
+}
+
+/** Hears and speaks with the browser's own engines, on the device only
+ * (`onDevice` false: hears with any recognition, see browserDictation).
  * Check browserVoiceGap first. */
-export function browserEngine(win: SpeechWindow = globalThis as unknown as SpeechWindow, opts: { speak?: boolean; hear?: boolean } = {}): VoiceEngine {
+export function browserEngine(win: SpeechWindow = globalThis as unknown as SpeechWindow, opts: { speak?: boolean; hear?: boolean; onDevice?: boolean } = {}): VoiceEngine {
 	// Hear-only: another engine speaks, so no voice on the device is needed.
 	const speaks = opts.speak ?? true;
 	// Speak-only: a speech server hears, so no recognition on the device is needed.
 	const hears = opts.hear ?? true;
+	const onDevice = opts.onDevice ?? true;
 	const synth = win.speechSynthesis as Synth;
 	const Utter = win.SpeechSynthesisUtterance as new (text: string) => Utterance;
 	const later = win.setTimeout ?? setTimeout;
@@ -193,8 +217,8 @@ export function browserEngine(win: SpeechWindow = globalThis as unknown as Speec
 				synth.speak(unlock);
 			}
 			on = handler;
-			const Rec = hears ? localRecognizer(win) : undefined;
-			if (hears && !Rec) throw new Error(`This browser cannot recognize speech on the device: ${FIX}`);
+			const Rec = !hears ? undefined : onDevice ? localRecognizer(win) : anyRecognizer(win);
+			if (hears && !Rec) throw new Error(onDevice ? `This browser cannot recognize speech on the device: ${FIX}` : NO_DICTATION);
 			if (speaks && !voice) {
 				await voicesListed();
 				voice = localVoice(synth, lang);
@@ -204,17 +228,19 @@ export function browserEngine(win: SpeechWindow = globalThis as unknown as Speec
 				on({ kind: "ready" });
 				return;
 			}
-			const pack: PackOptions = { langs: [lang], processLocally: true };
-			let state = await Rec.available!(pack);
-			if (state === "downloadable" || state === "downloading") {
-				state = (await Rec.install?.(pack).catch(() => false)) ? "available" : "unavailable";
+			if (onDevice) {
+				const pack: PackOptions = { langs: [lang], processLocally: true };
+				let state = await Rec.available!(pack);
+				if (state === "downloadable" || state === "downloading") {
+					state = (await Rec.install?.(pack).catch(() => false)) ? "available" : "unavailable";
+				}
+				if (state !== "available") throw new Error(`This browser cannot recognize ${lang} on the device: ${FIX}`);
+				if (closed) return;
 			}
-			if (state !== "available") throw new Error(`This browser cannot recognize ${lang} on the device: ${FIX}`);
-			if (closed) return;
 
 			const r = new Rec();
 			rec = r;
-			r.processLocally = true;
+			if (onDevice) r.processLocally = true;
 			r.continuous = true;
 			r.interimResults = true;
 			r.lang = lang;
@@ -233,7 +259,7 @@ export function browserEngine(win: SpeechWindow = globalThis as unknown as Speec
 					// restart on end covers them.
 					if (e.error === "no-speech" || e.error === "aborted") return;
 					failed = true;
-					const message = errorText(e.error, lang);
+					const message = errorText(e.error, lang, onDevice);
 					if (listening) on({ kind: "error", message });
 					else reject(new Error(message));
 				};

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { browserEngine, browserVoiceGap, hearsOnDevice } from "./voice-browser.ts";
+import { browserDictation, browserEngine, browserVoiceGap, hearsOnDevice, recognizes } from "./voice-browser.ts";
+import { Dictation, type DictationState } from "./voice-dictation.ts";
 
 // Chrome 139+: recognition that can be told to stay on the device.
 class LocalRec {
@@ -46,7 +47,7 @@ const CLOUD: Voice = { name: "Google UK English", lang: "en-GB", localService: f
 const LOCAL: Voice = { name: "Daniel", lang: "en-GB", localService: true, default: false };
 
 // A fake browser: recognition, speech and timers the test drives by hand.
-function fakeWindow(opts: { pack?: string; install?: boolean; voices?: Voice[] } = {}) {
+function fakeWindow(opts: { pack?: string; install?: boolean; voices?: Voice[]; cloud?: boolean } = {}) {
 	const recs: FakeRec[] = [];
 	const spoken: FakeUtterance[] = [];
 	const asked: unknown[] = [];
@@ -98,7 +99,9 @@ function fakeWindow(opts: { pack?: string; install?: boolean; voices?: Voice[] }
 			this.onresult?.({ resultIndex: i, results: this.results });
 		}
 	}
-	Object.assign(FakeRec.prototype, { processLocally: false });
+	// Safari, or Chrome's default: recognition with no way to keep it on the device.
+	if (opts.cloud) Object.assign(FakeRec, { available: undefined, install: undefined });
+	else Object.assign(FakeRec.prototype, { processLocally: false });
 	class FakeUtterance {
 		text: string;
 		voice: Voice | null = null;
@@ -376,4 +379,57 @@ test("a speak-only engine needs no recognition: it is ready at once and speaks o
 	assert.deepEqual(events, [{ kind: "ready" }, { kind: "spoken", id }]);
 	engine.close();
 	assert.equal(f.cancels(), 1);
+});
+
+/** Dictation through the browser's own recognition, any kind, on a fake window; returns its states and recognizer. */
+async function dictating(f = fakeWindow({ cloud: true })) {
+	const states: DictationState[] = [];
+	const d = new Dictation({ engine: () => browserDictation(f.win), onState: (s) => states.push(s) });
+	const opening = d.start();
+	await settle();
+	const rec = f.recs[f.recs.length - 1];
+	rec.onstart?.();
+	await opening;
+	return { d, states, rec, f, last: () => states[states.length - 1] };
+}
+
+test("dictation listens with any recognition the browser has, continuously with interim words in the owner's language", async () => {
+	const { rec, f, last } = await dictating();
+	assert.deepEqual(f.asked, []);
+	assert.equal(rec.processLocally, undefined);
+	assert.equal(rec.continuous, true);
+	assert.equal(rec.interimResults, true);
+	assert.equal(rec.lang, "en-GB");
+	assert.equal(last().phase, "recording");
+	assert.equal(f.spoken.length, 0);
+});
+
+test("dictated words show as they are recognised, and finish gives every final and interim word", async () => {
+	const { d, rec, last } = await dictating();
+	rec.hear("fix the", false);
+	assert.deepEqual([last().text, last().draft], ["", "fix the"]);
+	rec.hear("fix the parser", true);
+	assert.deepEqual([last().text, last().draft], ["fix the parser", ""]);
+	rec.hear("and run", false);
+	assert.deepEqual([last().text, last().draft], ["fix the parser", "and run"]);
+	assert.equal(await d.finish(), "fix the parser and run");
+	assert.equal(rec.stopped, 1);
+});
+
+test("dictation without the microphone allowed says so in plain words", async () => {
+	const { rec, last } = await dictating();
+	rec.onerror?.({ error: "not-allowed" });
+	assert.equal(last().error, "Allow the microphone to dictate");
+});
+
+test("dictation in a browser with no speech recognition (Firefox) points to a speech server", async () => {
+	const f = fakeWindow();
+	delete (f.win as { SpeechRecognition?: unknown }).SpeechRecognition;
+	await assert.rejects(browserDictation(f.win).start(() => {}), { message: "This browser has no built-in dictation; set up a speech server in Settings > Connectors > Speech" });
+});
+
+test("recognizes is true for any speech recognition, on the device or not", () => {
+	assert.equal(recognizes({ webkitSpeechRecognition: ServerRec }), true);
+	assert.equal(recognizes({ SpeechRecognition: LocalRec }), true);
+	assert.equal(recognizes({}), false);
 });

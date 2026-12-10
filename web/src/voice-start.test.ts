@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { hybridEngine, micWords, speakerName, speechErrorText, voiceBlocker, voiceEngine, voicePlan } from "./voice-start.ts";
+import { dictationChoice, hybridEngine, micWords, speakerName, speechErrorText, voiceBlocker, voiceEngine, voicePlan } from "./voice-start.ts";
 import type { EngineEvent, VoiceEngine } from "./voice-engine";
 import type { VoiceSettings } from "./types";
+import { demoConnectors } from "./demo-connectors.ts";
 
 const kept: VoiceSettings = {
 	machine: "m-home",
@@ -173,4 +174,34 @@ test("a blocked microphone points to where to allow it", () => {
 	assert.match(micWords(blocked, { inApp: false, microphone: true }), /browser's settings/);
 	assert.match(micWords({ name: "NotFoundError" }, { inApp: true, microphone: true }), /no microphone was found/);
 	assert.match(micWords(new Error("boom"), { inApp: false, microphone: true }), /did not open: boom/);
+});
+
+// What this device can do for dictation: `recognizes` is any SpeechRecognition, on the device or not.
+const dictates = { secure: true, recognizes: true, inApp: false };
+
+test("dictation uses the speech server when one is set up, even where the browser could dictate", () => {
+	assert.equal(dictationChoice(kept, dictates), "server");
+	assert.equal(dictationChoice(kept, { ...dictates, recognizes: false }), "server");
+});
+
+test("with no speech server set up, or speech off, the browser dictates", () => {
+	assert.equal(dictationChoice({ ...kept, listen: null }, dictates), "browser");
+	assert.equal(dictationChoice(null, dictates), "browser");
+});
+
+test("the demo's own speech settings let the browser dictate", () => {
+	(globalThis as { location?: unknown }).location ??= { origin: "https://example.com", search: "?demo=agents" };
+	const r = demoConnectors({ op: "voice_get" });
+	assert.equal(r?.result, "voice");
+	assert.equal(dictationChoice(r?.result === "voice" ? r.voice.settings : null, dictates), "browser");
+});
+
+test("a browser with no speech recognition (Firefox) is told to set up a speech server", () => {
+	assert.throws(() => dictationChoice(null, { ...dictates, recognizes: false }), {
+		message: "This browser has no built-in dictation; set up a speech server in Settings > Connectors > Speech",
+	});
+});
+
+test("a page over plain http keeps the https message", () => {
+	assert.throws(() => dictationChoice(null, { ...dictates, secure: false }), /opened this page without https/);
 });
