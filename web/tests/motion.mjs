@@ -79,6 +79,15 @@ for (const [w, h] of [
 	await p.waitForTimeout(100);
 	check((await played(p)).length === 0, `${at}: a tab change moves no row`);
 
+	// Two toasts: when the first goes, the next glides to its place.
+	await rowAction(p.locator(".ag-row").filter({ hasText: "Idle" }).first(), "delete");
+	await p.waitForTimeout(600);
+	await rowAction(p.locator(".ag-row").filter({ hasText: "Idle" }).first(), "delete");
+	await p.locator(".toast").nth(1).waitFor();
+	await played(p);
+	await p.waitForFunction(() => document.querySelectorAll(".toast").length === 1, null, { timeout: 8000 });
+	check((await played(p)).some((c) => /\btoast\b/.test(c)), `${at}: when a toast goes, the next one glides to its place`);
+
 	await p.close();
 }
 

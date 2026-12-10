@@ -14,6 +14,7 @@ import { Face as AvatarFace } from "./avatar-view";
 import { credMark, type Account } from "./cred-groups";
 import { elapsed, nextChange } from "./model";
 import { toastEdge, withToast } from "./toast-edge";
+import { useListMotion } from "./motion";
 import { Link } from "./link";
 import { copy } from "./copy";
 import type { View } from "./view";
@@ -541,10 +542,11 @@ export function toast(text: string, tone: "ok" | "bad" = "ok") {
 		toasts = toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t));
 		emitToasts();
 	}, 2400);
+	// Gone once its leaving (250 ms, motion.css) has played.
 	setTimeout(() => {
 		toasts = toasts.filter((t) => t.id !== id);
 		emitToasts();
-	}, 2600);
+	}, 2650);
 }
 
 /** Where toasts appear. Rendered once, at the root. */
@@ -562,10 +564,12 @@ export function Toasts() {
 			removeEventListener("focusin", touch, true);
 		};
 	}, []);
+	// When one arrives or goes, the others glide to their new places instead of jumping.
+	const stack = useListMotion<HTMLDivElement>(toastAt, { glideOnly: true });
 	return (
-		<div class={`toasts at-${toastAt}`} role="status" aria-live="polite">
+		<div ref={stack} class={`toasts at-${toastAt}`} role="status" aria-live="polite">
 			{toasts.map((t) => (
-				<p key={t.id} class={`toast ${t.tone}${t.leaving ? " leaving" : ""}`}>
+				<p key={t.id} class={`toast ${t.tone}${t.leaving ? " leaving" : ""}`} data-motion-key={t.id}>
 					{t.tone === "ok" ? <Icon.check size={16} /> : <Icon.alert size={16} />}
 					{t.text}
 				</p>
