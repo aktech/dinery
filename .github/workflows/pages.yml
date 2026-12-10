@@ -107,6 +107,13 @@ jobs:
           rm -rf _site/docs
           cp -R site/docs/public _site/docs
           touch _site/.nojekyll
+          # Each page asset's URL carries a hash of its contents, so a browser
+          # never keeps an old copy after a deploy (Pages caches for 10 minutes).
+          for f in style.css main.js; do
+            h=$(sha256sum "_site/$f" | cut -c1-10)
+            sed -i -E "s#${f}\?v=[0-9a-z]+#${f}?v=${h}#g" _site/index.html
+            grep -q "${f}?v=${h}" _site/index.html || { echo "pages: ${f} is not stamped in index.html" >&2; exit 1; }
+          done
           # The custom domain. GitHub ignores this file for an Actions deploy
           # (Settings > Pages > Custom domain is what counts); it records the
           # address the site was built for.
