@@ -7,23 +7,59 @@ runs:
       with:
         path: ~/.cache/macos-sh
         key: macos-sh-${{ runner.os }}-${{ hashFiles('scripts/macos-sh.sh') }}
-    - shell: bash
+    # Packages the runner's image lacks (Redis on GitHub's image) come as
+    # .deb files from the Actions cache, keyed on the image's version:
+    # apt-get update alone took 20 to 40 s in every test shard.
+    - id: image
+      shell: bash
+      run: echo "name=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
+    - id: debs
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.cache/test-env-debs
+        key: test-env-debs-${{ runner.os }}-${{ steps.image.outputs.name }}-${{ hashFiles('.github/actions/test-env/action.yml') }}
+    - id: install
+      shell: bash
+      env:
+        HIT: ${{ steps.debs.outputs.cache-hit }}
       run: |
         set -euo pipefail
         # The SSH agent tests log in to a real sshd; the database proxy tests
         # run a real PostgreSQL; the credential plug-in tests a real Redis
-        # (redis-server, with redis-cli from redis-tools). apt-get installs
-        # what the runner's image lacks.
-        need=
-        [ -x /usr/sbin/sshd ] || need="$need openssh-server"
-        ls /usr/lib/postgresql/*/bin/postgres >/dev/null 2>&1 || need="$need postgresql"
-        command -v redis-server >/dev/null || need="$need redis-server"
-        command -v redis-cli >/dev/null || need="$need redis-tools"
-        command -v dash >/dev/null || need="$need dash"
-        if [ -n "$need" ]; then
-          sudo apt-get -o DPkg::Lock::Timeout=600 update -qq
-          sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq $need
+        # (redis-server, with redis-cli from redis-tools).
+        missing() {
+          need=
+          [ -x /usr/sbin/sshd ] || need="$need openssh-server"
+          ls /usr/lib/postgresql/*/bin/postgres >/dev/null 2>&1 || need="$need postgresql"
+          command -v redis-server >/dev/null || need="$need redis-server"
+          command -v redis-cli >/dev/null || need="$need redis-tools"
+          command -v dash >/dev/null || need="$need dash"
+        }
+        missing
+        debs=$HOME/.cache/test-env-debs
+        if [ -n "$need" ] && [ "$HIT" = true ]; then
+          sudo dpkg -i "$debs"/*.deb >/dev/null || echo "::notice::the cached packages did not install; apt-get instead"
+          missing
         fi
+        if [ -n "$need" ]; then
+          # Downloaded first, so the same files go to the cache for the next run.
+          sudo apt-get -o DPkg::Lock::Timeout=600 update -qq
+          sudo apt-get -o DPkg::Lock::Timeout=600 clean
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq --download-only $need
+          rm -rf "$debs" && mkdir -p "$debs"
+          cp /var/cache/apt/archives/*.deb "$debs/"
+          sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq -f $need
+          echo "save=true" >> "$GITHUB_OUTPUT"
+        fi
+    - if: steps.install.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: ~/.cache/test-env-debs
+        key: ${{ steps.debs.outputs.cache-primary-key }}
+    - shell: bash
+      run: |
+        set -euo pipefail
         # The test that parses every script a person's computer runs uses
         # each shell named here; a missing one fails it.
         macos=$(scripts/macos-sh.sh ~/.cache/macos-sh)
