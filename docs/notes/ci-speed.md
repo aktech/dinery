@@ -67,28 +67,32 @@ The mirror has no run of `macos.yml` (nightly), `release.yml` (on a `v*` tag) or
 
 Measured on aktech/dine (same GitHub-hosted `ubuntu-24.04` runners), warm caches unless noted.
 
-### ci on aktech/dinery (run 48529241289, commit c037d1c, warm caches)
+### ci on aktech/dinery: first fully green run (48539185059, commit 8b22e9e)
 
-| Job | Before (run 48513724858) | After | Note |
-|---|---|---|---|
-| changes | 3 s | 6 s | |
-| secrets | 7 s | 13 s | |
-| fmt | (in rust) | 11 s | |
-| clippy (workspace) | 125 s step (in rust) | 50 s | incremental target restored from the newest build |
-| clippy (dine-web) | (in rust) | 19 s | |
-| test-build (dine-unit) | (in rust) | 86 s | the lib's unit tests, the bin, doc tests; 190 s from a cold cache |
-| test-build (dine-it) | (in rust) | 78 s | the `it` binary; 192 s from a cold cache |
-| test-build (others) | (in rust) | 49 s | dine-proto, dine-guest, the debug guest the tests start |
-| test (8 shards) | (in rust: 935 s on a later run, failed) | 69 to 120 s | 9 tests fail on the runner (the 8 known ones and control_plane::a_worker_fetches_a_refreshed_access_token_it_was_never_told_of); 10 shards dealt evenly from 1723057, not yet measured |
-| guest (release musl) | (in rust and build) | 43 s | |
-| desktop | (in rust) | 18 s | |
-| audit | (in rust) | 11 s, fails | 4 real advisories: curve25519-dalek 5.0.0 (RUSTSEC-2026-0620), serde_json 1.0.154 (RUSTSEC-2026-0649, -0650, -0659) |
-| scripts | (in rust) | 22 s | |
-| web (2 shards) | 483 s | 32 s and 31 s | |
-| release-dine | (in build: 1412 s cold, 546 s on a later run) | 359 s | over 2 minutes: the release dine crate (opt-level 3, thin LTO) is one compile; limit 20 minutes |
-| rust (joins the results) | 397 s, failed | 4 s | |
+Warm caches except where the dependency bump in 8b22e9e rebuilt the changed crates (marked). Typical warm times are from runs 48537459546 and 48538615819.
 
-Wall clock for the workflow: about 4 minutes (changes, then test-build, then the shards), with release-dine running beside them for 6 minutes.
+| Job | Before (run 48513724858) | Green run | Typical warm | Limit |
+|---|---|---|---|---|
+| changes | 3 s | 6 s | 5 s | 2 min |
+| secrets | 7 s | 12 s | 6 to 12 s | 2 min |
+| fmt | (in rust) | 13 s | 15 to 20 s | 2 min |
+| clippy (workspace) | 125 s step (in rust) | 90 s (bump) | 30 to 48 s | 2 min |
+| clippy (dine-web) | (in rust) | 30 s | 17 to 32 s | 2 min |
+| test-build (dine-unit) | (in rust) | 132 s (bump) | 49 to 67 s | 10 min |
+| test-build (dine-it) | (in rust) | 123 s (bump) | 47 to 64 s | 10 min |
+| test-build (others) | (in rust) | 87 s (bump) | 34 to 39 s | 2 min |
+| test (12 shards, 3 for the slowest tests) | test step 667 s, 8 failures (dinery run 48522784132) | 45 to 78 s | 40 to 85 s | 2 min |
+| guest | (in rust and build) | 87 s (bump) | 37 to 60 s | 2 min |
+| desktop | (in rust) | 16 s | 16 to 25 s | 2 min |
+| audit | never reached | 11 s | 11 to 17 s | 2 min |
+| scripts | (in rust) | 20 s | 14 to 25 s | 2 min |
+| wasm | (in web) | 100 s (bump) | 12 s | 2 min |
+| web (2 shards) | 483 s | 36 s and 84 s | 28 to 67 s | 2 min |
+| release-dine (edge profile) | build: 1412 s | 383 s (bump) | 246 to 291 s | 10 min |
+| rust (joins the results) | 397 s, failed | 3 s | 3 s | 2 min |
+| publish | skipped | 4 s | | 2 min |
+
+Every check finishes in about 3 to 4 minutes of wall clock (changes, then the builds, then the shards). release-dine runs beside them and gates only the edge publish; it is the one job over 2 minutes when warm. With the release profile it took 302 to 543 s; the edge profile (no LTO, incremental) brought it to 246 to 291 s, because LLVM optimising the one dine crate at opt-level 3 dominates even when nothing changed. Going under 2 minutes needs a choice for the owner: a lower opt-level for edge builds, or publishing edge only from tags.
 
 ### pages (run 48523453727, commit 13e1568)
 
