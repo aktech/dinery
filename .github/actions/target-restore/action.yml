@@ -51,7 +51,6 @@ runs:
           target/${{ inputs.profile }}/build/dine-proto
           target/${{ inputs.profile }}/build/dine-guest
           target/${{ inputs.profile }}/build/dine-web
-          target/guest-for-tests
         key: ws-${{ inputs.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Cargo.toml') }}-${{ github.sha }}
         restore-keys: |
           ws-${{ inputs.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Cargo.toml') }}-

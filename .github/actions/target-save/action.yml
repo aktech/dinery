@@ -43,5 +43,4 @@ runs:
           target/${{ inputs.profile }}/build/dine-proto
           target/${{ inputs.profile }}/build/dine-guest
           target/${{ inputs.profile }}/build/dine-web
-          target/guest-for-tests
         key: ${{ inputs.ws-key }}

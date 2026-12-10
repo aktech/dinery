@@ -219,16 +219,16 @@ jobs:
             grep -v '^{' target/ci-messages/doc.json || true
             [ "$status" = 0 ]
           fi
+          if [ "$GROUP" = others ]; then
+            # The dine-guest the tests start, built as guest_bin
+            # (tests/common/mod.rs) builds it, in this target dir; the
+            # shards name it in DINE_TEST_GUEST_BIN.
+            cargo build --locked -p dine-guest --bin dine-guest --message-format=json-render-diagnostics > target/ci-messages/guest.json
+            tar -I 'zstd -T0' -cf guest-for-tests.tar.zst target/debug/dine-guest
+          fi
           # Only after every build succeeded: units the builds did not use
           # (old dependency versions after a lockfile change) leave the cache.
           python3 -I scripts/ci/prune-target.py target/debug target/ci-messages/*.json
-          if [ "$GROUP" = others ]; then
-            # The dine-guest the tests start, built as guest_bin
-            # (tests/common/mod.rs) builds it; the shards name it in
-            # DINE_TEST_GUEST_BIN.
-            cargo build -q --locked -p dine-guest --bin dine-guest --target-dir target/guest-for-tests
-            tar -I 'zstd -T0' -cf guest-for-tests.tar.zst target/guest-for-tests/debug/dine-guest
-          fi
       - name: sccache's hits and misses
         if: ${{ !cancelled() }}
         run: '"$SCCACHE_PATH" --show-stats'
@@ -281,7 +281,7 @@ jobs:
         run: |
           set -euo pipefail
           for f in tests-*.tar.zst guest-for-tests.tar.zst; do tar -I zstd -xf "$f"; done
-          export DINE_TEST_GUEST_BIN=$PWD/target/guest-for-tests/debug/dine-guest
+          export DINE_TEST_GUEST_BIN=$PWD/target/debug/dine-guest
           scripts/ci/test-shard.sh "$SHARD" "$SHARDS" tests-dine-lib.list tests-dine-bins.list tests-dine-it.list tests-others.list
 
   guest:
