@@ -436,15 +436,15 @@ jobs:
           path: web/pkg
           retention-days: 1
 
-  # The web app's tests and bundle. On a push it also runs for a Rust-only
-  # change, as release-dine needs the wasm job before it.
+  # The web app's tests. On a push it also runs for a Rust-only change,
+  # as release-dine needs the wasm and bundle jobs before it.
   web:
     needs: [changes, wasm]
     if: needs.changes.outputs.web == 'true' || (github.event_name == 'push' && needs.changes.outputs.rust == 'true')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     # The tests in two halves (node's --test-shard; 57 s in one job on
-    # the 4-CPU runner); the first half also audits and bundles.
+    # the 4-CPU runner); the first half also audits.
     strategy:
       fail-fast: false
       matrix:
@@ -469,12 +469,41 @@ jobs:
           # npm test's own command, split in two; fails if that changes.
           grep -qF '"test": "node --test '"'"'src/**/*.test.ts'"'"'"' package.json
           node --test --test-shard="$SHARD/2" 'src/**/*.test.ts'
-      - name: App bundle
+      # The bundle itself is built once, in the bundle job.
+      - name: Audit
         if: matrix.shard == 1
         working-directory: web
+        run: npm audit --audit-level=low
+
+  # The web app's bundle (web/dist), from the wasm job's web/pkg:
+  # release-dine embeds it in dine and publish ships it.
+  bundle:
+    needs: [changes, wasm]
+    if: needs.changes.outputs.web == 'true' || (github.event_name == 'push' && needs.changes.outputs.rust == 'true')
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-pkg
+          path: web/pkg
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: App bundle
+        working-directory: web
         run: |
-          npm audit --audit-level=low
+          npm ci --ignore-scripts --no-audit --no-fund
           npm run build
+          test -f dist/index.html
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dist
+          path: web/dist
+          retention-days: 3
 
   # Fails when the tree or a new commit holds something shaped like a
   # secret (gitleaks' default rules; known test values are listed in
@@ -525,7 +554,7 @@ jobs:
   # dine for the edge release, built once; publish adds the guest and the
   # web bundle from the jobs above.
   release-dine:
-    needs: [changes, wasm]
+    needs: [changes, bundle]
     if: github.event_name == 'push' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.web == 'true')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     # Built with the edge profile (Cargo.toml): dependencies optimised as
@@ -548,23 +577,11 @@ jobs:
         with:
           name: edge
           profile: edge
-      # dine embeds web/dist (crates/dine/build.rs), so the bundle is built
-      # first, from the wasm job's web/pkg, and published from here too.
+      # dine embeds web/dist (crates/dine/build.rs): the bundle job's.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: web-pkg
-          path: web/pkg
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - name: Web bundle
-        working-directory: web
-        run: |
-          npm ci --ignore-scripts --no-audit --no-fund
-          npm run build
-          test -f dist/index.html
+          name: web-dist
+          path: web/dist
       - name: Build
         id: build
         run: |
@@ -594,11 +611,6 @@ jobs:
         with:
           name: dine
           path: target/edge/dine
-          retention-days: 3
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: web-dist
-          path: web/dist
           retention-days: 3
 
   # Signs the build and moves the `edge` release to it; every machine with
