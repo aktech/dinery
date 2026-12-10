@@ -67,31 +67,26 @@ The mirror has no run of `macos.yml` (nightly), `release.yml` (on a `v*` tag) or
 
 Measured on aktech/dine (same GitHub-hosted `ubuntu-24.04` runners), warm caches unless noted.
 
-### ci on aktech/dinery: green run 48543862386 (commit 76838fd)
+### ci on aktech/dinery: green run 48552808809 (commit c2c4d64), split caches
 
-A commit that changed the dine crate itself (so dine-unit and dine-it recompile part of it) and the first build with the unoptimised edge profile. Wall clock from the first job starting to the last ending: 3 min 47 s.
+Each test-build and release-dine keeps two caches (.github/actions/target-restore, target-save): the dependencies' build units and the registry, keyed on Cargo.lock, the toolchain and Cargo.toml and saved only when that key is new; and this workspace's units with their incremental state, saved per commit. Restore plus save went from 35 to 40 s per test-build to 15 to 21 s. This commit did not change the Rust crates. Wall clock from the first job starting to the last ending: about 3 min 30 s.
 
-| Job | Before (run 48513724858) | Now | Limit |
-|---|---|---|---|
-| changes | 3 s | 7 s | 2 min |
-| secrets | 7 s | 8 s | 2 min |
-| fmt | (in rust) | 10 s | 2 min |
-| clippy (workspace / dine-web) | 125 s step (in rust) | 56 s / 26 s | 2 min |
-| test-build (dine-unit) | (in rust) | 90 s: restore 21 s, build 41 s, save 12 s | 10 min |
-| test-build (dine-it) | (in rust) | 115 s: restore 23 s, build 60 s, save 15 s | 10 min |
-| test-build (others) | (in rust) | 72 s | 2 min |
-| test (12 shards) | test step 667 s, 8 failures | 48 to 81 s | 2 min |
-| guest | (in rust and build) | 71 s | 2 min |
-| desktop / scripts / audit | (in rust) | 14 s / 22 s / 12 s | 2 min |
-| wasm | (in web) | 81 s (web sources changed); 10 to 12 s from the cache | 2 min |
-| web (2 shards) | 483 s | 37 s / 82 s | 2 min |
-| release-dine (edge profile) | build: 1412 s | 129 s: restore 14 s, bundle 16 s, build 61 s, save 14 s | 10 min |
-| rust (joins the results) | 397 s, failed | 3 s | 2 min |
-| publish | skipped | 4 s | 2 min |
+| Job | Before (run 48513724858) | Now | Commit that changes the dine crate | Limit |
+|---|---|---|---|---|
+| changes / secrets / fmt | 3 s / 7 s / (in rust) | 5 s / 14 s / 12 s | same | 2 min |
+| clippy (workspace / dine-web) | 125 s step | 40 s / 21 s | 56 s (run 48543862386) | 2 min |
+| test-build (dine-unit) | (in rust) | 64 s: restore 13, build 27, save 8 | build 41 s in run 48543862386, so about 80 s; not yet measured with split caches | 10 min |
+| test-build (dine-it) | (in rust) | 46 s: restore 11, build 14, save 4 | build 60 s in run 48543862386, so about 95 s; not yet measured | 10 min |
+| test-build (others) | (in rust) | 52 s | | 2 min |
+| test (12 shards) | test step 667 s, 8 failures | 46 to 81 s | same | 2 min |
+| guest | (in rust and build) | 57 s | | 2 min |
+| desktop / scripts / audit | (in rust) | 10 s / 25 s / 15 s | | 2 min |
+| wasm | (in web) | 7 s from the cache | 81 s when web sources change | 2 min |
+| web (2 shards) | 483 s | 34 s / 75 s | | 2 min |
+| release-dine | build: 1412 s | 77 s: restore 3, bundle 7, build 37, save 2 | edge build 61 s in run 48543862386, so about 100 s; not yet measured | 10 min |
+| rust / publish | 397 s failed / skipped | 3 s / 4 s | | 2 min |
 
-release-dine by edge profile, with every dependency cached: release profile (thin LTO) 302 to 543 s; opt-level 3 without LTO 246 to 291 s; opt-level 1: 163 s build; opt-level 0 (now): 61 s build, the first build after the profile change. Tagged releases keep the release profile. release-dine also builds the web bundle first, since dine embeds it (crates/dine/build.rs), and checks it is in the binary.
-
-On a commit that does not touch the dine crate, the test-builds take 49 to 67 s (build 12 to 17 s); about 35 to 40 s of every test-build is restoring and saving its 0.8 to 1.3 GB cache.
+Over 2 minutes only when Cargo.lock, the toolchain or Cargo.toml change: every job that compiles then rebuilds the dependencies once (run 48551656194: dine-unit 143 s, dine-it 184 s, release-dine 376 s). Those three jobs keep a 10-minute limit so that rebuild finishes and is saved; with a 2-minute limit the dine crate, which cannot be saved part way, would never finish after such a change.
 
 ### pages (run 48523453727, commit 13e1568)
 
