@@ -326,7 +326,8 @@ jobs:
         with:
           name: guest
           path: target/x86_64-unknown-linux-musl/release/dine-guest
-          retention-days: 3
+          # e2e-fresh (weekly) installs this build: kept a week and a day.
+          retention-days: 8
 
   desktop:
     needs: changes
@@ -650,7 +651,8 @@ jobs:
         with:
           name: dine
           path: target/edge/dine
-          retention-days: 3
+          # e2e-fresh (weekly) installs this build: kept a week and a day.
+          retention-days: 8
 
   # Signs the build and moves the `edge` release to it; every machine with
   # self-update on installs it from there, one at a time. A web-only change
