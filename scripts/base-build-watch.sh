@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # For CI logs: while dined builds the sandbox base image (minutes, with one
-# line of output), prints every 10 s what the base recipe is running in the
-# builder VM, so the log shows where the time goes. Ends once the builder
-# has come and gone, or after 15 minutes. Run it in the background before
-# the install; it only reads (msb inspect, and ps in the builder).
-m=$HOME/.local/bin/msb seen=
+# line of output), prints every 10 s the msb commands dined is running for
+# it (pull, create, exec of the recipe, stop, snapshot) and how long each
+# has run, so the log shows where the time goes. Only reads this
+# machine's process list: an `msb exec` into the builder to look inside
+# started it again while dined was stopping it, and the build failed.
+# Ends 30 s after the last builder command, or after 15 minutes.
+seen= quiet=0
 for _ in $(seq 1 90); do
 	sleep 10
-	[ -x "$m" ] || continue
-	if "$m" inspect dine-base-builder >/dev/null 2>&1; then
-		seen=1
-		now=$("$m" exec dine-base-builder -- sh -c 'ps -eo etimes=,args= --sort=start_time | grep -v -e "ps -eo" -e "sh -c ps" | tail -2' 2>/dev/null | tr '\n' ';' | cut -c1-240)
-		echo "base build: ${now:-(builder not answering yet)}"
+	# The names come in through the environment: quickstart-check.sh fails
+	# on any process whose command line names dine.
+	now=$(ps -u "$(id -u)" -o etimes=,args= | WHAT='dine-base-builder|dine-base:|node:22' awk '$2 ~ /(^|\/)msb$/ && $0 ~ ENVIRON["WHAT"] { $1 = $1 "s"; print }' | cut -c1-200)
+	if [ -n "$now" ]; then
+		seen=1 quiet=0
+		printf 'base build: %s\n' "$now"
 	elif [ -n "$seen" ]; then
-		echo "base build: builder gone"
-		exit 0
+		quiet=$((quiet + 1))
+		[ "$quiet" -lt 3 ] || { echo "base build: no builder command for 30 s"; exit 0; }
 	fi
 done
