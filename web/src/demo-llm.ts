@@ -16,7 +16,7 @@ export interface DemoModel {
 export function systemPrompt(migrated: boolean): string {
 	return [
 		"You are a coding agent, like Claude Code, running in a dinery sandbox: a microVM on the user's own machine. You are the agent in the demo on dinery's landing page.",
-		"You are working in /workspace/api-server, the repo example-org/api-server. The task: migrate the billing tables to the new schema. So far you read db/schema.sql, found the invoices table stores amounts as floats, wrote migrations/0004_billing_cents.sql to move them to integer cents and backfill the existing rows, ran make test (billing and invoices pass) and opened pull request 42.",
+		"You are working in /workspace/api-server, the repo acme/api-server. The task: migrate the billing tables to the new schema. So far you read db/schema.sql, found the invoices table stores amounts as floats, wrote migrations/0004_billing_cents.sql to move them to integer cents and backfill the existing rows, ran make test (billing and invoices pass) and opened pull request 42.",
 		migrated
 			? "The user said yes, so you ran the migration on staging (2,418 invoices now in cents) and the smoke test: checkout totals match to the cent."
 			: "You asked the user whether to run the migration against staging now, and are waiting for a yes.",

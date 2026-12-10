@@ -26,6 +26,33 @@ const wasmHash = createHash("sha256").update(readFileSync("pkg/dine_web_bg.wasm"
 const wasm = `/assets/dine_web_bg-${wasmHash}.wasm`;
 cpSync("pkg/dine_web_bg.wasm", `dist${wasm}`);
 const define = { __DINE_WASM__: JSON.stringify(wasm) };
+// The demo agent's model (src/demo-llm-worker.ts) and the two ONNX Runtime builds it runs on: WebGPU, and the CPU
+// alone. They go to dist-llm/, not dist/: only the landing page's demo loads them (scripts/build-site.sh adds them to
+// its copy of the app), and the dine binary, which embeds dist/, has no use for 40 MB of it.
+rmSync("dist-llm", { recursive: true, force: true });
+mkdirSync("dist-llm/assets", { recursive: true });
+const ortFile = (file) => {
+	const bytes = readFileSync(`node_modules/onnxruntime-web/dist/${file}`);
+	const name = file.replace(/\.(\w+)$/, `-${createHash("sha256").update(bytes).digest("hex").slice(0, 12)}.$1`);
+	writeFileSync(`dist-llm/assets/${name}`, bytes);
+	return name;
+};
+const ort = {
+	gpu: { mjs: ortFile("ort-wasm-simd-threaded.asyncify.mjs"), wasm: ortFile("ort-wasm-simd-threaded.asyncify.wasm") },
+	cpu: { mjs: ortFile("ort-wasm-simd-threaded.mjs"), wasm: ortFile("ort-wasm-simd-threaded.wasm") },
+};
+const llm = await esbuild.build({
+	entryPoints: { "demo-llm": "src/demo-llm-worker.ts" },
+	bundle: true,
+	format: "esm",
+	minify: true,
+	outdir: "dist-llm",
+	entryNames: "assets/[name]-[hash]",
+	metafile: true,
+	define: { __DINE_ORT__: JSON.stringify(ort) },
+	logLevel: "warning",
+});
+define.__DINE_LLM_WORKER__ = JSON.stringify(`./${basename(Object.keys(llm.metafile.outputs).find((o) => o.endsWith(".js")))}`);
 // The preview worker and its opener are classic scripts: module service
 // workers are not available in every browser dine supports. theme.js is
 // one too: index.html runs it in <head>, before first paint.

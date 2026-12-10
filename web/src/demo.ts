@@ -24,6 +24,7 @@ import { pendingKey, perform, requestFor, type Op } from "./lifecycle.ts";
 import type { Row } from "./model";
 import { demoLimit, demoReading, demoVitals } from "./demo-vitals.ts";
 import { DemoChat, type DemoModel } from "./demo-llm.ts";
+import { browserModel } from "./demo-llm-browser.ts";
 
 export type Scenario = "agents" | "empty" | "offline" | "broken" | "signin" | "states" | "loading" | "lan" | "lan-offline";
 
@@ -1498,7 +1499,7 @@ export class DemoDine {
 			info.activity = "Running make migrate ENV=staging";
 			info.since = Date.now();
 			this.emit();
-		});
+		}, browserModel());
 	}
 	/** &preview=fail (or lan-fail): every page fails to open, as when the server stopped answering.
 	 * &preview=unreachable (or lan-unreachable): the machine cannot be reached. */

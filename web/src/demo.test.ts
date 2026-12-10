@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { DemoTerm, demoScenario, dialogBox } from "./demo.ts";
 import type { DemoModel } from "./demo-llm.ts";
 import type { Dine, MachineState } from "./dine";
@@ -221,7 +222,7 @@ test("the model is told who it is and what came before: the demo agent on api-se
 	await drain(t);
 	const [system, ...turns] = asked[1];
 	assert.equal(system.role, "system");
-	assert.match(system.content, /example-org\/api-server/);
+	assert.match(system.content, /acme\/api-server/);
 	assert.match(system.content, /integer cents/);
 	assert.match(system.content, /never claim/i, "it is told not to claim what it did not do");
 	assert.deepEqual(turns, [
@@ -282,5 +283,75 @@ test("when the model cannot run in this browser, one dim line says so and the sc
 	assert.match(second, /demo, so my replies here are scripted/);
 	assert.doesNotMatch(second, /could not run/, "said once");
 	assert.equal(tries, 1, "a model that failed is not loaded again");
+	await t.close();
+});
+
+// The model downloads only when a visitor sends a message at the input bar: never as the page opens, as the mouse
+// scrolls or moves over the terminal, or as the landing page's phone tour types into it. These go through the demo's
+// own wiring (startDemo, attach, the page's model), with a stand-in shared worker that counts the workers started:
+// the model's download starts in one, so none started means none downloaded.
+const started: string[] = [];
+class CountingWorker {
+	port = { postMessage() {}, onmessage: null, start() {} };
+	onerror = null;
+	constructor(url: URL) {
+		started.push(String(url));
+	}
+}
+(globalThis as { SharedWorker?: unknown }).SharedWorker = CountingWorker;
+(globalThis as { __DINE_LLM_WORKER__?: string }).__DINE_LLM_WORKER__ = "./demo-llm.js";
+
+async function demoAgent() {
+	(globalThis as { location?: unknown }).location = { search: "?usage=still" };
+	const { startDemo } = await import("./demo.ts");
+	const demo = startDemo("agents") as unknown as { states: Map<string, MachineState>; attach: (m: MachineState["machine"], agent: string, cols: number) => Promise<DemoTerm> };
+	const ws = demo.states.get("m-workstation")!;
+	const t = await demo.attach(ws.machine, "a1b2c3d4:0", 80);
+	await drain(t);
+	return t;
+}
+
+test("opening the demo, and its agent's terminal, downloads no model", async () => {
+	// Counted from the start of this file: every terminal the tests above opened, and the yes they typed, count too.
+	const t = await demoAgent();
+	assert.deepEqual(started, []);
+	await t.close();
+});
+
+test("scrolling and moving the mouse over the demo terminal downloads no model", async () => {
+	started.length = 0;
+	const t = await demoAgent();
+	// What xterm sends for the wheel up and down, a hover's motion, and a click, while the agent's TUI has the mouse.
+	for (const report of ["\x1b[<64;10;5M", "\x1b[<65;10;5M", "\x1b[<35;12;6M", "\x1b[<0;12;6M", "\x1b[<0;12;6m"]) await t.write(new TextEncoder().encode(report));
+	// Typing alone, before Enter, sends nothing either.
+	await t.write(new TextEncoder().encode("half a question"));
+	await drain(t);
+	assert.deepEqual(started, []);
+	await t.close();
+});
+
+test("every message the landing page's phone tour types into the demo terminal gets the scripted reply and downloads no model", async () => {
+	const tour = readFileSync(new URL("../../site/main.js", import.meta.url), "utf8");
+	const typed = [...tour.matchAll(/\.keys\("((?:[^"\\]|\\.)*)"/g)].map((m) => JSON.parse(`"${m[1]}"`) as string).filter((s) => s !== "\r");
+	assert.ok(typed.length > 0, "the tour types into the terminal");
+	for (const said of typed) {
+		started.length = 0;
+		const t = await demoAgent();
+		// One key at a time, as the tour sends them, then Enter.
+		for (const ch of said) await t.write(new TextEncoder().encode(ch));
+		await t.write(new TextEncoder().encode("\r"));
+		assert.match(plain(await drain(t)), /make migrate ENV=staging/, `"${said}" answers the question`);
+		assert.deepEqual(started, [], `"${said}" downloads no model`);
+		await t.close();
+	}
+});
+
+test("a question a visitor sends at the demo's input bar is what starts the model's download", async () => {
+	started.length = 0;
+	const t = await demoAgent();
+	await t.write(new TextEncoder().encode("why integer cents?\r"));
+	await new Promise((r) => setTimeout(r, 50));
+	assert.equal(started.length, 1);
+	assert.match(started[0], /demo-llm\.js$/);
 	await t.close();
 });
