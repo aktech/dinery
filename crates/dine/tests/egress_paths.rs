@@ -32,7 +32,8 @@ const SANDBOX_PATHS: &[&str] = &[
 ];
 
 /// Files whose connections are dined's own, for its owner (sign-ins,
-/// updates, notifications, the fleet), never a sandbox's traffic.
+/// updates, notifications, the fleet, a person's browser opening a
+/// sandbox's preview), never a sandbox's traffic.
 const DINED_OWN: &[&str] = &[
     "antigravity.rs",
     "avatar.rs",
@@ -54,6 +55,7 @@ const DINED_OWN: &[&str] = &[
     "notify/smtp.rs",
     "oauth.rs",
     "oci.rs",
+    "preview_host.rs",
     "push.rs",
     "relay_host.rs",
     "rolesanywhere.rs",
