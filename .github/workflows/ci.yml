@@ -185,10 +185,6 @@ jobs:
           - group: dine-lib
             pkgs: -p dine --lib
             deps: test-dine
-          - group: dine-bins
-            pkgs: -p dine --bins
-            doc: -p dine
-            deps: test-dine
           - group: others
             pkgs: -p dine-proto -p dine-guest -p dine-cred-plugin
             doc: -p dine-proto -p dine-guest -p dine-cred-plugin
@@ -200,6 +196,22 @@ jobs:
           pkgs: ${{ matrix.pkgs }}
           doc: ${{ matrix.doc }}
           deps: ${{ matrix.deps }}
+
+  # dine's bin with the doc tests: a job of its own, as test-build-it-deps
+  # waits for it (and only it) when the dependencies changed.
+  test-build-bins:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/test-build
+        with:
+          group: dine-bins
+          pkgs: -p dine --bins
+          doc: -p dine
+          deps: test-dine
 
   # dine's `it` test binary, side by side with the other test builds: with
   # its own target cache (dine's library and `it`, incremental) it rebuilds
@@ -221,11 +233,13 @@ jobs:
   # The same build when the dependencies changed (changes' `deps`: the
   # lockfile, a Cargo.toml, the toolchain), after test-build: then nothing
   # of dine's can be reused, and dine's library and `it` one after the
-  # other took this job past two minutes (131 s). dine-bins has just
+  # other took this job past two minutes (131 s). test-build-bins has just
   # compiled the library into sccache, so this job takes it from there and
-  # compiles only `it`.
+  # compiles only `it`. It waits for that job alone: dine's unit tests
+  # (test-build) took longer after a dependency change (96 against 90 s,
+  # 57 against 37 s).
   test-build-it-deps:
-    needs: [changes, test-build]
+    needs: [changes, test-build-bins]
     if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.deps == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -243,10 +257,11 @@ jobs:
   # process-wide locks (a fixed port, counters for temp folder names),
   # which a process per test (nextest) breaks.
   test:
-    needs: [changes, test-build, test-build-it, test-build-it-deps]
+    needs: [changes, test-build, test-build-bins, test-build-it, test-build-it-deps]
     # One of the two `it` builds runs, the other is skipped.
     if: >-
-      !cancelled() && needs.changes.outputs.rust == 'true' && needs.test-build.result == 'success'
+      !cancelled() && needs.changes.outputs.rust == 'true'
+      && needs.test-build.result == 'success' && needs.test-build-bins.result == 'success'
       && (needs.test-build-it.result == 'success' || needs.test-build-it-deps.result == 'success')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -401,7 +416,7 @@ jobs:
         run: python3 -I scripts/ci/job_times_test.py
 
   rust:
-    needs: [changes, fmt, clippy, test-build, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts]
+    needs: [changes, fmt, clippy, test-build, test-build-bins, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts]
     if: always() && needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -644,7 +659,7 @@ jobs:
   # of them ends: none may fail or be cancelled (of the two `it` builds one
   # is always skipped, and a Rust-only skip means the suite did not run).
   publish:
-    needs: [changes, fmt, clippy, test-build, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts, web, release-dine]
+    needs: [changes, fmt, clippy, test-build, test-build-bins, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts, web, release-dine]
     if: >-
       always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
