@@ -8,6 +8,7 @@ use crate::authz::{Principal, authorize};
 use crate::fleet::{Fleet, Members};
 use crate::wire::write_frame;
 use dine_proto::frame::{FrameError, MAX_FRAME};
+use dine_proto::profile::Head;
 use dine_proto::{MachineInfo, Request, Response};
 use iroh::{PublicKey, SecretKey};
 use std::path::Path;
@@ -70,8 +71,15 @@ pub fn check(
 /// request is wrapped so that machine applies their role too, not a
 /// device's rights. A request that grants credentials is signed with the
 /// gateway's key (`crate::grants::sign`), for the person, so the control
-/// plane grants only what they asked, whatever that machine says.
-pub fn vouch(raw: Vec<u8>, p: &Principal, key: &SecretKey, to: &str) -> anyhow::Result<Vec<u8>> {
+/// plane grants only what they asked, whatever that machine says. The
+/// wrapper carries `profile_head`, the gateway's profile version.
+pub fn vouch(
+    raw: Vec<u8>,
+    p: &Principal,
+    key: &SecretKey,
+    to: &str,
+    profile_head: Option<Head>,
+) -> anyhow::Result<Vec<u8>> {
     let mut request: serde_json::Value = serde_json::from_slice(&raw[4..])?;
     let email = match p {
         Principal::User { email, .. } => Some(email.as_str()),
@@ -87,6 +95,7 @@ pub fn vouch(raw: Vec<u8>, p: &Principal, key: &SecretKey, to: &str) -> anyhow::
                 email: email.clone(),
                 role: *role,
                 request: Box::new(Request::List),
+                profile_head,
             })?;
             v["request"] = request;
             serde_json::to_vec(&v)?

@@ -50,7 +50,13 @@ pub async fn serve(
     // The role is this machine's list's, not the gateway's word.
     // The device that vouched, kept: a device it lets in leaves with it.
     let mut vouched_by = None;
-    if let Request::AsUser { email, request, .. } = req {
+    if let Request::AsUser {
+        email,
+        request,
+        profile_head,
+        ..
+    } = req
+    {
         if let Principal::Client(k) = &p {
             vouched_by = Some(*k);
         }
@@ -58,7 +64,7 @@ pub async fn serve(
             let message = "not allowed".to_owned();
             return write_frame(&mut s, &Response::Error { message }).await;
         }
-        p = match d.listed_person(&email) {
+        p = match d.listed_person_now(&email, profile_head).await {
             Ok(p) => p,
             Err(message) => return write_frame(&mut s, &Response::Error { message }).await,
         };

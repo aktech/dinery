@@ -264,6 +264,33 @@ async fn worker_shows(f: &Fleet, who: &str, workspace: &str) -> (serde_json::Val
 /// from the CLI: every step the web app's /preview-auth page takes, as
 /// that person through the control plane's gateway. A member, who does
 /// not see that sandbox in the app, cannot open it either.
+/// A person the control plane has just added is let in on a worker at
+/// once, though the fleet's list of people has yet to reach it.
+#[tokio::test]
+async fn a_person_just_added_is_let_in_on_a_worker_at_once() {
+    let (f, _) = two_machines();
+    let cp = f.cp.d.lan_addr();
+    let worker = f.keys[1].to_string();
+    let me = common::ws::request_as(cp, ALICE, Request::Me).await;
+    assert!(matches!(me, Response::Me { .. }), "{me:?}");
+    let add = Request::ProfileUpdate {
+        change: ProfileChange::SetUser {
+            email: BOB.into(),
+            role: Role::Member,
+        },
+    };
+    let r = common::ws::request_as(cp, ALICE, add).await;
+    assert!(!matches!(r, Response::Error { .. }), "{r:?}");
+    for who in [ALICE, BOB] {
+        let r = common::ws::request_on(cp, Some(who), Some(&worker), Request::List).await;
+        assert!(
+            matches!(r, Response::Workspaces { .. }),
+            "{who}: {r:?}\n{}",
+            f.worker.d.log()
+        );
+    }
+}
+
 #[tokio::test]
 async fn the_signed_in_owner_opens_a_cli_started_sandbox_on_the_worker_by_its_plain_address() {
     let (f, listen) = two_machines();

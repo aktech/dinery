@@ -6,6 +6,11 @@ use crate::authz::Principal;
 use dine_proto::profile::{ProfileChange, Role, normalize_email};
 use dine_proto::{Request, Response, WorkspaceId, WorkspaceInfo};
 use std::sync::Arc;
+use std::time::Duration;
+
+/// How long a worker waits for the control plane's list of people before
+/// it refuses a person it does not know.
+const ASK_CP: Duration = Duration::from_secs(3);
 
 /// The start of the error a person who is not on the list gets; the app
 /// shows its "ask the owner to add you" page when it sees it.
@@ -116,6 +121,36 @@ impl Daemon {
             Some(role) => Ok(Principal::User { email, role: *role }),
             None => Err(format!("{NOT_LISTED}:{email}: ask the owner to add you")),
         }
+    }
+
+    /// `listed_person`, but a worker that does not let `email` in, either
+    /// told by the gateway that a newer profile than its own exists
+    /// (`theirs`) or not yet having heard from the control plane, first
+    /// takes the control plane's list: a person just added there, or any
+    /// person right after the worker started, is let in at once, not once
+    /// the list next reaches this machine.
+    pub async fn listed_person_now(
+        self: &Arc<Self>,
+        email: &str,
+        theirs: Option<dine_proto::profile::Head>,
+    ) -> Result<Principal, String> {
+        let here = self.listed_person(email);
+        let newer = theirs.is_some_and(|h| h.newer_than(&self.profile_head()));
+        let stale = newer || !self.profile_from_cp();
+        if here.is_ok() || !stale || self.is_control_plane() || self.profile_unreadable() {
+            return here;
+        }
+        let Some(cp) = self.control_plane() else {
+            return here;
+        };
+        // Briefly: a control plane out of reach must not hold every
+        // request; the person is then refused as before, to try again.
+        let pulled = tokio::time::timeout(ASK_CP, self.pull_profile(&cp)).await;
+        if let Err(e) = pulled.map_err(anyhow::Error::from).and_then(|r| r) {
+            tracing::warn!("asking the control plane for the fleet's list of people: {e:#}");
+            return here;
+        }
+        self.listed_person(email)
     }
 
     /// The sandboxes `p` may see: a signed-in person's own (see

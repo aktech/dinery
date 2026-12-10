@@ -472,6 +472,7 @@ async fn a_device_speaking_for_a_person_is_still_the_approver_it_is() {
         email: "alice@example.com".into(),
         role: Role::Owner,
         request: Box::new(r),
+        profile_head: None,
     };
     let client = dial(&d, &phone, dine::net::CLIENT_ALPN).await.unwrap();
     let Response::PairInvited { token, .. } = ask(&client, as_alice(Request::PairInvite)).await

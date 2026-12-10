@@ -295,14 +295,14 @@ fn a_signed_in_persons_request_is_wrapped_for_the_other_machine_and_a_devices_is
     let key = iroh::SecretKey::generate();
     let list = raw(&Request::List);
     assert_eq!(
-        gateway::vouch(list.clone(), &Principal::LanOpen, &key, "m").unwrap(),
+        gateway::vouch(list.clone(), &Principal::LanOpen, &key, "m", None).unwrap(),
         list
     );
     let user = Principal::User {
         email: "alice@example.com".into(),
         role: Role::Member,
     };
-    let wrapped = gateway::vouch(list, &user, &key, "m").unwrap();
+    let wrapped = gateway::vouch(list, &user, &key, "m", None).unwrap();
     let n = u32::from_be_bytes(wrapped[..4].try_into().unwrap()) as usize;
     assert_eq!(n, wrapped.len() - 4);
     match serde_json::from_slice::<Request>(&wrapped[4..]).unwrap() {
@@ -310,6 +310,7 @@ fn a_signed_in_persons_request_is_wrapped_for_the_other_machine_and_a_devices_is
             email,
             role,
             request,
+            ..
         } => {
             assert_eq!((email.as_str(), role), ("alice@example.com", Role::Member));
             assert!(matches!(*request, Request::List));
@@ -337,7 +338,7 @@ fn a_grant_the_gateway_passes_on_is_signed_for_the_person_and_the_machine() {
         email: "alice@example.com".into(),
         role: Role::Member,
     };
-    let out = gateway::vouch(frame, &user, &key, "m1").unwrap();
+    let out = gateway::vouch(frame, &user, &key, "m1", None).unwrap();
     let v: serde_json::Value = serde_json::from_slice(&out[4..]).unwrap();
     let Some(dine_proto::control::GrantProof::Signed { signature, request }) =
         dine::grants::proof_of(&v)

@@ -694,6 +694,7 @@ fn only_an_owner_edits_who_may_sign_in_and_nobody_sends_as_user_directly() {
         email: "alice@example.com".into(),
         role: Role::Owner,
         request: Box::new(Request::List),
+        profile_head: None,
     };
     for p in [
         Principal::Owner,

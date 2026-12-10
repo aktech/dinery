@@ -1770,6 +1770,11 @@ pub enum Request {
         email: String,
         role: profile::Role,
         request: Box<Request>,
+        /// The gateway machine's profile version: a machine with an older
+        /// one takes the control plane's list of people before it decides
+        /// who this is, so a person just added there is let in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profile_head: Option<profile::Head>,
     },
     /// The agent profile every sandbox on every machine gets.
     ProfileGet,

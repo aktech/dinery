@@ -80,7 +80,7 @@ impl Daemon {
             anyhow::bail!("LAN-open mode is off");
         };
         let asked = serde_json::from_slice::<dine_proto::Request>(&first[4..]).ok();
-        let first = gateway::vouch(first, &p, &g.key, &to.id)?;
+        let first = gateway::vouch(first, &p, &g.key, &to.id, self.profile_head_to_share())?;
         match self.exchange(&to, &first).await {
             Ok((upstream, reply)) => {
                 if let Some(dine_proto::Request::LanPreview { workspace, .. }) = asked {

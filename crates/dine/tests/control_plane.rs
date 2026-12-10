@@ -2012,7 +2012,7 @@ async fn as_person(
         email: email.into(),
         role: dine_proto::profile::Role::Owner,
     };
-    let out = dine::gateway::vouch(raw, &p, gateway, &to.to_string()).unwrap();
+    let out = dine::gateway::vouch(raw, &p, gateway, &to.to_string(), None).unwrap();
     let v: serde_json::Value = serde_json::from_slice(&out[4..]).unwrap();
     common::device::send(gateway, d, to, &v).await
 }

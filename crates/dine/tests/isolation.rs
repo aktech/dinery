@@ -19,6 +19,7 @@ fn as_user(email: &str, role: Role, r: Request) -> serde_json::Value {
         email: email.into(),
         role,
         request: Box::new(r),
+        profile_head: None,
     })
     .unwrap()
 }
