@@ -136,6 +136,10 @@ impl Dine {
         let child = cmd
             .env("DINE_HOME", &self.home)
             .env("DINE_LAN_PROXY_SECRET", LAN_PROXY_SECRET)
+            // Whether dined runs under systemd is the test's to say, not
+            // the host's: a test runner that is itself a systemd service
+            // passes its INVOCATION_ID on.
+            .env_remove("INVOCATION_ID")
             .envs(self.env.iter().map(|(k, v)| (k, v.replace("@LAN@", &lan))))
             .stdout(log.try_clone().unwrap())
             .stderr(log)
