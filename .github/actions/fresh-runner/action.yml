@@ -1,0 +1,22 @@
+name: fresh-runner
+description: What dine's installer needs on a GitHub-hosted runner it has never seen - /dev/kvm open to the runner's user, and a systemd user session (the installer runs dined as a user service), with XDG_RUNTIME_DIR and DBUS_SESSION_BUS_ADDRESS set for later steps
+runs:
+  using: composite
+  steps:
+    - name: KVM for this user
+      shell: bash
+      run: |
+        # GitHub's documented rule: the runner user may open /dev/kvm.
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+        ls -l /dev/kvm
+    - name: A systemd user session
+      shell: bash
+      run: |
+        sudo loginctl enable-linger "$(id -un)"
+        uid=$(id -u)
+        for _ in $(seq 1 50); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.2; done
+        echo "XDG_RUNTIME_DIR=/run/user/$uid" >> "$GITHUB_ENV"
+        echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >> "$GITHUB_ENV"
+        XDG_RUNTIME_DIR=/run/user/$uid systemctl --user is-system-running || true

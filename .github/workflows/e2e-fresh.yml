@@ -9,8 +9,8 @@ name: e2e-fresh
 # The release files are built once (.github/actions/dist, cached by what
 # they are built from). The steps run in shards at once
 # (scripts/e2e-fresh/shards), each on a fresh runner of its own that
-# installs dine itself and builds the sandbox base image itself when its
-# steps need it.
+# installs dine itself; the sandbox base image is built once (the base
+# job) and imported by the shards whose steps need it.
 on:
   schedule:
     - cron: "23 4 * * 1"
@@ -49,13 +49,70 @@ jobs:
       - id: dist
         uses: ./.github/actions/dist
 
-  fresh:
+  # The sandbox base image, built once and shared: the suite's own install
+  # and setup steps on a fresh runner (dined builds it there, as on any new
+  # machine), exported with msb and kept in the Actions cache under the
+  # hash of everything its recipe comes from (base.rs, presets.rs and the
+  # files they include, and the installer, which pins msb). The shards
+  # import it in their setup step instead of building it each (120 to
+  # 200 s apiece). Seconds when the cache holds it.
+  base:
     needs: build
+    runs-on: ubuntu-24.04
+    # Building the image itself is about 2 minutes (msb create, the recipe
+    # in a 2 vCPU, 1 GiB VM, msb snapshot); only when its recipe changed.
+    timeout-minutes: 15
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: key
+        env:
+          RECIPE: ${{ hashFiles('crates/dine/src/base.rs', 'crates/dine/src/presets.rs', 'crates/dine/src/sandbox-instructions.md', 'web/src/net-presets.json', 'scripts/install.sh.in') }}
+        run: echo "key=e2e-base-${{ runner.os }}-${{ runner.arch }}-$RECIPE" | tee -a "$GITHUB_OUTPUT"
+      - id: cached
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: base.msb
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: ./.github/actions/fresh-runner
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: dist
+          key: ${{ needs.build.outputs.key }}
+          fail-on-cache-miss: true
+      - name: Build it (the suite's install and setup steps) and export it
+        if: steps.cached.outputs.cache-hit != 'true'
+        env:
+          E2E_FRESH_MACHINE: "1"
+          E2E_WORK: ${{ runner.temp }}/e2e-work
+          E2E_ONLY: install,setup
+        run: |
+          set -euo pipefail
+          bash scripts/base-build-watch.sh &
+          watch=$!
+          scripts/e2e-fresh/run.sh --dist dist
+          kill "$watch" 2>/dev/null || true
+          ref=$(sed -n 's/^pub const BASE: &str = "\(.*\)";/\1/p' crates/dine/src/base.rs)
+          start=$SECONDS
+          "$HOME/.local/bin/msb" snapshot export "$ref" --with-image -o base.msb
+          echo "exported $ref in $((SECONDS - start)) s: $(du -h base.msb | cut -f1)"
+      - if: steps.cached.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: base.msb
+          key: ${{ steps.key.outputs.key }}
+
+  fresh:
+    needs: [build, base]
     # GitHub's own runner: a machine nobody set up.
     runs-on: ubuntu-24.04
-    # Per shard (scripts/e2e-fresh/shards). A shard with setup builds the
-    # sandbox base image first, as dined does on any new machine: about 4
-    # minutes on this runner.
+    # Per shard (scripts/e2e-fresh/shards).
     timeout-minutes: ${{ matrix.minutes }}
     name: fresh (${{ matrix.shard }})
     strategy:
@@ -69,21 +126,14 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/free-disk
-      - name: KVM for this user
-        run: |
-          # GitHub's documented rule: the runner user may open /dev/kvm.
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          ls -l /dev/kvm
-      - name: A systemd user session (the installer runs dined as a user service)
-        run: |
-          sudo loginctl enable-linger "$(id -un)"
-          uid=$(id -u)
-          for _ in $(seq 1 50); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.2; done
-          echo "XDG_RUNTIME_DIR=/run/user/$uid" >> "$GITHUB_ENV"
-          echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" >> "$GITHUB_ENV"
-          XDG_RUNTIME_DIR=/run/user/$uid systemctl --user is-system-running || true
+      - uses: ./.github/actions/fresh-runner
+      # The shared base image (the base job), for the shards with setup.
+      - if: contains(matrix.steps, 'setup')
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: base.msb
+          key: ${{ needs.base.outputs.key }}
+          fail-on-cache-miss: true
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: dist
@@ -112,6 +162,7 @@ jobs:
           E2E_FRESH_MACHINE: "1"
           E2E_WORK: ${{ runner.temp }}/e2e-work
           SHARD_STEPS: ${{ matrix.steps }}
+          E2E_BASE: ${{ contains(matrix.steps, 'setup') && format('{0}/base.msb', github.workspace) || '' }}
           ONLY: ${{ inputs.only }}
           # Real accounts, each optional: a step whose secret is not set is skipped.
           ANTHROPIC_API_KEY: ${{ secrets.DINE_E2E_ANTHROPIC_API_KEY }}

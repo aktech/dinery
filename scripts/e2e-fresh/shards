@@ -1,6 +1,6 @@
 # The fresh-machine suite's shards in CI (.github/workflows/e2e-fresh.yml):
-# each runs on a fresh runner of its own, installing dine (and building the
-# sandbox base image, for those with setup) itself. Steps that leave state
+# each runs on a fresh runner of its own, installing dine (and importing the
+# sandbox base image the base job built, for those with setup). Steps that leave state
 # for others share a shard: net_audit turns the audit on, admission runs
 # under it, guest_rollout turns it off. shards.py checks that every step of
 # run.sh is in a shard with the steps it needs.
