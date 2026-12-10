@@ -63,8 +63,8 @@ disableKinds = ["taxonomy", "term", "RSS"]
   favicon = "/img/favicon.svg"
   # The brand's signal blue, darkened for text on white and lightened for
   # text on black so both pass WCAG AA.
-  accent = "#2d4fc0"
-  accentDark = "#8aa2ff"
+  accent = "#c2410c"
+  accentDark = "#FF6B3D"
   [params.fonts]
     body = "Fira Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
     heading = "Fira Sans, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif"
