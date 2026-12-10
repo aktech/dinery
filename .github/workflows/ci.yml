@@ -227,8 +227,16 @@ jobs:
           # shellcheck disable=SC2086
           scripts/ci/test-pack.sh "$GROUP" $PKGS
           # Doc tests, as cargo test runs them.
-          # shellcheck disable=SC2086
-          [ -z "$DOC" ] || scripts/ci/in-time.sh cargo test --locked --doc $DOC
+          if [ -n "$DOC" ]; then
+            status=0
+            # shellcheck disable=SC2086
+            scripts/ci/in-time.sh cargo test --locked --doc --message-format=json-render-diagnostics $DOC > target/ci-messages/doc.json || status=$?
+            grep -v '^{' target/ci-messages/doc.json || true
+            [ "$status" = 0 ]
+          fi
+          # Only after every build succeeded: units the builds did not use
+          # (old dependency versions after a lockfile change) leave the cache.
+          python3 -I scripts/ci/prune-target.py target/debug target/ci-messages/*.json
           if [ "$GROUP" = others ]; then
             # The dine-guest the tests start, built as guest_bin
             # (tests/common/mod.rs) builds it; the shards name it in
@@ -411,6 +419,8 @@ jobs:
         run: python3 -I scripts/ios_assets_test.py
       - name: Antigravity pin script tests
         run: python3 -I scripts/agy_pin_test.py
+      - name: CI target pruning tests
+        run: python3 -I scripts/ci/prune_target_test.py
 
   rust:
     needs: [changes, fmt, clippy, test-build, test, guest, desktop, audit, scripts]
