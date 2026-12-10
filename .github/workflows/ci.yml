@@ -395,12 +395,18 @@ jobs:
         run: python3 -I scripts/ci/test_shard_test.py
       - name: Python credential plug-in SDK and example tests (a real Redis)
         run: python3 -I plugins/python/dine_plugin_test.py
+      - name: CI job times tests
+        run: python3 -I scripts/ci/job_times_test.py
 
   rust:
     needs: [changes, fmt, clippy, test-build, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts]
     if: always() && needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
+    # actions: read, for the run's job times.
+    permissions:
+      contents: read
+      actions: read
     steps:
       - name: Every Rust check passed
         env:
@@ -414,6 +420,21 @@ jobs:
                  if v["result"] != "success" and not (k in either and v["result"] == "skipped")}
           print("\n".join(f"{k}: {v}" for k, v in bad.items()) or "all passed")
           sys.exit(1 if bad else 0)'
+      # Every job that has finished so far, with a warning for each over
+      # the 2-minute budget (scripts/ci/job-times.py). The script is
+      # fetched from this commit rather than checked out (seconds saved in
+      # the run's last job). A report only: it never fails the job.
+      - name: Job times
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          api() { curl -fsSL --retry 3 -H "Authorization: Bearer $GH_TOKEN" -H "Accept: $1" "https://api.github.com/repos/$GITHUB_REPOSITORY/$2"; }
+          api application/vnd.github.raw "contents/scripts/ci/job-times.py?ref=$GITHUB_SHA" > "$RUNNER_TEMP/job-times.py"
+          api application/vnd.github+json "actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" > "$RUNNER_TEMP/jobs.json"
+          python3 -I "$RUNNER_TEMP/job-times.py" "$RUNNER_TEMP/jobs.json" "$GITHUB_STEP_SUMMARY"
 
   # The wasm client (web/pkg), once for both web shards: from the cache
   # when its sources are unchanged, else built (dine-proto and dine-web
