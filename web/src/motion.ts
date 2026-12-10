@@ -111,6 +111,22 @@ function fadeAway(row: { el: HTMLElement; w: number; h: number }, list: HTMLElem
 	el.animate([{ opacity: 1 }, { opacity: 0, transform: "scale(0.98)" }], { duration: 150, easing: OUT, fill: "forwards" }).onfinish = () => el.remove();
 }
 
+/** Plays the leaving of something its owner already took away: a copy of `el`, which cannot be used, stays on the
+ * page with the class `leaving` until the animations motion.css gives it end. Call while `el` is still on the page
+ * (an unmount's cleanup). Nothing is left under reduced motion. */
+export function leaveCopy(el: HTMLElement) {
+	if (!el.isConnected || reducedMotion() || typeof el.getAnimations !== "function") return;
+	const copy = el.cloneNode(true) as HTMLElement;
+	copy.inert = true;
+	copy.setAttribute("aria-hidden", "true");
+	copy.removeAttribute("id");
+	copy.classList.add("leaving");
+	document.body.appendChild(copy);
+	const going = copy.getAnimations({ subtree: true }).filter((a) => a.effect?.getTiming().iterations !== Infinity);
+	if (!going.length) return copy.remove();
+	void Promise.all(going.map((a) => a.finished.catch(() => {}))).then(() => copy.remove());
+}
+
 /** Whether the person asked for less motion. */
 export function reducedMotion(): boolean {
 	return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

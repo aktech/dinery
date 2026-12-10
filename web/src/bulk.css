@@ -294,7 +294,6 @@
 	border-radius: var(--r-plate);
 	background: var(--surface);
 	box-shadow: inset 0 0 0 var(--seam) var(--line-strong), var(--shadow-3);
-	animation: menu-in 200ms var(--ease);
 }
 
 .bulk-dialog h2 {
@@ -409,8 +408,7 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.bulk-bar,
-	.bulk-top,
-	.bulk-dialog {
+	.bulk-top {
 		animation: none;
 	}
 }

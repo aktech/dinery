@@ -1,6 +1,6 @@
 # Motion
 
-All motion lives in `web/src/motion.css` (tokens and every surface) and `web/src/motion.ts` (the tab-line helper, `reducedMotion`, `useChanges` for motion that plays only when a value changes, `useListMotion` for lists whose rows arrive, leave and glide). Values follow transitions.dev's scale. `transform`, `opacity` and `filter` move; a fold's height (grid rows) is the one layout property that eases. Durations: `--m-fast` 150 ms, `--m-med` 250 ms (open), `--m-close` 150 ms, `--m-slow` 350 ms. Easing: `--m-out` `cubic-bezier(0.22, 1, 0.36, 1)`, `--m-swap` ease-in-out, `--m-spring` `cubic-bezier(0.34, 1.35, 0.64, 1)`. Blur `--m-blur` 2 px. With `prefers-reduced-motion: reduce` every duration is zero, loops stop and the theme cross-fade is skipped; state still changes.
+All motion lives in `web/src/motion.css` (tokens and every surface) and `web/src/motion.ts` (the tab-line helper, `reducedMotion`, `useChanges` for motion that plays only when a value changes, `useListMotion` for lists whose rows arrive, leave and glide, `leaveCopy` for something that plays its leaving after its owner took it away). Values follow transitions.dev's scale. `transform`, `opacity` and `filter` move; a fold's height (grid rows) is the one layout property that eases. Durations: `--m-fast` 150 ms, `--m-med` 250 ms (open), `--m-close` 150 ms, `--m-slow` 350 ms. Easing: `--m-out` `cubic-bezier(0.22, 1, 0.36, 1)`, `--m-swap` ease-in-out, `--m-spring` `cubic-bezier(0.34, 1.35, 0.64, 1)`. Blur `--m-blur` 2 px. With `prefers-reduced-motion: reduce` every duration is zero, loops stop and the theme cross-fade is skipped; state still changes.
 
 | Surface | Motion |
 | --- | --- |
@@ -17,7 +17,7 @@ All motion lives in `web/src/motion.css` (tokens and every surface) and `web/src
 | Tabs (status filters, All agents / By repository, side panel) | No line across the row: a short bar under the chosen tab's words slides to the next (250 ms); a soft highlight follows the pointer from tab to tab |
 | Menus, jump palette | Open from their anchor corner, 0.97 to 1 (250 ms); close to 0.99 (150 ms) |
 | Confirm buttons | The question pops in when armed |
-| Dialogs | Scale up from 0.96 (250 ms) |
+| Dialogs | Scale up from 0.96 (250 ms); on a phone the sheet rises from the edge (320 ms). Closed, a copy shrinks to 0.98 and fades with its scrim (150 ms) (`leaveCopy`) |
 | Toasts | Rise 16 px, 0.97 scale, 2 px blur (350 ms); leave in 250 ms; the others glide to their new places (250 ms) |
 | Notifications | The panel grows out of the bell (0.97 to 1, 250 ms) and shrinks back (150 ms); the unread count pops when it changes (350 ms); a read line's dot fades; a group's lines drop in 30 ms apart |
 | Starting an agent | The setup screen rises in as the form gives way; the live line's words rise in as each step begins (150 ms) |

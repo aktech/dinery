@@ -4,18 +4,25 @@
 // and back to what opened it when it closes.
 
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { leaveCopy } from "./motion";
 import "./bulk.css";
 
 export function Dialog({ titleId, leadId, role = "dialog", class: cls, onClose, children }: { titleId: string; leadId?: string; role?: "dialog" | "alertdialog"; class?: string; onClose: () => void; children: ComponentChildren }) {
 	const box = useRef<HTMLElement>(null);
+	const wrap = useRef<HTMLDivElement>(null);
 	useEffect(() => {
 		const opener = document.activeElement as HTMLElement | null;
 		(box.current?.querySelector<HTMLElement>(".dialog-initial") ?? box.current)?.focus();
 		return () => opener?.focus?.();
 	}, []);
+	// Closed, it shrinks away (a sheet on a phone slides down) instead of vanishing.
+	useLayoutEffect(() => {
+		const el = wrap.current;
+		return () => el && leaveCopy(el);
+	}, []);
 	return (
-		<div class="bulk-dialog-wrap">
+		<div ref={wrap} class="bulk-dialog-wrap">
 			<div class="palette-scrim" onClick={onClose} />
 			<section
 				ref={box}

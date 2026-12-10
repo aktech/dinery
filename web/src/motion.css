@@ -240,8 +240,40 @@
 	}
 }
 
-.bulk-dialog {
+/* bulk.css loads after this file: the wrap in the selector keeps these ahead of it. */
+.bulk-dialog-wrap > .bulk-dialog {
 	animation: m-dialog-in var(--m-med) var(--m-out);
+}
+
+/* Closed, a copy of it shrinks to 0.98 and fades with its scrim (150 ms) where it was (dialog.tsx, leaveCopy). */
+@keyframes m-dialog-out {
+	to {
+		opacity: 0;
+		transform: scale(0.98);
+	}
+}
+
+.bulk-dialog-wrap.leaving {
+	pointer-events: none;
+}
+
+.bulk-dialog-wrap.leaving > .bulk-dialog {
+	animation: m-dialog-out var(--m-close) var(--m-out) forwards;
+}
+
+.bulk-dialog-wrap.leaving .palette-scrim {
+	animation: fade-out var(--m-close) var(--m-out) forwards;
+}
+
+.bulk-dialog-wrap.leaving .bulk-dialog * {
+	animation: none;
+}
+
+/* On a phone the dialog is a sheet from the bottom edge: it rises like the other sheets (320 ms). */
+@media (max-width: 760px) {
+	.bulk-dialog-wrap > .bulk-dialog {
+		animation: sheet-up 320ms var(--m-out);
+	}
 }
 
 .palette {

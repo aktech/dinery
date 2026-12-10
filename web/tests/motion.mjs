@@ -98,6 +98,17 @@ for (const [w, h] of [
 	await p.waitForTimeout(400);
 	check((await panel.count()) === 0, `${at}: then it is gone`);
 
+	// A dialog closed leaves a copy that shrinks away, then nothing.
+	if (w > 760) await p.getByText("Select all").click();
+	// A phone has no Select all; a row is picked with Ctrl as with a long press.
+	else await p.locator(".ag-row-btn").first().click({ modifiers: ["Control"] });
+	await p.locator(".bulk-bar button, .bulk-top button").filter({ hasText: /Delete/ }).first().click();
+	await p.getByRole("alertdialog").waitFor();
+	await p.keyboard.press("Escape");
+	check((await p.locator(".bulk-dialog-wrap.leaving").count()) === 1, `${at}: a closed dialog shrinks away`);
+	check((await p.getByRole("alertdialog").count()) === 0, `${at}: the closing copy is not a dialog any more`);
+	await p.waitForTimeout(400);
+	check((await p.locator(".bulk-dialog-wrap").count()) === 0, `${at}: then it is gone`);
 	await p.close();
 }
 
