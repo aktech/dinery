@@ -65,7 +65,17 @@ pub async fn send(
             };
         }
     };
-    let s = dine::net::open_stream(&conn).await.unwrap();
+    // A machine that does not know the key yet closes the connection
+    // ("not a member"), sometimes before the stream opens: an answer
+    // `add` waits out like any other refusal.
+    let s = match dine::net::open_stream(&conn).await {
+        Ok(s) => s,
+        Err(e) => {
+            return Response::Error {
+                message: format!("{e:#}"),
+            };
+        }
+    };
     match dine::client::Client::from_stream(s)
         .request_value(req)
         .await
