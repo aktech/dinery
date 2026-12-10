@@ -23,6 +23,7 @@ import type { Replies } from "./transport";
 import { pendingKey, perform, requestFor, type Op } from "./lifecycle.ts";
 import type { Row } from "./model";
 import { demoLimit, demoReading, demoVitals } from "./demo-vitals.ts";
+import { DemoChat, type DemoModel } from "./demo-llm.ts";
 
 export type Scenario = "agents" | "empty" | "offline" | "broken" | "signin" | "states" | "loading" | "lan" | "lan-offline";
 
@@ -398,6 +399,9 @@ export function promptBar(cols: number, input = ""): string {
 	return `${rule}\r\n${text}\r\n${rule}\r\n${dim("  ? for shortcuts")}\x1b[2A\r\x1b[${2 + [...rows.at(-1)!].length}C`;
 }
 
+/** A yes to the demo agent's question: 1, y or yes, alone or leading a sentence. */
+const YES = /^(1|y|yes)\b/i;
+
 /** What the demo agent says to a message after its run: the demo has no model behind it. */
 const DEMO_REPLY = `${coral("●")} This is dinery's demo, so my replies here are scripted. On your own machine this is a real Claude Code session in its sandbox, and it would answer you.\r\n`;
 
@@ -418,13 +422,20 @@ export class DemoTerm {
 	private i = 0;
 	private answered = false;
 	private closed = false;
-	private lines: string[];
+	/** What the terminal prints, in order: a line plays after a pause, as a run's output does; streamed text (the
+	 * model's words) at once. */
+	private lines: (string | { streamed: string })[];
 	private exit: number | null;
 	/** Told when the question is answered, so the agent's state moves on as a real agent's does. */
 	private onAnswer: () => void;
-	constructor(cols: number, exit: number | null = null, onAnswer: () => void = () => {}) {
+	/** The model that answers what is said at the input bar; without one, the demo's scripted replies answer. */
+	private chat: DemoChat | null;
+	/** True while the agent answers: the input bar is down and typing goes nowhere. */
+	private busy = false;
+	constructor(cols: number, exit: number | null = null, onAnswer: () => void = () => {}, model: DemoModel | null = null) {
 		this.exit = exit;
 		this.onAnswer = onAnswer;
+		this.chat = model && new DemoChat(model, cols);
 		// Like an agent's TUI: the mouse goes to the app. &osc52=1 ends with it copying to the clipboard.
 		const tui = ["\x1b[?1000h\x1b[?1002h\x1b[?1006h"];
 		const osc52 = OSC52 === "1" ? [`\x1b]52;c;${btoa("copied by the agent")}\x07`] : [];
@@ -443,8 +454,10 @@ export class DemoTerm {
 			const typed = this.typed.shift() ?? (await new Promise<string>((r) => (this.wake = r)));
 			return { kind: "data", data: enc.encode(typed), code: 0, status: "", free() {} };
 		}
-		await new Promise((r) => setTimeout(r, this.i === 0 ? 50 : 90));
-		const data = enc.encode(this.lines[this.i++]);
+		const line = this.lines[this.i];
+		if (typeof line === "string") await new Promise((r) => setTimeout(r, this.i === 0 ? 50 : 90));
+		this.i++;
+		const data = enc.encode(typeof line === "string" ? line : line.streamed);
 		return { kind: "data", data, code: 0, status: "", free() {} };
 	}
 	private cols: number;
@@ -462,6 +475,7 @@ export class DemoTerm {
 		// text wraps inside it; Backspace (dictation corrects its words with it) takes back the last character; Enter
 		// sends: the bar gives way to the message, the agent answers, and the bar comes back.
 		if (this.exit === null && this.i >= this.lines.length) {
+			if (this.busy) return;
 			const top = this.toBarTop();
 			const enter = t.indexOf("\r");
 			for (const c of enter < 0 ? t : t.slice(0, enter)) this.input = c === "\x7f" ? this.input.slice(0, -1) : this.input + c;
@@ -469,22 +483,37 @@ export class DemoTerm {
 			const said = this.input.trim() || (this.answered ? "" : "1");
 			this.input = "";
 			if (!said) return this.reply(top + promptBar(this.cols));
-			// The first answer runs the migration; later ones get the demo's reply.
-			const answer = this.answered ? [DEMO_REPLY] : AFTER_ANSWER;
-			if (!this.answered) {
-				this.answered = true;
-				this.onAnswer();
-			}
-			this.lines.push(`${top}${dim(">")} ${said}\r\n\r\n`, ...answer, `\r\n`, promptBar(this.cols));
-			const w = this.wake;
-			this.wake = null;
-			// Wakes the reader waiting for typing, so the lines above play.
-			if (w) w("");
+			this.play(`${top}${dim(">")} ${said}\r\n\r\n`);
+			// Yes to the question runs the migration. Anything else goes to the model; without one, or when it cannot
+			// run, the scripted answers stand in: the run for the question, the demo's reply after it.
+			if (!this.chat || (!this.answered && YES.test(said))) return this.scripted();
+			this.busy = true;
+			void this.chat.turn(said, (s) => this.play({ streamed: s }), this.answered).then((ok) => {
+				this.busy = false;
+				if (ok) this.play(`\r\n`, promptBar(this.cols));
+				else this.scripted();
+			});
 			return;
 		}
 		let shown = "";
 		for (const c of t) shown += c === "\x7f" ? "\b \b" : c;
 		this.reply(shown.replace(/\r/g, "\r\n"));
+	}
+	/** The scripted answer: the first runs the migration, later ones get the demo's reply. Then the bar comes back. */
+	private scripted() {
+		const answer = this.answered ? [DEMO_REPLY] : AFTER_ANSWER;
+		if (!this.answered) {
+			this.answered = true;
+			this.onAnswer();
+		}
+		this.play(...answer, `\r\n`, promptBar(this.cols));
+	}
+	/** Queues lines to play and wakes the reader waiting for typing, so they do. */
+	private play(...more: (string | { streamed: string })[]) {
+		this.lines.push(...more);
+		const w = this.wake;
+		this.wake = null;
+		if (w) w("");
 	}
 	/** From the cursor at the end of the typed text, back to the input bar's top rule, with the bar cleared. */
 	private toBarTop() {

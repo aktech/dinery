@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { DemoTerm, demoScenario, dialogBox } from "./demo.ts";
+import type { DemoModel } from "./demo-llm.ts";
 import type { Dine, MachineState } from "./dine";
 
 const plain = (s: string) => s.replace(/\x1b\[[0-9;]*m/g, "");
@@ -161,5 +162,125 @@ test("dictated words corrected with backspaces at the demo agent's input bar sen
 	assert.match(plain(await drain(t)), /❯ run the tests\r\n/);
 	await t.write(new TextEncoder().encode("\r"));
 	assert.match(plain(await drain(t)), /> run the tests\r\n/);
+	await t.close();
+});
+
+/** A stand-in for the in-browser model: loads at once and streams `reply` word by word. It keeps what it was asked. */
+function fakeModel(reply: string | ((asked: number) => string) = "Halfway through moving billing to integer cents.") {
+	const asked: { role: string; content: string }[][] = [];
+	const model: DemoModel = {
+		async load(progress) {
+			progress(120e6, 300e6);
+		},
+		async generate(messages, text) {
+			asked.push(messages);
+			const r = typeof reply === "string" ? reply : reply(asked.length);
+			for (const piece of r.split(/(?<= )/)) text(piece);
+		},
+	};
+	return { model, asked };
+}
+
+test("a question at the input bar is answered by the model, streamed after Claude Code's bullet, and the bar comes back", async () => {
+	const { model } = fakeModel();
+	const t = new DemoTerm(80, null, () => {}, model);
+	await drain(t);
+	await t.write(new TextEncoder().encode("what are you working on?\r"));
+	const out = plain(await drain(t));
+	assert.match(out, /> what are you working on\?\r\n/);
+	assert.match(out, /● Halfway through moving billing to integer cents\./);
+	assert.doesNotMatch(out, /make migrate/, "a question does not answer the run's question");
+	assert.match(out, /❯ [^]*\? for shortcuts/, "the input bar is back");
+	await t.close();
+});
+
+test("the model's reply wraps at word breaks to the terminal's width, each further line indented under the bullet", async () => {
+	const cols = 40;
+	const reply = "The migration stores every amount as integer cents, so totals never drift by a fraction of a cent.\nThe tests pass.";
+	const t = new DemoTerm(cols, null, () => {}, fakeModel(reply).model);
+	await drain(t);
+	await t.write(new TextEncoder().encode("why cents?\r"));
+	const out = plain(await drain(t)).replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+	const said = out.slice(out.indexOf("● "), out.indexOf("─"));
+	const lines = said.split("\r\n").filter(Boolean);
+	assert.ok(lines.length > 3, said);
+	for (const l of lines) assert.ok([...l].length <= cols, `wider than ${cols}: ${l}`);
+	assert.match(lines[0], /^● The migration/);
+	for (const l of lines.slice(1)) assert.match(l, /^  \S/, `indented under the bullet: ${l}`);
+	assert.equal(lines.map((l) => l.slice(2)).join(" "), reply.replace("\n", " "), "every word, in order, none cut");
+	await t.close();
+});
+
+test("the model is told who it is and what came before: the demo agent on api-server, then the visitor's turns", async () => {
+	const { model, asked } = fakeModel((n) => (n === 1 ? "Moving billing to cents." : "Yes."));
+	const t = new DemoTerm(80, null, () => {}, model);
+	await drain(t);
+	await t.write(new TextEncoder().encode("what are you doing?\r"));
+	await drain(t);
+	await t.write(new TextEncoder().encode("is it done?\r"));
+	await drain(t);
+	const [system, ...turns] = asked[1];
+	assert.equal(system.role, "system");
+	assert.match(system.content, /example-org\/api-server/);
+	assert.match(system.content, /integer cents/);
+	assert.match(system.content, /never claim/i, "it is told not to claim what it did not do");
+	assert.deepEqual(turns, [
+		{ role: "user", content: "what are you doing?" },
+		{ role: "assistant", content: "Moving billing to cents." },
+		{ role: "user", content: "is it done?" },
+	]);
+	await t.close();
+});
+
+test("a long chat sends the model only its last few turns, so replies stay quick on a small model", async () => {
+	const { model, asked } = fakeModel("Ok.");
+	const t = new DemoTerm(80, null, () => {}, model);
+	await drain(t);
+	for (let i = 1; i <= 8; i++) {
+		await t.write(new TextEncoder().encode(`question ${i}\r`));
+		await drain(t);
+	}
+	const last = asked.at(-1)!;
+	assert.equal(last[0].role, "system");
+	assert.ok(last.length <= 7, `${last.length} messages`);
+	assert.deepEqual(last.at(-1), { role: "user", content: "question 8" });
+	assert.equal(last[1].role, "user", "the history starts at a visitor's turn");
+	await t.close();
+});
+
+test("the first message shows the model's download in the terminal, in dine's words; later ones go straight to the answer", async () => {
+	const t = new DemoTerm(80, null, () => {}, fakeModel("Hello.").model);
+	await drain(t);
+	await t.write(new TextEncoder().encode("hi\r"));
+	const first = plain(await drain(t));
+	assert.match(first, /Loading a small model in your browser, 120 MB of 300 MB/);
+	// The progress line is wiped before the answer takes its place.
+	assert.match(first, /300 MB[^]*\x1b\[2K[^]*● Hello\./);
+	await t.write(new TextEncoder().encode("again\r"));
+	assert.doesNotMatch(plain(await drain(t)), /Loading/);
+	await t.close();
+});
+
+test("when the model cannot run in this browser, one dim line says so and the scripted reply answers, then and after", async () => {
+	let tries = 0;
+	const broken: DemoModel = {
+		async load() {
+			tries++;
+			throw new Error("no WebGPU, and WebAssembly failed");
+		},
+		async generate() {},
+	};
+	const t = new DemoTerm(80, null, () => {}, broken);
+	await drain(t);
+	await t.write(new TextEncoder().encode("what are you doing?\r"));
+	const first = await drain(t);
+	assert.match(first, /\x1b\[2m[^\x1b]*could not run[^\x1b]*\x1b\[0m/, "one dim line says why");
+	assert.match(plain(first), /make migrate ENV=staging/, "the question's scripted run answers");
+	assert.match(plain(first), /❯ [^]*\? for shortcuts/);
+	await t.write(new TextEncoder().encode("and now?\r"));
+	const second = plain(await drain(t));
+	assert.match(second, /demo, so my replies here are scripted/);
+	assert.doesNotMatch(second, /could not run/, "said once");
+	assert.equal(tries, 1, "a model that failed is not loaded again");
 	await t.close();
 });
