@@ -13,8 +13,8 @@ harness-2       40       -     install,setup,harness_gemini,harness_opencode
 harness-3       40       -     install,setup,harness_pi,harness_antigravity
 lifecycle       20       -     install,setup,pause_resume_rm,reinstall,cred_swap
 audit-rollout   20       -     install,setup,net_audit,admission,guest_rollout
-# The steps that build and run this checkout's own tests, apart: each
-# compiles from ci's cached test build, and only signin_relay needs the base.
+# The steps that run this checkout's own tests, apart: each
+# runs the it job's test binary, and only signin_relay needs the base.
 signin          20       rust  install,setup,signin_relay
 relay           15       rust  install,relay_self_hosted
 sharing         15       rust  sharing,voice

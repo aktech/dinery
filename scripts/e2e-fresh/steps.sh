@@ -21,6 +21,18 @@ keyless() {
 	env -u ANTHROPIC_API_KEY -u OPENAI_API_KEY -u GEMINI_API_KEY -u DINE_E2E_GITHUB_TOKEN "$@"
 }
 
+# dine's `it` tests, given libtest's arguments, as cargo test runs them
+# (from crates/dine), without the accounts' keys. E2E_IT: the test binary
+# already built, unpacked in this checkout with the binaries it starts
+# (scripts/ci/test-pack.sh, as CI's it job packs it); else cargo builds it.
+it_tests() {
+	if [ -n "${E2E_IT:-}" ]; then
+		(cd "$E2E_REPO/crates/dine" && keyless "$E2E_IT" "$@")
+	else
+		(cd "$E2E_REPO" && keyless cargo test -q -p dine --locked --test it -- "$@")
+	fi
+}
+
 # The status word `dine ls` shows for agent $1 ("idle", "working", ...).
 agent_status() {
 	local out
@@ -200,7 +212,7 @@ step_device_admit() {
 # built from this checkout).
 step_signin_relay() {
 	cd "$E2E_REPO"
-	keyless cargo test -q -p dine --locked --test it -- --ignored --test-threads=1 e2e_signin::
+	it_tests --ignored --test-threads=1 e2e_signin::
 }
 
 # --- agents ---------------------------------------------------------------
@@ -455,7 +467,7 @@ step_relay_public() {
 # moves a machine onto it (scripts/e2e-relay.sh, from this checkout).
 step_relay_self_hosted() {
 	cd "$E2E_REPO"
-	keyless scripts/e2e-relay.sh
+	DINE_IT=${E2E_IT:-} keyless scripts/e2e-relay.sh
 }
 
 # --- voice ----------------------------------------------------------------
@@ -466,7 +478,7 @@ step_voice() {
 	need_env DINE_TEST_TTS_URL "a text-to-speech server, e.g. http://127.0.0.1:8095"
 	need_env DINE_TEST_WAV "a 16 kHz mono WAV of speech"
 	cd "$E2E_REPO"
-	keyless cargo test -q -p dine --locked --test it -- --ignored --nocapture voice_live::
+	it_tests --ignored --nocapture voice_live::
 }
 
 # --- sharing --------------------------------------------------------------
@@ -476,7 +488,7 @@ step_voice() {
 # against a stand-in msb).
 step_sharing() {
 	cd "$E2E_REPO"
-	keyless cargo test -q -p dine --locked --test it -- people::
+	it_tests people::
 }
 
 # --- update ---------------------------------------------------------------

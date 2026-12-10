@@ -12,9 +12,18 @@ cleanup() {
 	rm -rf "$tmp"
 }
 trap cleanup EXIT
+# DINE_IT: dine's `it` test binary already built, unpacked in this checkout
+# with target/debug/dine (scripts/ci/test-pack.sh); else cargo builds both.
+it_tests() {
+	if [ -n "${DINE_IT:-}" ]; then
+		(cd crates/dine && "$DINE_IT" "$@")
+	else
+		cargo test -p dine --test it -- "$@"
+	fi
+}
+[ -n "${DINE_IT:-}" ] || cargo build -q -p dine
 # The pinned iroh-relay, checked and unpacked the way `dine relay enable`
 # does. DINE_RELAY_TARBALL: a copy already downloaded (it is still checked).
-cargo build -q -p dine
 target/debug/dine relay fetch "$tmp" >/dev/null
 free_port() { python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])'; }
 access_port=$(free_port)
@@ -35,5 +44,5 @@ start_relay old "$old_port"
 start_relay new "$new_port"
 DINE_E2E_RELAY="http://127.0.0.1:$old_port" DINE_E2E_RELAY_NEW="http://127.0.0.1:$new_port" \
 	DINE_E2E_RELAY_ACCESS="127.0.0.1:$access_port" \
-	cargo test -p dine --test it -- --ignored --test-threads=1 e2e_relay:: "$@" ||
+	it_tests --ignored --test-threads=1 e2e_relay:: "$@" ||
 	{ cat "$tmp"/*.log; exit 1; }
