@@ -35,7 +35,10 @@ runs:
           !target/${{ inputs.profile }}/build/dine-guest
           !target/${{ inputs.profile }}/build/dine-web
         key: deps-${{ inputs.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Cargo.toml') }}
-        restore-keys: deps-${{ inputs.name }}-
+        # Then the newest part way build of the same dependencies, then any.
+        restore-keys: |
+          deps-${{ inputs.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Cargo.toml') }}-partial-
+          deps-${{ inputs.name }}-
     - id: ws
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:

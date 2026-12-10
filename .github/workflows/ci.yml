@@ -210,6 +210,7 @@ jobs:
           name: test-${{ matrix.group }}
           profile: debug
       - name: Build the tests
+        id: build
         env:
           GROUP: ${{ matrix.group }}
           PKGS: ${{ matrix.pkgs }}
@@ -242,6 +243,7 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/target-save
         with:
+          complete: ${{ steps.build.outcome == 'success' }}
           profile: debug
           deps-hit: ${{ steps.cache.outputs.deps-hit }}
           deps-key: ${{ steps.cache.outputs.deps-key }}
@@ -584,6 +586,7 @@ jobs:
           npm run build
           test -f dist/index.html
       - name: Build
+        id: build
         run: |
           set -euo pipefail
           mkdir -p target/ci-messages
@@ -599,6 +602,7 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/target-save
         with:
+          complete: ${{ steps.build.outcome == 'success' }}
           profile: edge
           deps-hit: ${{ steps.cache.outputs.deps-hit }}
           deps-key: ${{ steps.cache.outputs.deps-key }}

@@ -1,6 +1,14 @@
 name: target-save
-description: Saves what target-restore restored (same paths), on a push only; the dependencies' cache only when its key is new
+description: >-
+  Saves what target-restore restored (same paths), on a push only. The
+  dependencies' cache is saved under its key only when its key is new and
+  the build finished; a build stopped part way saves them under a key of
+  this run, which target-restore falls back to, so the next run carries on
+  without that partial set ever standing for the finished one.
 inputs:
+  complete:
+    description: Whether every build of the job finished
+    required: true
   profile:
     required: true
   deps-hit:
@@ -24,7 +32,7 @@ runs:
           !target/${{ inputs.profile }}/build/dine-proto
           !target/${{ inputs.profile }}/build/dine-guest
           !target/${{ inputs.profile }}/build/dine-web
-        key: ${{ inputs.deps-key }}
+        key: ${{ inputs.complete == 'true' && inputs.deps-key || format('{0}-partial-{1}-{2}', inputs.deps-key, github.run_id, github.run_attempt) }}
     - if: github.event_name == 'push'
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       continue-on-error: true
