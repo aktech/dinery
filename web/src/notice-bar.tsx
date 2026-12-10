@@ -8,7 +8,7 @@ import type { Dine } from "./dine";
 import type { Row } from "./model";
 import { agentNotices, askedLine, loadDismissed, saveDismissed, shown, summaryLine, type Notice } from "./notices";
 import type { AgentMessage } from "./types";
-import { Button, Icon } from "./ui";
+import { Button, Icon, toast } from "./ui";
 
 const ASK =
 	"Integrate and push your finished work now: merge or rebase each finished branch (worktrees included) into the branch you ship, commit what is uncommitted, run the tests, push, and remove worktrees you no longer need. Then stop.";
@@ -29,6 +29,7 @@ export function NoticeBar({ dine, row, onMoreMemory, compact, expanded }: { dine
 	const [dismissed, setDismissed] = useState(() => loadDismissed(agentId));
 	const [open, setOpen] = useState(!!expanded);
 	const [asked, setAsked] = useState<Asked | null>(null);
+	const [interrupting, setInterrupting] = useState<string | null>(null);
 	useEffect(() => setDismissed(loadDismissed(agentId)), [agentId]);
 	useEffect(() => {
 		if (!compact || !open) return;
@@ -68,6 +69,13 @@ export function NoticeBar({ dine, row, onMoreMemory, compact, expanded }: { dine
 		const queued = r?.result === "message_queued" ? r.id : null;
 		setAsked({ key: n.key, sending: false, id: queued, message: queued === null ? null : { id: queued, text, from: "", queued_ms: Date.now() } });
 	};
+	// Esc into its terminal: what its owner would press. No prompt is typed.
+	const interrupt = async (n: Notice) => {
+		setInterrupting(n.key);
+		const r = await dine.request(row.machine, { op: "interrupt", agent: agentId }).catch(() => null);
+		setInterrupting(null);
+		toast(r?.result === "ok" ? "Sent Esc to its terminal." : `Could not interrupt it${r?.result === "error" ? `: ${r.message}` : ""}.`, r?.result === "ok" ? "ok" : "bad");
+	};
 	const lines = open ? list : list.slice(0, 1);
 	const more = compact ? null : summaryLine(list);
 	const newest = list[0];
@@ -91,6 +99,11 @@ export function NoticeBar({ dine, row, onMoreMemory, compact, expanded }: { dine
 						{n.action === "ask_push" && sent?.id == null && (
 							<Button class="btn-quiet notice-act" busy={!!sent?.sending} disabled={!!sent?.sending} onClick={() => void ask(n, ASK)}>
 								Ask it to push
+							</Button>
+						)}
+						{n.action === "interrupt" && (
+							<Button class="btn-quiet notice-act" busy={interrupting === n.key} disabled={interrupting === n.key} onClick={() => void interrupt(n)}>
+								Interrupt
 							</Button>
 						)}
 						{n.action === "ask_continue" && n.prompt && sent?.id == null && (

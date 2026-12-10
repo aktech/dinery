@@ -419,7 +419,7 @@ function StateMark({ r }: { r: Row }) {
 
 function bucketOf(r: Row): Bucket {
 	const t = status(r).tone;
-	if (t === "needs") return "needs";
+	if (t === "needs" || t === "stalled") return "needs";
 	if (t === "working" || t === "starting") return "working";
 	if (t === "failed" || status(r).text === "Stopped") return "stopped";
 	return "idle";
@@ -985,8 +985,8 @@ function AgentRow({ dine, bulk, leaving, order, r, onOpen }: { dine: Dine; bulk:
 				</span>
 				<ListVitals usage={dine.states.get(r.machine.id)?.usage} workspace={r.workspace} />
 				<span class="c-status">
-					<span class={`ag-state ${st.tone === "failed" ? "failed" : b}`}>
-						<Glyph tone={b === "stopped" ? (st.tone === "failed" ? "failed" : "done") : b} />
+					<span class={`ag-state ${st.tone === "failed" || st.tone === "stalled" ? st.tone : b}`}>
+						<Glyph tone={st.tone === "stalled" ? "stalled" : b === "stopped" ? (st.tone === "failed" ? "failed" : "done") : b} />
 						{st.text}
 					</span>
 				</span>

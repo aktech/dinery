@@ -36,7 +36,7 @@ function rowOf(d: Dine, machine: MachineInfo, workspace: WorkspaceInfo, agent: A
 	return p ? { ...r, pending: p } : r;
 }
 
-const ORDER: Record<Tone, number> = { needs: 0, failed: 1, working: 2, starting: 3, idle: 4, done: 5 };
+const ORDER: Record<Tone, number> = { needs: 0, stalled: 1, failed: 2, working: 3, starting: 4, idle: 5, done: 6 };
 
 /** The agents the list and sidebar show: every row but Chrome profile sign-ins, which are not agents. */
 export function agentRows(d: Dine): Row[] {
@@ -97,7 +97,7 @@ export function status(r: Row, now = Date.now()): { text: string; tone: Tone } {
 	// dine's watchdog saw no progress: it is not working, whatever it last said.
 	// dine cannot see its program now: it keeps looking, and it is no crash.
 	if (r.agent.unseen_since && s.state !== "exited") return { text: "Checking", tone: "starting" };
-	if (r.agent.stalled_since && s.state !== "exited") return { text: "Stalled", tone: "needs" };
+	if (r.agent.stalled_since && s.state !== "exited") return { text: "Stalled", tone: "stalled" };
 	switch (s.state) {
 		case "starting":
 			return { text: "Starting", tone: "starting" };

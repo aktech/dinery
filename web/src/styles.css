@@ -1157,6 +1157,13 @@ button.tag-pill:focus-visible {
 	color: var(--danger-mark);
 }
 
+/* Stalled: says it works, but nothing moves. A failure's colour, its own mark. */
+.glyph.stalled {
+	color: var(--danger-mark);
+	width: 16px;
+	height: 16px;
+}
+
 /* On a line the marks are larger, needs you largest, then a failure. */
 .marker .glyph {
 	width: 18px;
@@ -1201,6 +1208,10 @@ button.tag-pill:focus-visible {
 }
 
 .state-word.failed {
+	color: var(--danger);
+}
+
+.state-word.stalled {
 	color: var(--danger);
 }
 
@@ -5602,6 +5613,10 @@ button.chrome-card:active {
 	color: var(--danger);
 }
 
+.pal-state.stalled {
+	color: var(--danger);
+}
+
 .pal-state.working {
 	color: var(--ink);
 }
@@ -7311,6 +7326,10 @@ h1 {
 	color: var(--danger);
 }
 
+.ag-state.stalled {
+	color: var(--danger);
+}
+
 .ag-act {
 	overflow: hidden;
 	color: var(--ink-3);
@@ -7857,6 +7876,10 @@ form.form > .field {
 }
 
 .state-dot.failed {
+	background: var(--danger);
+}
+
+.state-dot.stalled {
 	background: var(--danger);
 }
 

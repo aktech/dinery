@@ -266,10 +266,10 @@ export function KindTile({ brand, small }: { brand: Brand; small?: boolean }) {
 	);
 }
 
-export type Tone = "working" | "needs" | "idle" | "starting" | "failed" | "done";
+export type Tone = "working" | "needs" | "stalled" | "idle" | "starting" | "failed" | "done";
 
 /** Status as a pictogram, so it reads without colour too: one static circle family (docs/notes/state-marks.html, set
- * B). Needs you is an amber disc with an ink "!", the largest; working a half-filled ring; idle a ring; starting a
+ * B). Needs you is an amber disc with an ink "!", the largest; stalled a disc with a pause sign; working a half-filled ring; idle a ring; starting a
  * dashed ring; done (stopped) a disc with a stop square; failed a disc with a cross. Nothing loops: a mark that keeps
  * moving reads as "taking forever". With `changed` it plays its arrival once. */
 export function Glyph({ tone, changed }: { tone: Tone; changed?: number }) {
@@ -287,6 +287,8 @@ export function Glyph({ tone, changed }: { tone: Tone; changed?: number }) {
 				<circle cx="8" cy="11.3" r="1.05" class="dot" />
 			</>
 		),
+		// Stalled: a disc with a pause sign, the colour of a failure: it says it works, but nothing moves.
+		stalled: <path fill="currentColor" fill-rule="evenodd" d="M8 1.2a6.8 6.8 0 1 1 0 13.6a6.8 6.8 0 1 1 0-13.6zM5.6 5h1.7v6H5.6zM8.7 5h1.7v6H8.7z" />,
 		idle: <circle cx="8" cy="8" r="6" class="ring" fill="none" stroke="currentColor" stroke-width="1.6" />,
 		starting: <circle cx="8" cy="8" r="6" class="ring" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.6 2.1" />,
 		done: <path fill="currentColor" fill-rule="evenodd" d="M8 1.2a6.8 6.8 0 1 1 0 13.6a6.8 6.8 0 1 1 0-13.6zM6.6 5.6h2.8a1 1 0 0 1 1 1v2.8a1 1 0 0 1-1 1H6.6a1 1 0 0 1-1-1V6.6a1 1 0 0 1 1-1z" />,

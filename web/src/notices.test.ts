@@ -75,3 +75,13 @@ test("a turn cut short is a notice that says why and offers to ask it to continu
 	assert.equal(n.key, `cut_short:${cut_short.at_ms}`);
 	assert.deepEqual(agentNotices(agent({ cut_short, status: { state: "working" } }), workspace(), NOW), []);
 });
+
+test("a stalled agent's notice says why and offers Interrupt, which types no prompt", () => {
+	const why = "no progress for 12 minutes; tool `sleep 600` running";
+	const [n] = agentNotices(agent({ status: { state: "working" }, stalled_since: NOW - 720_000, stalled_why: why }), workspace(), NOW);
+	assert.equal(n.kind, "stalled");
+	assert.equal(n.action, "interrupt");
+	assert.equal(n.prompt, undefined);
+	assert.match(n.text, /^No progress for 12 minutes; tool `sleep 600` running\./);
+	assert.doesNotMatch(n.text, /restarts/);
+});

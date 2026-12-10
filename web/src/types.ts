@@ -62,6 +62,8 @@ export interface AgentInfo {
 	note?: string | null;
 	/** Since when dine's watchdog has seen no progress while it reports working, in Unix ms. */
 	stalled_since?: number | null;
+	/** Why it is stalled: "no progress for 12 minutes; tool `sleep 600` running". */
+	stalled_why?: string | null;
 	/** Since when dine cannot see its program: shown as checking, never as a crash. */
 	unseen_since?: number | null;
 	/** Finished work its sandbox holds on no remote while it is idle; absent when none. */
@@ -365,6 +367,8 @@ export type Request =
 	| { op: "inbox_read"; ids: string[] }
 	| { op: "recover"; workspace: string }
 	| { op: "send_message"; agent: string; text: string; now?: boolean }
+	/** Sends Esc to the agent's terminal, as its owner would: no prompt is typed. */
+	| { op: "interrupt"; agent: string }
 	| { op: "voice_get" }
 	| { op: "voice_set"; settings: VoiceSettings | null }
 	| { op: "voice_check" }
@@ -1437,7 +1441,7 @@ export type MachineSettings = {
 	lan_hosts: string[];
 	/** After an out-of-memory kill, dine doubles a sandbox's memory up to this (live only). Unset, never. */
 	memory_grow_max_mib?: number;
-	/** Minutes without output, hooks or CPU before a working agent is stalled; unset, 10. */
+	/** Minutes without progress before a working agent is stalled; unset, 3. */
 	stall_minutes?: number;
 	/** CPUs a new sandbox gets when none are named; unset, half the machine's (4 to 16). */
 	sandbox_cpus?: number;

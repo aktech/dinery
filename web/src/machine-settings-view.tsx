@@ -145,11 +145,11 @@ export function MachineSettingsPanel({ dine, m, fleet, children }: { dine: Dine;
 					<div class="field">
 						<label for={`${id}-stall`}>
 							<Icon.clock size={14} />
-							A working agent with no output, hooks or CPU is stalled after (minutes)
+							A working agent with no progress is stalled after (minutes)
 						</label>
-						<input id={`${id}-stall`} class="input mono" type="number" min="1" max="1440" step="1" inputMode="numeric" value={form.stallMinutes} onInput={field("stallMinutes")} placeholder="10" />
+						<input id={`${id}-stall`} class="input mono" type="number" min="1" max="1440" step="1" inputMode="numeric" value={form.stallMinutes} onInput={field("stallMinutes")} placeholder="3" />
 					</div>
-					<p class="hint">New sandboxes on {m.machine.name} get the hosts{fleet ? ", and new sandboxes on every machine the Pi models" : ""}; running ones keep what they have. Blank means none: Pi then starts on Claude. A private network is one this machine already joined (dine does not set it up): credentials that live in it, such as a database behind WireGuard, are used only from machines on it. The memory ceiling and the stall window apply to every sandbox here at once: dine doubles a sandbox's memory, up to the ceiling, when the kernel kills a process in it for want of memory, and starts a stalled agent again on its conversation.</p>
+					<p class="hint">New sandboxes on {m.machine.name} get the hosts{fleet ? ", and new sandboxes on every machine the Pi models" : ""}; running ones keep what they have. Blank means none: Pi then starts on Claude. A private network is one this machine already joined (dine does not set it up): credentials that live in it, such as a database behind WireGuard, are used only from machines on it. The memory ceiling and the stall window apply to every sandbox here at once: dine doubles a sandbox's memory, up to the ceiling, when the kernel kills a process in it for want of memory, and shows a working agent stalled once its screen (beyond its spinner and timer) and its running tool (CPU, writes) show no progress for the window. dine never types into a stalled agent; you may interrupt it.</p>
 					<div class="file-row">
 						<Button class="btn-primary" type="submit" busy={busy} disabled={busy} icon={Icon.check}>
 							Save

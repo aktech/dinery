@@ -236,7 +236,8 @@ test("the agent page says whether the sandbox's agents may start agents, off whe
 
 test("a stalled agent reads as stalled, not working; one dine gave up on needs you; a vanished one reads as lost", () => {
 	const r = row([], null, { state: "working" });
-	assert.deepEqual(status({ ...r, agent: { ...r.agent, stalled_since: 1 } }), { text: "Stalled", tone: "needs" });
+	// Its own badge: not working, and not the same as an agent waiting for an answer.
+	assert.deepEqual(status({ ...r, agent: { ...r.agent, stalled_since: 1 } }), { text: "Stalled", tone: "stalled" });
 	// dine cannot see its program (the sandbox did not answer): no crash, it keeps looking.
 	assert.deepEqual(status({ ...r, agent: { ...r.agent, unseen_since: 1 } }), { text: "Checking", tone: "starting" });
 	const crashed = row([], null, { state: "exited", code: 137 });

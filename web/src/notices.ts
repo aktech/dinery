@@ -16,7 +16,7 @@ export interface Notice {
 	title: string;
 	text: string;
 	at: number;
-	action?: "more_memory" | "ask_push" | "ask_continue";
+	action?: "more_memory" | "ask_push" | "ask_continue" | "interrupt";
 	/** What the action sends the agent, when it sends one of dine's words. */
 	prompt?: string;
 }
@@ -64,12 +64,14 @@ export function agentNotices(agent: AgentInfo, workspace: WorkspaceInfo, now: nu
 		});
 	}
 	if (agent.stalled_since) {
+		const why = agent.stalled_why ?? "no progress while it says it works";
 		out.push({
 			kind: "stalled",
 			key: `stalled:${agent.stalled_since}`,
 			title: "Stalled",
-			text: "No output and almost no CPU while it says it works; dine restarts it on its conversation if it stays so",
+			text: `${why.charAt(0).toUpperCase() + why.slice(1)}. Interrupt sends Esc, as you would; dine types nothing on its own.`,
 			at: agent.stalled_since,
+			action: "interrupt",
 		});
 	}
 	return out.sort((a, b) => b.at - a.at);
