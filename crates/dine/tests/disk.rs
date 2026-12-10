@@ -10,17 +10,21 @@ use dine_proto::{Request, Response};
 use std::time::{Duration, Instant};
 
 /// A world whose disk counts as low: the limit is far above any free space.
-fn low() -> World {
+/// dined's home folder, which it also looks under for the biggest
+/// folders, is `home`, an empty one of the test's, never the host's.
+fn low(home: &std::path::Path) -> World {
     World::start_with(vec![
         ("DINE_DISK_LOW_MIB".into(), "1000000000".into()),
         ("DINE_DISK_EVERY_MS".into(), "200".into()),
         ("DINE_DISK_BIGGEST_MS".into(), "500".into()),
+        ("HOME".into(), home.display().to_string()),
     ])
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_low_disk_is_told_to_the_owner_once_naming_the_biggest_folders() {
-    let w = low();
+    let home = common::TempDir::new("dine-disk-home");
+    let w = low(&home);
     // Something big in dined's state folder, to be named.
     let big = w.d.home.join("data/big-cache");
     std::fs::create_dir_all(&big).unwrap();
