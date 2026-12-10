@@ -1,6 +1,6 @@
 // Motion on the demo data (?demo=agents), desktop and phone: each check makes something happen (an agent's state
-// changes, a row leaves, a toast goes, a panel or dialog opens and closes) and looks at what moved. Motion plays on
-// such events only, never at a first draw.
+// changes, an agent starts, a row leaves, a toast goes, a panel or dialog opens and closes) and looks at what moved.
+// Motion plays on such events only, never at a first draw.
 // Usage: node motion.mjs <base-url>
 // CHROMIUM=/path/to/chromium uses that browser instead of Playwright's own.
 import { chromium } from "playwright";
@@ -60,6 +60,28 @@ for (const [w, h] of [
 	const loops = await stopped.evaluate((r) => r.querySelector(".glyph.changed").getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).length);
 	check(loops === 0, `${at}: the changed mark plays once, it does not loop`);
 
+	await p.close();
+}
+
+// Starting an agent: the setup screen rises in, and each step's words swap in as it begins.
+for (const [w, h] of [
+	[1440, 900],
+	[390, 844],
+]) {
+	const p = await browser.newPage({ viewport: { width: w, height: h } });
+	await p.goto(`${base}/new?demo=agents`);
+	await p.locator("textarea").first().fill("Fix the flaky checkout test");
+	await p.getByRole("button", { name: /Start agent/ }).click();
+	const screen = p.locator(".boot-screen");
+	await screen.waitFor();
+	check(await screen.evaluate((e) => e.getAnimations().some((a) => a.animationName === "m-rise")), `${w}px: the setup screen rises in`);
+	const lines = new Set();
+	for (let i = 0; i < 60 && lines.size < 2; i++) {
+		const t = await p.evaluate(() => document.querySelector(".boot-detail .m-swap")?.textContent);
+		if (t) lines.add(t);
+		await p.waitForTimeout(100);
+	}
+	check(lines.size >= 2, `${w}px: each step's words swap in (${[...lines].join(" / ")})`);
 	await p.close();
 }
 

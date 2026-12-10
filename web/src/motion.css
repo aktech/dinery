@@ -334,6 +334,13 @@
 	animation-delay: 60ms;
 }
 
+/* Starting an agent: the setup screen rises in as the form gives way, and a failure rises in where the steps were.
+   The live line's words swap as each step begins (new-agent.tsx, .m-swap). */
+.boot-screen,
+.boot-state {
+	animation: m-rise var(--m-med) var(--m-out) backwards;
+}
+
 /* Theme switch: a cross-fade of the whole page, not a flash. */
 ::view-transition-group(root) {
 	animation-duration: var(--m-slow);

@@ -2,6 +2,7 @@
 // use. One tap starts it, then a live checklist follows the sandbox boot.
 
 import { useEffect, useRef, useState } from "preact/hooks";
+import { useChanges } from "./motion";
 import type { Dine } from "./dine";
 import { brandOf } from "./brand";
 import type { ProjectSource } from "./types";
@@ -153,6 +154,10 @@ export function NewAgent({ dine, onStarted, fill = {}, onCancel: cancel }: { din
 	useEffect(() => {
 		if (started && workspace?.state === "running") onStarted(started.machine, started.agent);
 	}, [started, workspace?.state]);
+	// Running, the sandbox has no detail left; the terminal opens a moment later.
+	const bootDetail = workspace?.state === "running" ? "starting the agent" : (workspace?.detail ?? "creating the sandbox");
+	// Each step's words rise in as it begins.
+	const detailChanged = useChanges(bootDetail);
 	const [now, setNow] = useState(Date.now());
 	useEffect(() => {
 		if (!started || workspace?.state === "failed") return;
@@ -183,8 +188,7 @@ export function NewAgent({ dine, onStarted, fill = {}, onCancel: cancel }: { din
 	};
 	const install = p?.install === "on_demand" ? { name: p.name, seen: installSeen } : undefined;
 	if (started) {
-		// Running, the sandbox has no detail left; the terminal opens a moment later.
-		const detail = workspace?.state === "running" ? "starting the agent" : (workspace?.detail ?? "creating the sandbox");
+		const detail = bootDetail;
 		const took = elapsed(started.at, now);
 		const failed = workspace?.state === "failed";
 		return (
@@ -200,7 +204,9 @@ export function NewAgent({ dine, onStarted, fill = {}, onCancel: cancel }: { din
 						{!failed && (
 							<p class="boot-live">
 								<span class="boot-detail" aria-live="polite">
-									{detail.charAt(0).toUpperCase() + detail.slice(1)}
+									<span key={detailChanged} class={detailChanged ? "m-swap" : undefined}>
+										{detail.charAt(0).toUpperCase() + detail.slice(1)}
+									</span>
 								</span>
 								<span class="boot-time">{took}</span>
 							</p>
