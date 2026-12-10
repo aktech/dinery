@@ -51,6 +51,8 @@ const HOLD: Duration = Duration::from_millis(100);
 /// A plug-in that exited is started again for the next connection, but
 /// at most this often.
 pub const RESTART_AFTER: Duration = Duration::from_secs(2);
+/// The most sessions one plug-in process serves at once.
+pub const MAX_SESSIONS: usize = 64;
 /// The most lines of a plug-in's output dined logs.
 const MAX_LOG_LINES: usize = 1000;
 
@@ -160,11 +162,7 @@ impl Store {
                 if let Some(d) = to.parent() {
                     std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
                 }
-                let meta = std::fs::symlink_metadata(exec)
-                    .map_err(|e| format!("{}: {e}", exec.display()))?;
-                if !meta.is_file() {
-                    return Err(format!("{} is not a plain file", exec.display()));
-                }
+                let _ = std::fs::remove_file(&to);
                 copy_file(exec, &to)?;
             }
             let exec = tmp.join(&m.exec);
@@ -274,10 +272,28 @@ fn set_mode(p: &Path, mode: u32) -> Result<(), String> {
 
 /// Copies one plain file: its bytes, and whether it runs (nothing else of
 /// its mode: no setuid, nothing writable by others).
+/// It never follows a link: the file opened is the one checked and copied,
+/// even if the source folder changes meanwhile.
 fn copy_file(from: &Path, to: &Path) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    let meta = std::fs::metadata(from).map_err(|e| format!("{}: {e}", from.display()))?;
-    std::fs::copy(from, to).map_err(|e| format!("{}: {e}", from.display()))?;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let not_plain = || format!("{} is not a plain file", from.display());
+    let mut src = std::fs::File::options()
+        .read(true)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(from)
+        .map_err(|_| not_plain())?;
+    let meta = src
+        .metadata()
+        .map_err(|e| format!("{}: {e}", from.display()))?;
+    if !meta.is_file() {
+        return Err(not_plain());
+    }
+    let mut dst = std::fs::File::options()
+        .write(true)
+        .create_new(true)
+        .open(to)
+        .map_err(|e| format!("{}: {e}", to.display()))?;
+    std::io::copy(&mut src, &mut dst).map_err(|e| format!("{}: {e}", from.display()))?;
     let mode = match meta.permissions().mode() & 0o100 {
         0 => 0o600,
         _ => 0o700,
@@ -386,6 +402,21 @@ impl Grant {
     }
 }
 
+/// The grants a sandbox's plug-ins serve: those whose plug-in is installed
+/// here, and of two on one port the first. The sandbox's variables name
+/// these only.
+pub fn served(grants: &[Grant]) -> Vec<&Grant> {
+    let mut out: Vec<&Grant> = Vec::new();
+    for g in grants {
+        if let Some(p) = g.port()
+            && !out.iter().any(|o| o.port() == Some(p))
+        {
+            out.push(g);
+        }
+    }
+    out
+}
+
 /// What one sandbox connection did, recorded when it ends. Never a value.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Session {
@@ -432,24 +463,29 @@ impl Host {
                 false => i.kill("revoked: the credential was taken from the sandbox or changed"),
             }
         }
-        for g in grants {
-            if let Some(i) = kept.iter().position(|i| i.grant == g) {
+        let served = served(&grants);
+        for g in &grants {
+            if !served.iter().any(|s| std::ptr::eq(*s, g)) {
+                tracing::warn!(
+                    "sandbox {}: credential {} is not served: {}",
+                    g.sandbox,
+                    g.credential,
+                    match &g.plugin {
+                        Ok(i) => format!(
+                            "another credential of plug-in {} has its port",
+                            i.manifest.name
+                        ),
+                        Err(e) => e.clone(),
+                    }
+                );
+            }
+        }
+        for g in served {
+            if let Some(i) = kept.iter().position(|i| i.grant == *g) {
                 slots.push(kept.swap_remove(i));
                 continue;
             }
-            let taken = g
-                .port()
-                .is_some_and(|p| slots.iter().any(|i| i.grant.port() == Some(p)));
-            if taken {
-                tracing::warn!(
-                    "sandbox {}: credential {} is not served: another credential of plug-in {} has its port",
-                    g.sandbox,
-                    g.credential,
-                    g.plugin_name()
-                );
-                continue;
-            }
-            slots.push(Instance::start(g, self.log.clone()));
+            slots.push(Instance::start(g.clone(), self.log.clone()));
         }
     }
 
@@ -541,6 +577,9 @@ struct Instance {
     secrets: Vec<Vec<u8>>,
     tasks: Mutex<Vec<tokio::task::AbortHandle>>,
     started: std::time::Instant,
+    /// The last bytes it sent toward the sandbox, in any session: a secret
+    /// split across a pause or two sessions is found with them.
+    sent: Mutex<Vec<u8>>,
 }
 
 impl Instance {
@@ -576,6 +615,7 @@ impl Instance {
             secrets,
             tasks: Mutex::default(),
             started: std::time::Instant::now(),
+            sent: Mutex::default(),
         });
         let task = tokio::spawn({
             let i = i.clone();
@@ -598,6 +638,8 @@ impl Instance {
 
     /// Kills the process and ends its sessions, saying `why`.
     fn kill(&self, why: &str) {
+        // Words the plug-in may have chosen: never its secret.
+        let why = &self.reason(why);
         let first = self.state.send_if_modified(|s| match s {
             State::Dead(_) => false,
             _ => {
@@ -633,6 +675,17 @@ impl Instance {
     async fn run(self: Arc<Self>) -> Result<(), String> {
         let installed = self.grant.plugin.clone()?;
         let m = &installed.manifest;
+        // Checked again before every start, restarts too.
+        let dir = installed.dir.clone();
+        let now = tokio::task::spawn_blocking(move || digest(&dir))
+            .await
+            .map_err(|e| e.to_string())??;
+        if now != installed.digest {
+            return Err(format!(
+                "plug-in {} changed since it was installed: install it again (dine cred-plugin install)",
+                m.name
+            ));
+        }
         let conf = crate::confine::Confinement::new(&installed.dir)?;
         let (ours, theirs) = rustix::net::socketpair(
             rustix::net::AddressFamily::UNIX,
@@ -652,10 +705,11 @@ impl Instance {
             .stderr(std::process::Stdio::piped())
             .kill_on_drop(true);
         conf.apply(&mut cmd, vec![(theirs, SOCKET_FD)]);
-        let mut child = cmd.spawn().map_err(|e| format!("{}: {e}", m.exec))?;
-        // The child's end lives on in the Command's closure: gone with it,
-        // so the plug-in's exit closes the socket.
-        drop(cmd);
+        // The child's end lives on in the Command's closure, which the
+        // spawner drops: the plug-in's exit then closes the socket.
+        let mut child = crate::confine::spawn(cmd)
+            .await
+            .map_err(|e| format!("{}: {e}", m.exec))?;
         *self.pid.lock().unwrap() = child.id();
         for out in [
             child
@@ -782,6 +836,8 @@ impl Instance {
                     host,
                     port,
                 } => {
+                    // Asking for more, or for no open session, is not a
+                    // mistake a plug-in makes: it is stopped.
                     let allowed = match self.conns.lock().unwrap().get_mut(&conn) {
                         Some(c) if c.dials < MAX_DIALS => {
                             c.dials += 1;
@@ -792,17 +848,16 @@ impl Instance {
                         )),
                         None => Err("a connection is made only for an open session".to_string()),
                     };
+                    if let Err(e) = allowed {
+                        return self.kill(&format!("the plug-in broke the protocol: {e}"));
+                    }
                     let (i, ctl) = (self.clone(), ctl.clone());
                     let t = tokio::spawn(async move {
-                        let r = match allowed {
-                            Ok(()) => match i.manifest() {
-                                Some(m) => dial_upstream(m, &host, port).await,
-                                None => Err("no plug-in".into()),
-                            },
-                            Err(e) => Err(e),
+                        let r = match i.manifest() {
+                            Some(m) => dial_upstream(m, &host, port).await,
+                            None => Err("no plug-in".into()),
                         };
-                        let host: String =
-                            host.chars().filter(|c| !c.is_control()).take(255).collect();
+                        let host = i.reason(&host);
                         let line = match &r {
                             Ok(_) => format!("{host}:{port}"),
                             Err(e) => format!("refused {host}:{port}: {e}"),
@@ -830,7 +885,9 @@ impl Instance {
                             i.kill(&format!("dined could not answer the plug-in: {e}"));
                         }
                     });
-                    self.tasks.lock().unwrap().push(t.abort_handle());
+                    let mut tasks = self.tasks.lock().unwrap();
+                    tasks.retain(|t| !t.is_finished());
+                    tasks.push(t.abort_handle());
                 }
                 FromPlugin::End { conn, reason } => {
                     let reason = self.reason(&reason);
@@ -903,7 +960,15 @@ impl Instance {
         )
         .map_err(|e| e.to_string())?;
         let conn = self.next.fetch_add(1, Ordering::Relaxed);
-        self.conns.lock().unwrap().insert(conn, Conn::default());
+        {
+            let mut conns = self.conns.lock().unwrap();
+            if conns.len() >= MAX_SESSIONS {
+                return Err(format!(
+                    "a plug-in serves at most {MAX_SESSIONS} sessions at once"
+                ));
+            }
+            conns.insert(conn, Conn::default());
+        }
         let _forget = Forget(self.clone(), conn);
         ctl.send(&ToPlugin::Conn { conn }, Some(theirs.as_fd()))
             .await
@@ -918,7 +983,7 @@ impl Instance {
             let _ = state.wait_for(|s| matches!(s, State::Dead(_))).await;
         };
         let leaked = tokio::select! {
-            r = carry(io, plug, &self.secrets, counts.clone()) => r,
+            r = carry(io, plug, &self.secrets, &self.sent, counts.clone()) => r,
             _ = dead => Ok(()),
         };
         s.bytes_from_client = counts.0.load(Ordering::Relaxed);
@@ -1026,14 +1091,27 @@ pub fn scrub(line: &str, secrets: &[Vec<u8>]) -> String {
 /// metadata service among them); to loopback only when the upstream
 /// names the machine itself (`loopback`).
 pub fn address_allowed(ip: std::net::IpAddr, loopback: bool) -> bool {
-    use std::net::IpAddr;
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
     let ip = match ip {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map_or(ip, IpAddr::V4),
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            // NAT64 (64:ff9b::/96 and 64:ff9b:1::/48): the IPv4 address
+            // in its last 32 bits is where it goes.
+            None if v6.segments()[..2] == [0x64, 0xff9b] => {
+                let o = v6.octets();
+                IpAddr::V4(Ipv4Addr::new(o[12], o[13], o[14], o[15]))
+            }
+            None => ip,
+        },
         v4 => v4,
     };
+    // Cloud metadata services outside the link-local range.
+    let metadata_v4 = [Ipv4Addr::new(100, 100, 100, 200)];
+    let metadata_v6: [Ipv6Addr; 1] = [Ipv6Addr::new(0xfd00, 0xec2, 0, 0, 0, 0, 0, 0x254)];
     match ip {
         IpAddr::V4(a) => {
             !(a.is_unspecified()
+                || metadata_v4.contains(&a)
                 || a.octets()[0] == 0
                 || a.is_multicast()
                 || a.is_broadcast()
@@ -1042,6 +1120,7 @@ pub fn address_allowed(ip: std::net::IpAddr, loopback: bool) -> bool {
         }
         IpAddr::V6(a) => {
             !(a.is_unspecified()
+                || metadata_v6.contains(&a)
                 || a.is_multicast()
                 || (a.segments()[0] & 0xffc0) == 0xfe80
                 || (a.is_loopback() && !loopback))
@@ -1094,6 +1173,7 @@ async fn carry<IO>(
     io: IO,
     plug: tokio::net::UnixStream,
     secrets: &[Vec<u8>],
+    sent: &Mutex<Vec<u8>>,
     counts: Arc<(AtomicU64, AtomicU64)>,
 ) -> Result<(), ()>
 where
@@ -1120,6 +1200,14 @@ where
     let _up = AbortOnDrop(up);
     let mut buf = vec![0u8; 64 * 1024];
     let mut held: Vec<u8> = Vec::new();
+    let longest = secrets.iter().map(Vec::len).max().unwrap_or(0);
+    // Bytes that went to the sandbox: kept, the last `longest - 1` of them.
+    let went = |bytes: &[u8]| {
+        let mut s = sent.lock().unwrap();
+        s.extend_from_slice(bytes);
+        let over = s.len().saturating_sub(longest.saturating_sub(1));
+        s.drain(..over);
+    };
     loop {
         let read = match held.is_empty() {
             true => Ok(pr.read(&mut buf).await),
@@ -1132,12 +1220,14 @@ where
                 if cw.write_all(&held).await.is_err() {
                     return Ok(());
                 }
+                went(&held);
                 counts.1.fetch_add(held.len() as u64, Ordering::Relaxed);
                 held.clear();
                 continue;
             }
             Ok(Ok(0)) | Ok(Err(_)) => {
                 let _ = cw.write_all(&held).await;
+                went(&held);
                 counts.1.fetch_add(held.len() as u64, Ordering::Relaxed);
                 let _ = cw.shutdown().await;
                 return Ok(());
@@ -1145,9 +1235,11 @@ where
             Ok(Ok(n)) => n,
         };
         held.extend_from_slice(&buf[..n]);
+        let mut window = sent.lock().unwrap().clone();
+        window.extend_from_slice(&held);
         if secrets
             .iter()
-            .any(|s| held.windows(s.len()).any(|w| w == s.as_slice()))
+            .any(|s| window.windows(s.len()).any(|w| w == s.as_slice()))
         {
             return Err(());
         }
@@ -1160,6 +1252,7 @@ where
         if cw.write_all(&held[..send]).await.is_err() {
             return Ok(());
         }
+        went(&held[..send]);
         counts.1.fetch_add(send as u64, Ordering::Relaxed);
         held.drain(..send);
     }
@@ -1284,6 +1377,47 @@ impl Ctl {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn g(credential: &str, port: Option<u16>) -> Grant {
+        Grant {
+            credential: credential.into(),
+            sandbox: "sb".into(),
+            placeholder: "p".into(),
+            plugin: match port {
+                Some(port) => Ok(Installed {
+                    manifest: Manifest {
+                        manifest: 1,
+                        name: "redis".into(),
+                        protocol: "redis".into(),
+                        exec: "x".into(),
+                        port,
+                        fields: vec![],
+                        upstreams: vec![],
+                        env: None,
+                        url: None,
+                        description: None,
+                    },
+                    dir: PathBuf::new(),
+                    digest: String::new(),
+                }),
+                None => Err("not installed".into()),
+            },
+            fields: BTreeMap::new(),
+            secrets: BTreeMap::new(),
+        }
+    }
+
+    #[test]
+    fn of_grants_on_one_port_only_the_first_is_served() {
+        let all = [
+            g("a", Some(6379)),
+            g("b", Some(6379)),
+            g("c", None),
+            g("d", Some(6380)),
+        ];
+        let names: Vec<&str> = served(&all).iter().map(|g| g.credential.as_str()).collect();
+        assert_eq!(names, ["a", "d"]);
+    }
 
     #[test]
     fn only_the_end_that_begins_a_secret_is_held() {

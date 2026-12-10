@@ -52,6 +52,9 @@ mod other {
     pub fn landlock_abi() -> Option<u32> {
         None
     }
+    pub async fn spawn(mut cmd: tokio::process::Command) -> std::io::Result<tokio::process::Child> {
+        cmd.spawn()
+    }
 }
 #[cfg(not(target_os = "linux"))]
 pub use other::*;
@@ -63,6 +66,8 @@ mod linux {
     use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
     use std::path::Path;
 
+    /// The most memory a plug-in writes to (RLIMIT_DATA).
+    const MAX_MEMORY: u64 = 2 << 30;
     const CREATE_RULESET_VERSION: u32 = 1;
     const RULE_PATH_BENEATH: u32 = 1;
 
@@ -294,11 +299,24 @@ mod linux {
             if libc::getppid() as u32 != parent {
                 libc::_exit(1);
             }
-            let none = libc::rlimit {
-                rlim_cur: 0,
-                rlim_max: 0,
+            // A core limit of 1, not 0: a core_pattern pipe (apport) ignores
+            // 0 and refuses only 1; a file needs a page or more.
+            let core = libc::rlimit {
+                rlim_cur: 1,
+                rlim_max: 1,
             };
-            if libc::setrlimit(libc::RLIMIT_CORE, &none) < 0 {
+            if libc::setrlimit(libc::RLIMIT_CORE, &core) < 0 {
+                return last();
+            }
+            // Its memory, bounded: a plug-in that buffers or spawns threads
+            // without end fails, not the machine. RLIMIT_DATA counts what
+            // it writes (heap, thread stacks), not address space glibc only
+            // reserves (64 MiB per thread's arena), which RLIMIT_AS would.
+            let memory = libc::rlimit {
+                rlim_cur: MAX_MEMORY,
+                rlim_max: MAX_MEMORY,
+            };
+            if libc::setrlimit(libc::RLIMIT_DATA, &memory) < 0 {
                 return last();
             }
             let files = libc::rlimit {
@@ -381,14 +399,38 @@ mod linux {
             SYS_connect,
             SYS_bind,
             SYS_listen,
-            // Other processes: their memory, descriptors and signals.
+            // Other processes: their memory, descriptors, limits,
+            // scheduling and signals.
             SYS_ptrace,
             SYS_process_vm_readv,
             SYS_process_vm_writev,
+            SYS_process_madvise,
+            SYS_process_mrelease,
             SYS_pidfd_open,
             SYS_pidfd_getfd,
             SYS_pidfd_send_signal,
             SYS_tkill,
+            SYS_kcmp,
+            SYS_get_robust_list,
+            SYS_move_pages,
+            SYS_migrate_pages,
+            SYS_setpriority,
+            SYS_ioprio_set,
+            // Files' modes, owners, times, attributes and lengths, which
+            // Landlock leaves alone (lengths before ABI 3).
+            SYS_fchmod,
+            SYS_fchmodat,
+            SYS_fchown,
+            SYS_fchownat,
+            SYS_utimensat,
+            SYS_setxattr,
+            SYS_lsetxattr,
+            SYS_fsetxattr,
+            SYS_removexattr,
+            SYS_lremovexattr,
+            SYS_fremovexattr,
+            SYS_truncate,
+            SYS_ftruncate,
             // Kernel interfaces that widen what it can reach.
             SYS_io_uring_setup,
             SYS_io_uring_enter,
@@ -419,67 +461,201 @@ mod linux {
             SYS_finit_module,
             SYS_delete_module,
         ];
+        // Newer calls libc may not name: fchmodat2, setxattrat,
+        // removexattrat (the same numbers on both architectures).
+        v.extend([452, 463, 466]);
         #[cfg(target_arch = "x86_64")]
-        v.extend([SYS_fork, SYS_vfork]);
+        v.extend([
+            SYS_fork,
+            SYS_vfork,
+            SYS_chmod,
+            SYS_chown,
+            SYS_lchown,
+            SYS_utime,
+            SYS_utimes,
+            SYS_futimesat,
+        ]);
         v
+    }
+
+    /// A value a rule compares an argument with.
+    #[derive(Clone, Copy)]
+    enum Val {
+        K(u32),
+        /// The child's own pid, known only after the fork.
+        Pid,
+        /// Its negative: its process group, which `setsid` made its pid.
+        NegPid,
+    }
+
+    /// What a rule does when the argument is one of its values.
+    #[derive(Clone, Copy, PartialEq)]
+    enum When {
+        /// Allowed only then; refused otherwise.
+        AllowIf,
+        /// Refused only then; allowed otherwise.
+        RefuseIf,
+    }
+
+    struct Prog {
+        f: Vec<libc::sock_filter>,
+        pid: Vec<usize>,
+        neg: Vec<usize>,
+    }
+
+    impl Prog {
+        fn ret(&mut self, k: u32) {
+            self.f.push(ins(RET_K, 0, 0, k));
+        }
+
+        /// System call `nr` with its argument `arg` (low 32 bits) checked
+        /// against `vals`. The accumulator holds the call's number before
+        /// and after (each call has one rule, which returns).
+        fn rule(&mut self, nr: libc::c_long, arg: u32, when: When, vals: &[Val]) {
+            let k = vals.len();
+            // The block: load, k compares, two returns.
+            self.f.push(ins(JEQ_K, 0, (k + 3) as u8, nr as u32));
+            self.f.push(ins(LD_W_ABS, 0, 0, OFF_ARG0 + 8 * arg));
+            for (i, v) in vals.iter().enumerate() {
+                let at = self.f.len();
+                let kk = match v {
+                    Val::K(x) => *x,
+                    Val::Pid => {
+                        self.pid.push(at);
+                        0
+                    }
+                    Val::NegPid => {
+                        self.neg.push(at);
+                        0
+                    }
+                };
+                // A match jumps over the rest and the first return.
+                self.f.push(ins(JEQ_K, (k - i) as u8, 0, kk));
+            }
+            let (no_match, matched) = match when {
+                When::AllowIf => (errno(libc::EPERM), RET_ALLOW),
+                When::RefuseIf => (RET_ALLOW, errno(libc::EPERM)),
+            };
+            self.ret(no_match);
+            self.ret(matched);
+        }
+    }
+
+    fn errno(e: i32) -> u32 {
+        RET_ERRNO | (e as u32 & 0xffff)
     }
 
     /// The seccomp program, and where the child's pid and its negative go.
     fn seccomp_filter() -> (Vec<libc::sock_filter>, Vec<usize>, Vec<usize>) {
-        let errno = |e: i32| RET_ERRNO | (e as u32 & 0xffff);
-        let mut f = vec![
-            ins(LD_W_ABS, 0, 0, OFF_ARCH),
-            ins(JEQ_K, 1, 0, ARCH),
-            ins(RET_K, 0, 0, RET_KILL_PROCESS),
-            ins(LD_W_ABS, 0, 0, OFF_NR),
-        ];
+        use Val::*;
+        use When::*;
+        let mut p = Prog {
+            f: vec![
+                ins(LD_W_ABS, 0, 0, OFF_ARCH),
+                ins(JEQ_K, 1, 0, ARCH),
+                ins(RET_K, 0, 0, RET_KILL_PROCESS),
+                ins(LD_W_ABS, 0, 0, OFF_NR),
+            ],
+            pid: Vec::new(),
+            neg: Vec::new(),
+        };
         // x32 system calls on x86_64: none.
         #[cfg(target_arch = "x86_64")]
         {
-            f.push(ins(JGE_K, 0, 1, 0x4000_0000));
-            f.push(ins(RET_K, 0, 0, errno(libc::EPERM)));
+            p.f.push(ins(JGE_K, 0, 1, 0x4000_0000));
+            p.ret(errno(libc::EPERM));
         }
         for nr in refused() {
-            f.push(ins(JEQ_K, 0, 1, nr as u32));
-            f.push(ins(RET_K, 0, 0, errno(libc::EPERM)));
+            p.f.push(ins(JEQ_K, 0, 1, nr as u32));
+            p.ret(errno(libc::EPERM));
         }
         // clone3 hides its flags behind a pointer: refused as unknown, so
         // libc falls back to clone, whose flags are checked below.
-        f.push(ins(JEQ_K, 0, 1, libc::SYS_clone3 as u32));
-        f.push(ins(RET_K, 0, 0, errno(libc::ENOSYS)));
+        p.f.push(ins(JEQ_K, 0, 1, libc::SYS_clone3 as u32));
+        p.ret(errno(libc::ENOSYS));
         // clone: a thread only, never another process.
-        f.push(ins(JEQ_K, 0, 4, libc::SYS_clone as u32));
-        f.push(ins(LD_W_ABS, 0, 0, OFF_ARG0));
-        f.push(ins(JSET_K, 0, 1, libc::CLONE_THREAD as u32));
-        f.push(ins(RET_K, 0, 0, RET_ALLOW));
-        f.push(ins(RET_K, 0, 0, errno(libc::EPERM)));
-        let mut pid = Vec::new();
-        let mut neg = Vec::new();
-        // kill: itself (its pid, its group as 0 or -pid) only.
-        f.push(ins(JEQ_K, 0, 6, libc::SYS_kill as u32));
-        f.push(ins(LD_W_ABS, 0, 0, OFF_ARG0));
-        pid.push(f.len());
-        f.push(ins(JEQ_K, 2, 0, 0));
-        f.push(ins(JEQ_K, 1, 0, 0));
-        neg.push(f.len());
-        f.push(ins(JEQ_K, 0, 1, 0));
-        f.push(ins(RET_K, 0, 0, RET_ALLOW));
-        f.push(ins(RET_K, 0, 0, errno(libc::EPERM)));
-        // tgkill and the queued signals: to its own threads only.
+        p.f.push(ins(JEQ_K, 0, 4, libc::SYS_clone as u32));
+        p.f.push(ins(LD_W_ABS, 0, 0, OFF_ARG0));
+        p.f.push(ins(JSET_K, 0, 1, libc::CLONE_THREAD as u32));
+        p.ret(RET_ALLOW);
+        p.ret(errno(libc::EPERM));
+        // Signals: to itself only (its pid, or its group as 0 or -pid).
+        p.rule(libc::SYS_kill, 0, AllowIf, &[Pid, K(0), NegPid]);
         for nr in [
             libc::SYS_tgkill,
             libc::SYS_rt_sigqueueinfo,
             libc::SYS_rt_tgsigqueueinfo,
         ] {
-            f.push(ins(JEQ_K, 0, 4, nr as u32));
-            f.push(ins(LD_W_ABS, 0, 0, OFF_ARG0));
-            pid.push(f.len());
-            f.push(ins(JEQ_K, 0, 1, 0));
-            f.push(ins(RET_K, 0, 0, RET_ALLOW));
-            f.push(ins(RET_K, 0, 0, errno(libc::EPERM)));
+            p.rule(nr, 0, AllowIf, &[Pid]);
         }
-        f.push(ins(RET_K, 0, 0, RET_ALLOW));
-        (f, pid, neg)
+        // Limits and scheduling: its own only (pid 0 or its pid).
+        for nr in [
+            libc::SYS_prlimit64,
+            libc::SYS_sched_setaffinity,
+            libc::SYS_sched_setscheduler,
+            libc::SYS_sched_setparam,
+            libc::SYS_sched_setattr,
+        ] {
+            p.rule(nr, 0, AllowIf, &[K(0), Pid]);
+        }
+        // Signals on I/O to another process: F_SETOWN, F_SETSIG,
+        // F_SETOWN_EX; FIOSETOWN, SIOCSPGRP, and TIOCSTI (typing into a
+        // terminal).
+        p.rule(libc::SYS_fcntl, 1, RefuseIf, &[K(8), K(10), K(15)]);
+        p.rule(
+            libc::SYS_ioctl,
+            1,
+            RefuseIf,
+            &[K(0x8901), K(0x8902), K(0x5412)],
+        );
+        // prctl: never undoing what was set here (the death signal, being
+        // dumpable), letting another process trace it, or changing its
+        // memory map's description or reaping.
+        p.rule(
+            libc::SYS_prctl,
+            0,
+            RefuseIf,
+            &[K(1), K(4), K(0x5961_6d61), K(35), K(36)],
+        );
+        p.ret(RET_ALLOW);
+        (p.f, p.pid, p.neg)
+    }
+
+    /// Starts `cmd` (made with `Confinement::apply`) from one thread that
+    /// lives as long as dined: the death signal a child asks for fires
+    /// when the thread that forked it ends, which must be dined's end, not
+    /// a runtime thread's.
+    pub async fn spawn(mut cmd: tokio::process::Command) -> std::io::Result<tokio::process::Child> {
+        type Job = (
+            tokio::process::Command,
+            tokio::runtime::Handle,
+            tokio::sync::oneshot::Sender<std::io::Result<tokio::process::Child>>,
+        );
+        static SPAWNER: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Sender<Job>>> =
+            std::sync::OnceLock::new();
+        let tx = SPAWNER.get_or_init(|| {
+            let (tx, rx) = std::sync::mpsc::channel::<Job>();
+            std::thread::Builder::new()
+                .name("dine-plugin-spawner".into())
+                .spawn(move || {
+                    while let Ok((mut cmd, handle, reply)) = rx.recv() {
+                        let _in = handle.enter();
+                        let _ = reply.send(cmd.spawn());
+                    }
+                })
+                .expect("a thread");
+            std::sync::Mutex::new(tx)
+        });
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        let handle = tokio::runtime::Handle::current();
+        cmd.kill_on_drop(true);
+        tx.lock()
+            .unwrap()
+            .send((cmd, handle, reply))
+            .map_err(|_| std::io::Error::other("the plug-in spawner stopped"))?;
+        answer
+            .await
+            .map_err(|_| std::io::Error::other("the plug-in spawner stopped"))?
     }
 
     #[cfg(test)]
@@ -550,6 +726,102 @@ print("pair ok")
             ] {
                 assert!(text.contains(line), "{line:?} not in:\n{text}");
             }
+        }
+
+        /// What a plug-in could do to other processes of the owner's user
+        /// or to the owner's files besides signals: all refused.
+        #[tokio::test]
+        async fn a_confined_process_touches_no_other_process_or_file_metadata() {
+            let own = temp("seccomp2");
+            std::fs::write(own.join("f"), "x").unwrap();
+            let o = confined_python(
+                &own,
+                r#"
+import ctypes, errno, fcntl, os, resource, socket, struct
+def refused(f):
+    try:
+        f()
+    except OSError as e:
+        return e.errno == errno.EPERM
+    return False
+ppid = os.getppid()
+a, b = socket.socketpair()
+print("setown", refused(lambda: fcntl.fcntl(a.fileno(), fcntl.F_SETOWN, ppid)))
+print("setsig", refused(lambda: fcntl.fcntl(a.fileno(), 10, 9)))
+print("fiosetown", refused(lambda: fcntl.ioctl(a.fileno(), 0x8901, struct.pack("i", ppid))))
+print("prlimit-parent", refused(lambda: resource.prlimit(ppid, resource.RLIMIT_NOFILE)))
+resource.prlimit(0, resource.RLIMIT_NOFILE)
+resource.prlimit(os.getpid(), resource.RLIMIT_NOFILE)
+print("prlimit-self ok")
+print("setpriority", refused(lambda: os.setpriority(os.PRIO_PROCESS, ppid, 10)))
+print("affinity-parent", refused(lambda: os.sched_setaffinity(ppid, {0})))
+print("chmod", refused(lambda: os.chmod("f", 0o777)))
+print("chown", refused(lambda: os.chown("f", os.getuid(), os.getgid())))
+print("utime", refused(lambda: os.utime("f", (0, 0))))
+print("truncate", refused(lambda: os.truncate("f", 0)))
+print("setxattr", refused(lambda: os.setxattr("f", "user.x", b"1")))
+libc = ctypes.CDLL(None, use_errno=True)
+r = libc.prctl(1, 0, 0, 0, 0)
+print("pdeathsig", r == -1 and ctypes.get_errno() == errno.EPERM)
+r = libc.prctl(4, 1, 0, 0, 0)
+print("dumpable", r == -1 and ctypes.get_errno() == errno.EPERM)
+print("core", resource.getrlimit(resource.RLIMIT_CORE) == (1, 1))
+print("data", resource.getrlimit(resource.RLIMIT_DATA)[0] <= 2 << 30)
+"#,
+            )
+            .await;
+            let text = out(&o);
+            for line in [
+                "setown True",
+                "setsig True",
+                "fiosetown True",
+                "prlimit-parent True",
+                "prlimit-self ok",
+                "setpriority True",
+                "affinity-parent True",
+                "chmod True",
+                "chown True",
+                "utime True",
+                "truncate True",
+                "setxattr True",
+                "pdeathsig True",
+                "dumpable True",
+                "core True",
+                "data True",
+            ] {
+                assert!(text.contains(line), "{line:?} not in:\n{text}");
+            }
+        }
+
+        /// A plug-in dies with dined, not with the thread that started it:
+        /// a short-lived thread starting one leaves it running.
+        #[tokio::test(flavor = "multi_thread")]
+        async fn a_confined_process_outlives_the_thread_that_asked_for_it() {
+            let own = temp("thread");
+            let handle = tokio::runtime::Handle::current();
+            let own2 = own.clone();
+            let child = std::thread::spawn(move || {
+                handle.block_on(async {
+                    let mut cmd = tokio::process::Command::new("/bin/sleep");
+                    cmd.arg("30").kill_on_drop(true);
+                    Confinement::new(&own2).unwrap().apply(&mut cmd, Vec::new());
+                    spawn(cmd).await.unwrap()
+                })
+            })
+            .join()
+            .unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            let pid = child.id().expect("still running");
+            let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).unwrap();
+            assert!(
+                !stat
+                    .rsplit(')')
+                    .next()
+                    .unwrap()
+                    .trim_start()
+                    .starts_with('Z'),
+                "{stat}"
+            );
         }
 
         /// Landlock is what keeps a plug-in out of the owner's files. A

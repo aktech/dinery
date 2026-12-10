@@ -1203,7 +1203,7 @@ fn db_env(grants: &[pg_proxy::Grant]) -> String {
 fn plugin_env(grants: &[crate::cred_plugin::Grant]) -> String {
     let mut lines: Vec<String> = Vec::new();
     let mut set: Vec<String> = Vec::new();
-    for g in grants {
+    for g in crate::cred_plugin::served(grants) {
         let Ok(i) = &g.plugin else { continue };
         let (Some(env), Some(url)) = (
             &i.manifest.env,

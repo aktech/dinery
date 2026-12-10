@@ -152,17 +152,6 @@ async fn audit(w: &World, ws: &WorkspaceId) -> Vec<dine_proto::audit::Entry> {
     }
 }
 
-async fn wait_audit(w: &World, ws: &WorkspaceId, n: usize) -> Vec<dine_proto::audit::Entry> {
-    let deadline = Instant::now() + Duration::from_secs(10);
-    loop {
-        let log = audit(w, ws).await;
-        if log.len() >= n || Instant::now() > deadline {
-            return log;
-        }
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
-}
-
 fn new_agent(w: &World) -> dine_proto::AgentId {
     w.d.new_agent(&[
         "--agent",
@@ -217,14 +206,24 @@ async fn a_redis_credential_logs_in_through_its_plugin_until_revoked() {
     assert!(!redis::contains(c.received(), redis::AGENT_PASS));
     drop(c);
 
-    let log = wait_audit(&w, &a.workspace, 1).await;
-    let s = log
-        .iter()
-        .find(|e| e.service == "redis")
-        .unwrap_or_else(|| panic!("{log:?}"));
+    // The session's line, found by what it did: something else on the
+    // machine (a port scanner) may have connected too.
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let s = loop {
+        let log = audit(&w, &a.workspace).await;
+        if let Some(s) = log.iter().find(|e| e.resource.contains("refused CONFIG")) {
+            break s.clone();
+        }
+        assert!(Instant::now() < deadline, "{log:#?}");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(s.service, "redis");
     assert_eq!(s.credential, "cache");
     assert_eq!(s.action, "session");
-    assert!(s.resource.contains("refused CONFIG"), "{s:?}");
+    assert!(
+        s.resource.contains(&format!("to 127.0.0.1:{}", r.port)),
+        "{s:?}"
+    );
 
     // Another sandbox has a placeholder of its own, which this one refuses.
     let port_b = next_port(&w.msb, 6379);

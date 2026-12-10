@@ -24,7 +24,7 @@ const SECRET: &str = "real-plugin-secret-5d1c9e77";
 /// from the client, asks dined for that connection and relays one
 /// exchange; `self` writes its own arguments and environment.
 const FAKE: &str = r#"#!/usr/bin/env python3
-import json, os, socket, sys, threading
+import json, os, socket, sys, threading, time
 s = socket.socket(fileno=3)
 lock = threading.Lock()
 def send(m):
@@ -64,6 +64,19 @@ def handle(conn, fd):
             c.sendall(b"echo:" + data)
     elif mode == "leak":
         c.sendall(b"your login is " + secret.encode() + b"\n")
+        c.recv(10)
+    elif mode == "slowleak":
+        # Half the secret, a pause past dined's hold, then the rest.
+        half = len(secret) // 2
+        c.sendall(b"a" * 100 + secret[:half].encode())
+        time.sleep(0.4)
+        c.sendall(secret[half:].encode() + b"\n")
+        c.recv(10)
+    elif mode == "baddial":
+        send({"type": "dial", "dial": 1, "conn": 999999, "host": "127.0.0.1", "port": 1})
+        c.recv(10)
+    elif mode == "badmsg":
+        send({"type": "x-" + secret})
         c.recv(10)
     elif mode == "self":
         c.sendall(json.dumps({"argv": sys.argv, "env": dict(os.environ)}).encode())
@@ -466,6 +479,10 @@ fn a_name_reaches_no_loopback_link_local_or_unspecified_address() {
         "255.255.255.255",
         "::ffff:127.0.0.1",
         "::ffff:169.254.169.254",
+        "fd00:ec2::254",
+        "100.100.100.200",
+        "64:ff9b::a9fe:a9fe",
+        "64:ff9b::7f00:1",
     ] {
         assert!(!address_allowed(ip(a), false), "{a}");
     }
@@ -608,4 +625,123 @@ async fn a_plugin_that_exits_is_started_again_for_the_next_connection_but_not_in
     let got = String::from_utf8(read_all(&mut c).await).unwrap();
     let second: u32 = got.strip_prefix("pid:").unwrap().parse().unwrap();
     assert_ne!(first, second);
+}
+
+#[tokio::test]
+async fn a_secret_split_by_a_pause_is_still_cut_off() {
+    let mut r = rig();
+    r.store
+        .install(
+            &plugin_src("fake", 7600, &["127.0.0.1:1".into()]),
+            &Install::default(),
+        )
+        .unwrap();
+    r.host.set(vec![grant(&r.store, "fake", "slowleak")]);
+    let pid = pid_of(&r.host, "cache").await;
+    let mut c = connect(&r.host, 7600);
+    let got = read_all(&mut c).await;
+    let text = String::from_utf8_lossy(&got);
+    assert!(!text.contains(SECRET), "{text}");
+    let s = next_session(&mut r).await;
+    assert!(s.end.contains("secret"), "{}", s.end);
+    wait_dead(pid).await;
+}
+
+#[tokio::test]
+async fn a_plugin_dialing_for_no_session_or_saying_nonsense_is_stopped_without_its_secret_in_the_log()
+ {
+    for mode in ["baddial", "badmsg"] {
+        let mut r = rig();
+        r.store
+            .install(
+                &plugin_src("fake", 7600, &["127.0.0.1:1".into()]),
+                &Install::default(),
+            )
+            .unwrap();
+        r.host.set(vec![grant(&r.store, "fake", mode)]);
+        let pid = pid_of(&r.host, "cache").await;
+        let mut c = connect(&r.host, 7600);
+        read_all(&mut c).await;
+        let s = next_session(&mut r).await;
+        assert!(s.end.contains("protocol"), "{mode}: {}", s.end);
+        assert!(!s.end.contains(SECRET), "{mode}: {}", s.end);
+        wait_dead(pid).await;
+        // And the next connection's refusal says why, without it too.
+        let mut c = connect(&r.host, 7600);
+        read_all(&mut c).await;
+        let s = next_session(&mut r).await;
+        assert!(!s.end.contains(SECRET), "{mode}: {}", s.end);
+    }
+}
+
+#[tokio::test]
+async fn a_plugin_changed_after_install_is_not_started_again() {
+    let mut r = rig();
+    r.store
+        .install(
+            &plugin_src("fake", 7600, &["127.0.0.1:1".into()]),
+            &Install::default(),
+        )
+        .unwrap();
+    r.host.set(vec![grant(&r.store, "fake", "crash")]);
+    let first = pid_of(&r.host, "cache").await;
+    let mut c = connect(&r.host, 7600);
+    read_all(&mut c).await;
+    next_session(&mut r).await;
+    wait_dead(first).await;
+    let dir = r.store.get("fake").unwrap().dir;
+    std::fs::write(dir.join("fake.py"), "#!/bin/sh\nexit 0\n").unwrap();
+    tokio::time::sleep(dine::cred_plugin::RESTART_AFTER).await;
+    let mut c = connect(&r.host, 7600);
+    assert!(read_all(&mut c).await.is_empty());
+    let s = next_session(&mut r).await;
+    assert!(
+        s.end.contains("changed since it was installed"),
+        "{}",
+        s.end
+    );
+}
+
+#[test]
+fn installing_never_follows_a_link_to_the_program() {
+    let r = rig();
+    let src = plugin_src("fake", 7600, &["127.0.0.1:1".into()]);
+    let link = temp("link").join("prog");
+    std::os::unix::fs::symlink("/etc/passwd", &link).unwrap();
+    let e = r
+        .store
+        .install(
+            &src,
+            &Install {
+                exec: Some(link),
+                ..Default::default()
+            },
+        )
+        .unwrap_err();
+    assert!(e.contains("plain file"), "{e}");
+}
+
+#[tokio::test]
+async fn a_plugin_serves_at_most_its_share_of_sessions_at_once() {
+    let mut r = rig();
+    r.store
+        .install(
+            &plugin_src("fake", 7600, &["127.0.0.1:1".into()]),
+            &Install::default(),
+        )
+        .unwrap();
+    r.host.set(vec![grant(&r.store, "fake", "echo")]);
+    pid_of(&r.host, "cache").await;
+    let mut open = Vec::new();
+    for _ in 0..dine::cred_plugin::MAX_SESSIONS {
+        let mut c = connect(&r.host, 7600);
+        c.write_all(b"x").await.unwrap();
+        let mut b = [0u8; 6];
+        c.read_exact(&mut b).await.unwrap();
+        open.push(c);
+    }
+    let mut extra = connect(&r.host, 7600);
+    assert!(read_all(&mut extra).await.is_empty());
+    let s = next_session(&mut r).await;
+    assert!(s.end.contains("at most"), "{}", s.end);
 }
