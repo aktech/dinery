@@ -44,7 +44,16 @@ if getattr(im, "n_frames", 1) > 1:
         tall.paste(f, (0, inset))
         frames.append(put(tall))
         durs.append(f.info.get("duration", 80))
-    frames[0].save(dst, save_all=True, append_images=frames[1:], duration=durs, loop=0, disposal=2, optimize=True)
+    # A GIF pixel is either fully shown or fully clear: the soft shadow would turn into a black box, so it goes, and
+    # everything outside the phone body is clear.
+    gif = []
+    for f in frames:
+        a = f.split()[3].point(lambda v: 255 if v >= 250 else 0)
+        rgb = f.convert("RGB").quantize(255, dither=Image.Dither.NONE)
+        rgb.paste(255, mask=Image.eval(a, lambda v: 255 - v))
+        rgb.info["transparency"] = 255
+        gif.append(rgb)
+    gif[0].save(dst, save_all=True, append_images=gif[1:], duration=durs, loop=0, disposal=2, transparency=255, optimize=True)
 else:
     put = body(im.width, im.height, island=False)
     out = put(im)
