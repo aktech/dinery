@@ -976,6 +976,9 @@ pub struct CredentialInfo {
     /// Set for a cloud account (AWS, GCP, Azure), used through dined.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cloud: Option<cloud::CloudSpec>,
+    /// Set for a credential a plug-in serves (see [`cred_plugin`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<cred_plugin::CredInfo>,
 }
 
 fn default_engine() -> String {
@@ -1658,6 +1661,42 @@ pub enum Request {
         read_only: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         statement_timeout_ms: Option<u64>,
+        #[serde(default)]
+        tags: Vec<String>,
+    },
+    /// Installs the credential plug-in in folder `dir`, a path on this
+    /// machine (see [`cred_plugin`]): its files are copied in and pinned.
+    /// `name`, `port` and `upstreams` replace the manifest's; `exec` is a
+    /// program to put at the manifest's `exec`. The owner at the machine
+    /// only. Replies `CredPlugins` with it.
+    CredPluginInstall {
+        dir: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        name: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        port: Option<u16>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        upstreams: Option<Vec<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exec: Option<String>,
+    },
+    /// Removes plug-in `name` from this machine, killing every process of
+    /// it and their sessions. The owner at the machine only. Replies `Ok`.
+    CredPluginRemove {
+        name: String,
+    },
+    /// The plug-ins installed on this machine. Replies `CredPlugins`.
+    CredPluginList,
+    /// Stores a credential served by plug-in `plugin`: `fields` are its
+    /// plain fields, `secrets` its secret ones, sealed on the control plane
+    /// and never sent back. Checked against the plug-in's manifest on a
+    /// machine that has it installed. Replies `Credentials` with it.
+    CredPluginAdd {
+        name: String,
+        plugin: String,
+        #[serde(default)]
+        fields: std::collections::BTreeMap<String, String>,
+        secrets: std::collections::BTreeMap<String, String>,
         #[serde(default)]
         tags: Vec<String>,
     },
@@ -2868,6 +2907,10 @@ pub enum Response {
     },
     Credentials {
         credentials: Vec<CredentialInfo>,
+    },
+    /// A machine's credential plug-ins.
+    CredPlugins {
+        plugins: Vec<cred_plugin::PluginInfo>,
     },
     /// A sandbox's audit log, oldest first.
     Audit {

@@ -22,6 +22,7 @@ mod chrome;
 mod cloud;
 mod connectors;
 mod control;
+mod cred_plugins;
 mod delegate;
 mod device_pairing;
 pub(crate) use device_pairing::VOUCHED_BY;
@@ -1110,6 +1111,8 @@ impl Daemon {
             Principal::Client(k) => Some(*k),
             _ => None,
         };
+        // A plug-in credential is checked against the plug-in installed here.
+        self.cred_plugin_check(&req)?;
         // The fleet's state is on the control plane: a worker asks it.
         if !self.is_control_plane() && control::for_control_plane(&req) {
             return self.to_control_plane(req, p).await;
@@ -1522,6 +1525,24 @@ impl Daemon {
                 p,
             )?,
             r @ Request::DbAdd { .. } => self.db_add(r, p)?,
+            r @ Request::CredPluginAdd { .. } => self.cred_plugin_add(r, p)?,
+            Request::CredPluginList => self.cred_plugin_list(),
+            Request::CredPluginRemove { name } => self.cred_plugin_remove(&name).await?,
+            Request::CredPluginInstall {
+                dir,
+                name,
+                port,
+                upstreams,
+                exec,
+            } => {
+                let o = crate::cred_plugin::Install {
+                    name,
+                    port,
+                    upstreams,
+                    exec: exec.map(std::path::PathBuf::from),
+                };
+                self.cred_plugin_install(&dir, o).await?
+            }
             Request::DbGuard {
                 name,
                 read_only,

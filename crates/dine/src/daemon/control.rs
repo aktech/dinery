@@ -917,6 +917,7 @@ pub(super) fn for_control_plane(r: &Request) -> bool {
             | CloudAdd { .. }
             | DbAdd { .. }
             | DbGuard { .. }
+            | CredPluginAdd { .. }
             | SshKeyPin { .. }
             | SshKeyUnpin { .. }
             | SshUseList { .. }
@@ -1223,6 +1224,9 @@ impl Daemon {
             Request::AgentDefStart { id, prompt, files } => {
                 self.agent_def_start(&id, prompt, files, &p, &machine).await
             }
+            // Checked against the plug-in on the worker, where it is
+            // installed: this machine may not have it.
+            r @ Request::CredPluginAdd { .. } => self.cred_plugin_add(r, &p),
             other => self.handle(other, &p).await,
         }
     }

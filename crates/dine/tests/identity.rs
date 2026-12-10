@@ -339,6 +339,7 @@ fn the_cli_calls_a_credential_by_its_account_never_by_its_id() {
         ssh: None,
         kube: None,
         db: None,
+        plugin: None,
         cloud: None,
     };
     let mut gh = cred("github");

@@ -301,6 +301,12 @@ pub fn label(c: &dine_proto::CredentialInfo) -> String {
     if let Some(d) = &c.db {
         return format!("Postgres {} on {}", d.database, d.host);
     }
+    if let Some(p) = &c.plugin {
+        return match p.fields.get("host") {
+            Some(h) => format!("{} on {h} (plug-in)", p.plugin),
+            None => format!("{} (plug-in)", p.plugin),
+        };
+    }
     let service = match c.identity.as_ref().map(|i| i.kind) {
         Some(IdentityKind::Github) => "GitHub",
         Some(IdentityKind::Claude) => "Claude",

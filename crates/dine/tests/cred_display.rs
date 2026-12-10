@@ -252,6 +252,7 @@ fn the_cli_calls_a_cloud_account_by_its_name() {
         ssh: None,
         kube: None,
         db: None,
+        plugin: None,
         cloud: Some(CloudSpec::Aws {
             access_key_id: KEY_ID.into(),
             role_arn: None,

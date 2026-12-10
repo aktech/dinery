@@ -51,6 +51,11 @@ pub struct Credential {
     /// ever gets; a sandbox logs in to dined's proxy with a placeholder.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub db: Option<Database>,
+    /// Set for a credential a plug-in serves (`crate::cred_plugin`):
+    /// `value` is then its secret fields as a JSON object, which only the
+    /// plug-in ever gets; a sandbox logs in to it with a placeholder.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<PluginCred>,
     /// Set for a cloud account: `value` is then the AWS secret access key,
     /// the GCP service account's JSON key as base64, or the Azure client
     /// secret, which no sandbox ever gets.
@@ -117,6 +122,22 @@ pub fn for_worker(c: Credential) -> Credential {
         None => c,
     }
 }
+
+/// What a plug-in credential holds besides its secrets.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
+pub struct PluginCred {
+    /// The plug-in that serves it.
+    pub plugin: String,
+    /// Its fields that are not secret.
+    #[serde(default)]
+    pub fields: std::collections::BTreeMap<String, String>,
+}
+
+/// The `env` of a plug-in credential: it names the kind, never a variable.
+pub const PLUGIN_ENV: &str = "DINE_CRED_PLUGIN";
+
+/// The most bytes of a plug-in credential's secrets, as JSON.
+const MAX_PLUGIN_VALUE: usize = 64 * 1024;
 
 /// The variable each cloud account names, one per provider in a sandbox.
 pub fn cloud_env(spec: &dine_proto::cloud::CloudSpec) -> &'static str {
@@ -372,7 +393,17 @@ impl Credential {
     /// Whether dined uses it for the sandbox itself (an SSH key, a
     /// cluster): it is never an msb secret and has no account to check.
     pub fn brokered(&self) -> bool {
-        self.ssh.is_some() || self.kube.is_some() || self.db.is_some() || self.cloud.is_some()
+        self.ssh.is_some()
+            || self.kube.is_some()
+            || self.db.is_some()
+            || self.cloud.is_some()
+            || self.plugin.is_some()
+    }
+
+    /// A plug-in credential's secret fields.
+    pub fn plugin_secrets(&self) -> Option<std::collections::BTreeMap<String, String>> {
+        self.plugin.as_ref()?;
+        serde_json::from_str(&self.value).ok()
     }
 
     /// The database dined's proxy logs in to, and its guard, for a database.
@@ -585,6 +616,9 @@ pub fn check(c: &Credential) -> Result<(), VaultError> {
             Err(VaultError::BadValue)
         };
     }
+    if let Some(p) = &c.plugin {
+        return check_plugin(c, p);
+    }
     if let Some(d) = &c.db {
         let ok = c.env == DB_ENV
             && c.hosts.is_empty()
@@ -651,6 +685,48 @@ pub fn check(c: &Credential) -> Result<(), VaultError> {
         }
     }
     Ok(())
+}
+
+/// A plug-in credential's form: what its manifest says of it is checked
+/// where the plug-in is installed (`Manifest::check_values`).
+fn check_plugin(c: &Credential, p: &PluginCred) -> Result<(), VaultError> {
+    use dine_proto::cred_plugin::{MAX_FIELD, MAX_FIELDS, MAX_SECRET};
+    let name_ok = |k: &String| {
+        (1..=32).contains(&k.len())
+            && k.starts_with(|c: char| c.is_ascii_lowercase())
+            && k.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    };
+    let secrets = c.plugin_secrets();
+    let ok = c.env == PLUGIN_ENV
+        && c.hosts.is_empty()
+        && c.headers.is_empty()
+        && c.oauth.is_none()
+        && c.ssh.is_none()
+        && c.kube.is_none()
+        && c.db.is_none()
+        && c.cloud.is_none()
+        && dine_proto::cred_plugin::check_name(&p.plugin).is_ok()
+        && p.fields.len() <= MAX_FIELDS
+        && p.fields
+            .iter()
+            .all(|(k, v)| name_ok(k) && v.len() <= MAX_FIELD && !v.contains(char::is_control))
+        && c.value.len() <= MAX_PLUGIN_VALUE
+        && !c.value.contains(['\n', '\r', '\0'])
+        && secrets.as_ref().is_some_and(|s| {
+            !s.is_empty()
+                && s.len() <= MAX_FIELDS
+                && s.iter().all(|(k, v)| {
+                    name_ok(k)
+                        && !p.fields.contains_key(k)
+                        && !v.is_empty()
+                        && v.len() <= MAX_SECRET
+                })
+        });
+    match ok {
+        true => Ok(()),
+        false => Err(VaultError::BadValue),
+    }
 }
 
 fn check_kube(c: &Credential, k: &KubeCluster) -> Result<(), VaultError> {

@@ -800,6 +800,18 @@ impl Daemon {
 
     /// What `scope` sees of credential `c`: never a value or token.
     pub(super) fn cred_info(&self, c: Credential, scope: &crate::scope::Scope) -> CredentialInfo {
+        // Only the names of its secrets.
+        let plugin_info = c
+            .plugin
+            .as_ref()
+            .map(|p| dine_proto::cred_plugin::CredInfo {
+                plugin: p.plugin.clone(),
+                fields: p.fields.clone(),
+                secrets: c
+                    .plugin_secrets()
+                    .map(|s| s.into_keys().collect())
+                    .unwrap_or_default(),
+            });
         CredentialInfo {
             added: self.vault.added(&c.name),
             grant_by_default: c.granted_by_default(),
@@ -845,6 +857,7 @@ impl Daemon {
                 read_only: d.read_only,
                 statement_timeout_ms: d.statement_timeout_ms,
             }),
+            plugin: plugin_info,
             ssh: c.ssh.map(|k| dine_proto::ssh::SshKeyInfo {
                 fingerprint: crate::ssh_key::PrivateKey::from_value(&c.value)
                     .map(|p| p.fingerprint())

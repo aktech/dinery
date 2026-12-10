@@ -404,6 +404,14 @@ pub fn authorize(p: &Principal, r: &Request, now: u64) -> bool {
         // owner takes at the machine (docs/self-hosting.md).
         (Principal::Owner, LanApp { .. }) => true,
         (Principal::Client(_) | Principal::LanOpen, LanApp { .. }) => false,
+        // A credential plug-in is a program that runs on the machine with
+        // real secrets: installing or removing one is the owner's at the
+        // machine, like mounting a host folder.
+        (Principal::Owner, CredPluginInstall { .. } | CredPluginRemove { .. }) => true,
+        (
+            Principal::Client(_) | Principal::LanOpen,
+            CredPluginInstall { .. } | CredPluginRemove { .. },
+        ) => false,
         (
             Principal::Client(_) | Principal::LanOpen,
             UpdatePolicy {
@@ -478,6 +486,10 @@ pub fn authorize(p: &Principal, r: &Request, now: u64) -> bool {
             | DbAdd { .. }
             | DbGuard { .. }
             | DbTest { .. }
+            // Like a database: a credential of the asker's, checked
+            // against a plug-in the owner installed.
+            | CredPluginAdd { .. }
+            | CredPluginList
             | SshKeyPin { .. }
             | SshKeyUnpin { .. }
             | SshUseList { .. }

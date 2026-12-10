@@ -393,6 +393,9 @@ pub struct Session {
     pub ended_ms: u64,
     pub bytes_from_client: u64,
     pub bytes_to_client: u64,
+    /// Each upstream connection the plug-in asked for: `host:port`, or
+    /// `refused host:port: why`.
+    pub upstreams: Vec<String>,
     /// How it ended, in plain words.
     pub end: String,
 }
@@ -516,6 +519,8 @@ enum State {
 struct Conn {
     dials: u32,
     end: Option<String>,
+    /// Each connection asked for, as `Session::upstreams` keeps it.
+    upstreams: Vec<String>,
 }
 
 /// One plug-in process, serving one credential for one sandbox.
@@ -777,6 +782,15 @@ impl Instance {
                             },
                             Err(e) => Err(e),
                         };
+                        let host: String =
+                            host.chars().filter(|c| !c.is_control()).take(255).collect();
+                        let line = match &r {
+                            Ok(_) => format!("{host}:{port}"),
+                            Err(e) => format!("refused {host}:{port}: {e}"),
+                        };
+                        if let Some(c) = i.conns.lock().unwrap().get_mut(&conn) {
+                            c.upstreams.push(line);
+                        }
                         let sent = match &r {
                             Ok(s) => {
                                 ctl.send(&ToPlugin::Dialed { dial, error: None }, Some(s.as_fd()))
@@ -890,6 +904,15 @@ impl Instance {
         };
         s.bytes_from_client = counts.0.load(Ordering::Relaxed);
         s.bytes_to_client = counts.1.load(Ordering::Relaxed);
+        let upstreams = || {
+            self.conns
+                .lock()
+                .unwrap()
+                .get(&conn)
+                .map(|c| c.upstreams.clone())
+                .unwrap_or_default()
+        };
+        s.upstreams = upstreams();
         if leaked.is_err() {
             let why = "cut off: the plug-in wrote its secret toward the sandbox";
             self.kill(why);
@@ -900,13 +923,14 @@ impl Instance {
         }
         // The plug-in says how it ended just before it closes: wait a moment.
         for _ in 0..25 {
-            if let Some(end) = self
+            let end = self
                 .conns
                 .lock()
                 .unwrap()
                 .get(&conn)
-                .and_then(|c| c.end.clone())
-            {
+                .and_then(|c| c.end.clone());
+            if let Some(end) = end {
+                s.upstreams = upstreams();
                 return Ok(end);
             }
             tokio::time::sleep(Duration::from_millis(20)).await;

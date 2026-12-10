@@ -326,6 +326,24 @@ fn every_request() -> Vec<Request> {
             prompt: None,
             files: vec![],
         },
+        Request::CredPluginInstall {
+            dir: "/srv/plugins/redis".into(),
+            name: None,
+            port: None,
+            upstreams: None,
+            exec: None,
+        },
+        Request::CredPluginRemove {
+            name: "redis".into(),
+        },
+        Request::CredPluginList,
+        Request::CredPluginAdd {
+            name: "cache".into(),
+            plugin: "redis".into(),
+            fields: Default::default(),
+            secrets: Default::default(),
+            tags: vec![],
+        },
         Request::CredAddOauth {
             name: "google".into(),
             env: "GOOGLE_WORKSPACE_CLI_TOKEN".into(),
@@ -421,6 +439,9 @@ fn owners_and_clients_control_agents_but_never_send_sign_in_or_fleet_requests() 
                     | Request::SetRelay { .. }
                     // Has dined make an HTTPS request to a host of the caller's choice.
                     | Request::RelayReach { .. }
+                    // Runs a program on the machine with real secrets.
+                    | Request::CredPluginInstall { .. }
+                    | Request::CredPluginRemove { .. }
             );
             let expected = !only_for_others && (!owner_only || p == Principal::Owner);
             assert_eq!(authorize(&p, &r, 0), expected, "{p:?} {r:?}");
@@ -546,6 +567,17 @@ fn host_trust_actions_are_for_the_local_owner_only() {
         },
         Request::CreateInvite,
         Request::Join { token: "t".into() },
+        // A credential plug-in runs on the machine with real secrets.
+        Request::CredPluginInstall {
+            dir: "/srv/plugins/redis".into(),
+            name: None,
+            port: None,
+            upstreams: None,
+            exec: None,
+        },
+        Request::CredPluginRemove {
+            name: "redis".into(),
+        },
     ] {
         assert!(authorize(&Principal::Owner, &r, 0), "{r:?}");
         assert!(!authorize(&client, &r, 0), "a device must not {r:?}");
@@ -581,6 +613,8 @@ fn lan_open_has_a_devices_rights_and_no_owner_only_action() {
                 | Request::FromSandbox { .. }
                 | Request::FileBlob { .. }
                 | Request::NotifyRelay { .. }
+                | Request::CredPluginInstall { .. }
+                | Request::CredPluginRemove { .. }
                 | Request::UpdatePolicy {
                     change: dine_proto::PolicyChange::Mount { .. },
                     ..

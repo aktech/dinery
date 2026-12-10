@@ -271,6 +271,8 @@ jobs:
           set -euo pipefail
           for f in tests-*.tar.zst guest-for-tests.tar.zst; do tar -I zstd -xf "$f"; done
           export DINE_TEST_GUEST_BIN=$PWD/target/debug/dine-guest
+          # Built with the others group, as dine-cred-plugin's tests run it.
+          export DINE_TEST_REDIS_PLUGIN_BIN=$PWD/target/debug/dine-redis-plugin
           scripts/ci/test-shard.sh "$SHARD" "$SHARDS" tests-dine-lib.list tests-dine-bins.list tests-dine-it.list tests-others.list
 
   guest:

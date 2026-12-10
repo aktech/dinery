@@ -43,6 +43,9 @@ struct Grants {
     cookies: Vec<(u16, Arc<crate::cookie_proxy::CookieProxy>)>,
     /// The tokens dine's API guard puts in (`crate::api_guard`).
     guard: Vec<crate::api_guard::Swap>,
+    /// The credentials plug-ins serve (`crate::cred_plugin`), each on its
+    /// plug-in's port.
+    plugins: Vec<crate::cred_plugin::Grant>,
 }
 
 impl Grants {
@@ -64,6 +67,7 @@ impl Grants {
         .filter_map(|(p, on)| on.then_some(p))
         .chain(self.cookies.iter().map(|(p, _)| *p))
         .chain((!self.guard.is_empty()).then_some(crate::api_guard::PORT))
+        .chain(self.plugins.iter().filter_map(|g| g.port()))
         .collect()
     }
 }
@@ -81,6 +85,7 @@ struct Servers {
     azure: std::sync::Mutex<Option<(String, Arc<azure::Endpoint>)>>,
     cookies: std::sync::Mutex<Vec<(u16, Arc<crate::cookie_proxy::CookieProxy>)>>,
     guard: Arc<crate::api_guard::Guard>,
+    plugins: Arc<crate::cred_plugin::Host>,
     audit: PathBuf,
     ws: WorkspaceId,
     /// Who the sandbox belongs to, for the network audit log.
@@ -130,6 +135,8 @@ impl Servers {
         let kube_log = log(&audit, &ws);
         let aws_log = log(&audit, &ws);
         let db_log = log(&audit, &ws);
+        let plugin_log = log(&audit, &ws);
+        let plugin_ws = ws.clone();
         let db_ws = ws.clone();
         let db_targets: Arc<std::sync::Mutex<std::collections::HashMap<String, String>>> =
             Arc::default();
@@ -168,6 +175,21 @@ impl Servers {
                 },
             ))),
             db_targets,
+            plugins: Arc::new(crate::cred_plugin::Host::new(Box::new(
+                move |s: crate::cred_plugin::Session| {
+                    // Never a value: a session record holds none.
+                    tracing::info!(
+                        sandbox = %plugin_ws,
+                        credential = %s.credential,
+                        plugin = %s.plugin,
+                        bytes_in = s.bytes_from_client,
+                        bytes_out = s.bytes_to_client,
+                        "plug-in session: {}",
+                        s.end
+                    );
+                    plugin_log(plugin_entry(&s));
+                },
+            ))),
             azure: std::sync::Mutex::new(None),
             cookies: Default::default(),
             guard,
@@ -216,6 +238,7 @@ impl Servers {
         }
         *self.cookies.lock().unwrap() = g.cookies;
         self.guard.set(g.guard);
+        self.plugins.set(g.plugins);
         let mut azure = self.azure.lock().unwrap();
         match g.azure {
             None => {
@@ -289,6 +312,7 @@ impl Servers {
                 Err(e) => tracing::debug!("a sandbox's TLS to dine's API guard: {e}"),
             },
             GCP_PORT => self.gcp.serve(io).await,
+            p if self.plugins.ports().contains(&p) => self.plugins.serve(p, io).await,
             AZURE_PORT => {
                 let e = self.azure.lock().unwrap().as_ref().map(|(_, e)| e.clone());
                 if let Some(e) = e {
@@ -344,6 +368,8 @@ async fn refuse(
         DB_PORT => pg_proxy::unavailable(io, &message).await,
         // TLS under the guard's own identity: the client sees a closed call.
         crate::api_guard::PORT => {}
+        // A plug-in's port speaks the plug-in's protocol: a closed call.
+        p if !SERVICE_PORTS.contains(&p) => {}
         _ => {
             let body = serde_json::json!({
                 "error": "service_unavailable",
@@ -386,6 +412,33 @@ fn db_entry(s: &pg_proxy::Session, target: &str) -> Entry {
             "{target}: {} statement{} in {secs} s, {} bytes in and {} out; {}",
             s.statements,
             if s.statements == 1 { "" } else { "s" },
+            s.bytes_from_client,
+            s.bytes_to_client,
+            s.end
+        ),
+        path: String::new(),
+        status: None,
+        refused,
+    }
+}
+
+/// One plug-in session as the sandbox's audit log keeps it.
+fn plugin_entry(s: &crate::cred_plugin::Session) -> Entry {
+    let secs = s.ended_ms.saturating_sub(s.started_ms).div_ceil(1000);
+    let refused =
+        (s.end.starts_with("refused") || s.end.starts_with("cut off")).then(|| s.end.clone());
+    Entry {
+        at: s.started_ms / 1000,
+        service: s.protocol.clone(),
+        credential: s.credential.clone(),
+        action: "session".into(),
+        resource: format!(
+            "plug-in {}{}: {secs} s, {} bytes in and {} out; {}",
+            s.plugin,
+            match s.upstreams.is_empty() {
+                true => String::new(),
+                false => format!(" to {}", s.upstreams.join(", ")),
+            },
             s.bytes_from_client,
             s.bytes_to_client,
             s.end
@@ -547,7 +600,84 @@ impl Daemon {
             },
             cookies: self.cookie_proxies(w),
             guard: crate::policy::guard_swaps(&w.policy, &held)?,
+            plugins: self.plugin_grants(w, &held)?,
         })
+    }
+
+    /// The credentials plug-ins serve for sandbox `w`, each with the
+    /// plug-in as installed on this machine, or why it is not.
+    fn plugin_grants(
+        &self,
+        w: &Workspace,
+        held: &[Credential],
+    ) -> anyhow::Result<Vec<crate::cred_plugin::Grant>> {
+        let key = service_key(&self.sealed, &self.data_dir)?;
+        let store = self.cred_plugin_store();
+        let sandbox = w.id.sandbox_name();
+        Ok(granted(w, held)
+            .into_iter()
+            .filter_map(|c| {
+                let p = c.plugin.as_ref()?;
+                let plugin = store.get(&p.plugin);
+                if let Err(e) = &plugin {
+                    tracing::warn!(
+                        "sandbox {sandbox}: credential {} is not served: {e}",
+                        c.name
+                    );
+                }
+                Some(crate::cred_plugin::Grant {
+                    credential: c.name.clone(),
+                    sandbox: sandbox.clone(),
+                    placeholder: crate::cred_plugin::placeholder(&key, &sandbox, &c.name),
+                    plugin,
+                    fields: p.fields.clone(),
+                    secrets: c.plugin_secrets().unwrap_or_default(),
+                })
+            })
+            .collect())
+    }
+
+    /// Writes the sandbox's plug-in variables into
+    /// `/etc/profile.d/dine-plugins.sh`, or removes the file when no
+    /// plug-in serves it: `<ENV>_<NAME>` for each credential, and `<ENV>`
+    /// for the first of each variable.
+    pub(super) async fn write_plugin_env(
+        &self,
+        msb: &Backend,
+        w: &Workspace,
+        held: &[Credential],
+    ) -> anyhow::Result<()> {
+        let grants = self.plugin_grants(w, held)?;
+        let body = plugin_env(&grants);
+        msb.exec_input(
+            &w.id.sandbox_name(),
+            As::Root,
+            &[
+                "sh",
+                "-c",
+                ENV_WRITE,
+                "sh",
+                "/etc/profile.d/dine-plugins.sh",
+            ],
+            body.as_bytes(),
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Kills every process of plug-in `name` in every sandbox: it was
+    /// removed from this machine.
+    pub(super) fn stop_plugin_everywhere(&self, name: &str) {
+        let servers: Vec<Arc<Servers>> = self
+            .services
+            .lock()
+            .unwrap()
+            .values()
+            .map(|h| h.servers.clone())
+            .collect();
+        for s in servers {
+            s.plugins.stop_plugin(name);
+        }
     }
 
     /// Writes the sandbox's database variables into
@@ -1065,6 +1195,44 @@ fn db_env(grants: &[pg_proxy::Grant]) -> String {
         ));
     }
     out
+}
+
+/// The profile script for the credentials plug-ins serve a sandbox; empty
+/// when it has none. Only grants whose plug-in is installed here name a
+/// variable, and no variable is set twice.
+fn plugin_env(grants: &[crate::cred_plugin::Grant]) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut set: Vec<String> = Vec::new();
+    for g in grants {
+        let Ok(i) = &g.plugin else { continue };
+        let (Some(env), Some(url)) = (
+            &i.manifest.env,
+            i.manifest
+                .sandbox_url(&plain(&g.credential), &g.placeholder),
+        ) else {
+            continue;
+        };
+        let suffix: String = plain(&g.credential)
+            .chars()
+            .map(|c| match c.is_ascii_alphanumeric() {
+                true => c.to_ascii_uppercase(),
+                false => '_',
+            })
+            .collect();
+        for var in [format!("{env}_{suffix}"), env.clone()] {
+            if !set.contains(&var) {
+                lines.push(format!("export {var}='{url}'"));
+                set.push(var);
+            }
+        }
+    }
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!(
+        "# dine-managed: credentials served by plug-ins, through dined.\n# The passwords here are placeholders; see the dine-connectors skill.\n{}\n",
+        lines.join("\n")
+    )
 }
 
 /// Writes stdin to `$1`, or removes it when stdin is empty.

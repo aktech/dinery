@@ -408,6 +408,34 @@ fn valid_name(name: &str) -> bool {
         })
 }
 
+/// What clients see of a plug-in credential: never a secret.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CredInfo {
+    /// The plug-in that serves it.
+    pub plugin: String,
+    /// Its fields that are not secret.
+    #[serde(default)]
+    pub fields: BTreeMap<String, String>,
+    /// The names of its secret fields, which are set.
+    #[serde(default)]
+    pub secrets: Vec<String>,
+}
+
+/// A plug-in installed on a machine, as clients see it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginInfo {
+    pub name: String,
+    /// The manifest, as installed (with the owner's changes).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest: Option<Manifest>,
+    /// SHA-256 of the installed folder.
+    #[serde(default)]
+    pub digest: String,
+    /// Why it cannot run now (it changed since it was installed, say).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
 /// dined to the plug-in.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]

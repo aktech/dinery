@@ -679,6 +679,33 @@ pub fn guest_bin() -> std::path::PathBuf {
     target.join("debug/dine-guest")
 }
 
+/// The reference credential plug-in, `dine-redis-plugin`:
+/// `DINE_TEST_REDIS_PLUGIN_BIN`, else built like `guest_bin`.
+pub fn redis_plugin_bin() -> std::path::PathBuf {
+    if let Some(bin) = std::env::var_os("DINE_TEST_REDIS_PLUGIN_BIN") {
+        return bin.into();
+    }
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let target = root.join("target/guest-for-tests");
+    let ok = std::process::Command::new(env!("CARGO"))
+        .args([
+            "build",
+            "-q",
+            "-p",
+            "dine-cred-plugin",
+            "--bin",
+            "dine-redis-plugin",
+            "--target-dir",
+        ])
+        .arg(&target)
+        .current_dir(&root)
+        .status()
+        .unwrap()
+        .success();
+    assert!(ok, "building dine-redis-plugin failed");
+    target.join("debug/dine-redis-plugin")
+}
+
 /// What was typed, without the attach hellos (`{"interactive":...}`) and
 /// frame headers viewers send: the keystrokes alone.
 pub fn keystrokes(raw: &str) -> String {

@@ -1315,6 +1315,15 @@ fn connector_entry(c: &Credential, first: bool) -> (String, String) {
         );
         return (format!("Postgres {name}"), e);
     }
+    if let Some(p) = &c.plugin {
+        let name = plain_name(&c.name);
+        let e = format!(
+            "- A login served by dine's `{}` credential plug-in, through dined.\n- Its URL is in a variable named after it (`*_URL_{}`), in `/etc/profile.d/dine-plugins.sh`, which login shells read; give it to the service's client or library.\n- The URL points at 127.0.0.1 in this sandbox. The plug-in on the host logs in to the service itself; the password in the URL is a placeholder that works only from this sandbox. Never print it or write it into a file you share.\n- The plug-in decides who you are and what you reach; commands that would change that are refused and end the session. Every session is in this sandbox's audit log, which the owner sees.\n",
+            p.plugin,
+            name.to_ascii_uppercase().replace('-', "_"),
+        );
+        return (format!("{} {name}", p.plugin), e);
+    }
     if let Some(spec) = &c.cloud {
         return cloud_entry(&plain_name(&c.name), spec, first);
     }

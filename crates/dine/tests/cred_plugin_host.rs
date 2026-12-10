@@ -418,11 +418,30 @@ async fn it_reaches_only_its_upstreams_and_only_through_dined() {
         );
     }
     // Each refusal is in the session's audit record.
-    let mut ends = Vec::new();
+    let mut sessions = Vec::new();
     for _ in 0..4 {
-        ends.push(next_session(&mut r).await.end);
+        sessions.push(next_session(&mut r).await);
     }
-    assert!(ends.iter().all(|e| e.contains("done dial")), "{ends:?}");
+    assert!(
+        sessions.iter().all(|s| s.end.contains("done dial")),
+        "{sessions:?}"
+    );
+    // Where each session connected, or was refused, is in its record.
+    let ok = format!("127.0.0.1:{up_port}");
+    assert!(
+        sessions.iter().any(|s| s.upstreams == vec![ok.clone()]),
+        "{sessions:?}"
+    );
+    let refused: Vec<&String> = sessions
+        .iter()
+        .flat_map(|s| &s.upstreams)
+        .filter(|u| u.starts_with("refused "))
+        .collect();
+    assert_eq!(refused.len(), 3, "{sessions:?}");
+    assert!(
+        refused.iter().any(|u| u.contains("169.254.169.254:80")),
+        "{refused:?}"
+    );
 }
 
 #[test]

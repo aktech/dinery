@@ -701,6 +701,8 @@ impl Daemon {
         self.write_gcloud_configs(msb, w, &vault).await?;
         // The databases it holds, through dined's proxy: their URLs.
         self.write_db_env(msb, w, &vault).await?;
+        // The credentials plug-ins serve it: their URLs, with placeholders.
+        self.write_plugin_env(msb, w, &vault).await?;
         // The APIs dine's guard stands in for, through it.
         self.write_guard_files(msb, w, &vault).await?;
         for c in vault

@@ -5,6 +5,8 @@
 mod common;
 mod kube;
 mod pg;
+#[path = "../../dine-cred-plugin/tests/common/mod.rs"]
+mod redis;
 mod sshd;
 
 mod activity;
@@ -51,6 +53,7 @@ mod cookie_jar;
 mod cookie_proxy;
 mod cred_display;
 mod cred_plugin_host;
+mod cred_plugin_sandbox;
 mod dangling_secrets;
 mod databases;
 mod db_sandbox;

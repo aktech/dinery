@@ -5,6 +5,7 @@ mod cli_azure;
 mod cli_browser;
 mod cli_cloud;
 mod cli_connect;
+mod cli_cred_plugin;
 mod cli_db;
 mod cli_files;
 mod cli_gcp_connect;
@@ -435,6 +436,13 @@ enum Cmd {
     Cred {
         #[command(subcommand)]
         cmd: cli_policy::CredCmd,
+    },
+    /// Credential plug-ins: programs the owner installs on this machine to
+    /// log in to a service for sandboxes (Redis AUTH, say); the secret
+    /// stays on the control plane and in the plug-in.
+    CredPlugin {
+        #[command(subcommand)]
+        cmd: cli_cred_plugin::CredPluginCmd,
     },
     /// Databases agents query through dined's database proxy: the
     /// password stays on the control plane.
@@ -1532,6 +1540,7 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Cmd::SshKey { cmd } => cli_ssh::run(&paths, cmd).await?,
         Cmd::Kube { cmd } => cli_kube::run(&paths, cmd).await?,
         Cmd::Cloud { cmd } => cli_cloud::run(&paths, cmd).await?,
+        Cmd::CredPlugin { cmd } => cli_cred_plugin::run(&paths, cmd).await?,
         Cmd::Db { cmd } => cli_db::run(&paths, cmd).await?,
         Cmd::Connect { cmd } => cli_connect::run(&paths, cmd).await?,
         Cmd::Mail { cmd } => cli_mail::run(&paths, cmd).await?,
