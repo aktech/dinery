@@ -6,8 +6,8 @@
 # depend on, so those behave like the real thing and are logged to
 # $FAKE_MSB/events, one line each, in order. Everything else succeeds quietly.
 #
-# A clone (or msb modify, start, stop) waits while $FAKE_MSB/hold-clone
-# (hold-modify, hold-start, hold-stop) exists, so a test can restart dined
+# A clone (or msb modify, start, stop, rm) waits while $FAKE_MSB/hold-clone
+# (hold-modify, hold-start, hold-stop, hold-rm) exists, so a test can restart dined
 # in the middle of it.
 #
 # Secret rules are kept as msb keeps them: `modify` changes the saved ones
@@ -265,6 +265,7 @@ stop)
 	rm -f "$D/vms/$2/fs/run/sessions/"*
 	;;
 rm)
+	hold rm
 	shift $(($# - 1))
 	end_keeper "$D/vms/$1"
 	rm -rf "${D:?}/vms/$1"

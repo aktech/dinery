@@ -14,7 +14,7 @@ A Chrome profile is your sign-ins (cookies and local storage, at most 2 MiB), ke
 
 1. In the app, open **Settings**, **Browser profiles**, **New Chrome profile**. Give it a name and choose **Open Chrome**.
 2. Chrome opens in a sandbox of its own (no agent, no credentials), driven from the app. Sign in to the sites you want.
-3. Choose **Save profile**. **Cancel** keeps nothing; an open sign-in closes by itself after 30 minutes.
+3. Choose **Save profile**. **Cancel** keeps nothing; an open sign-in closes by itself 30 minutes after its Chrome opened.
 
 From the terminal (Enter keeps it, Ctrl-C cancels):
 

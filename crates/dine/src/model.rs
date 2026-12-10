@@ -122,8 +122,9 @@ pub struct Workspace {
 pub struct SignIn {
     /// The profile's name: a new one, or the one in `chrome`.
     pub name: String,
-    /// When it ends on its own, in Unix milliseconds.
-    pub until_ms: u64,
+    /// When it ends on its own, in Unix milliseconds: set once its sandbox
+    /// is up (`chrome::expire_signin`); none while it is being made.
+    pub until_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

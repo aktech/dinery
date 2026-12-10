@@ -845,10 +845,22 @@ async fn a_sign_in_opens_chrome_in_a_sandbox_of_its_own_and_save_keeps_it_as_a_p
 
 #[tokio::test]
 async fn a_sign_in_left_open_ends_on_its_own_and_keeps_nothing() {
-    let w = World::start_with(vec![("DINE_SIGNIN_SECONDS".into(), "2".into())]);
+    // Its time (none here) runs from when its sandbox is up, however long
+    // that takes. The removal it ends in is held at msb rm, so the person
+    // signs in while the sandbox is still there.
+    let w = World::start_with(vec![("DINE_SIGNIN_SECONDS".into(), "0".into())]);
+    w.hold("rm");
     let id = sign_in(&w, "Personal", false).await;
-    w.wait_running(&id).await;
+    w.wait_held("rm");
+    let (info, _) = w.d.agent(&id).await;
+    assert_eq!(
+        info.state,
+        dine_proto::SandboxState::Running,
+        "the sign-in ended before it opened\n{}",
+        w.d.log()
+    );
     person_signs_in(&w, &id, &[("github.com", false)]);
+    w.release("rm");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
     while !gone(&w, &id).await {
         assert!(std::time::Instant::now() < deadline, "{}", w.d.log());

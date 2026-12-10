@@ -841,7 +841,6 @@ impl Daemon {
                 Err(e) => return Err(e),
             },
         };
-        let until_ms = super::now_ms() + signin_time().as_millis() as u64;
         let (agent, notes) = self.new_workspace(
             vec![],
             AgentSpec {
@@ -859,7 +858,7 @@ impl Daemon {
                 chrome: chrome.into_iter().collect(),
                 signin: Some(SignIn {
                     name: name.to_owned(),
-                    until_ms,
+                    until_ms: None,
                 }),
                 proof: super::grants::current_proof(),
                 ..Default::default()
@@ -870,7 +869,7 @@ impl Daemon {
             if update { " (update)" } else { "" },
             agent.workspace
         );
-        self.expire_signin(agent.workspace.clone(), until_ms);
+        self.expire_signin(agent.workspace.clone());
         Ok(Response::Created { agent, notes })
     }
 
@@ -923,10 +922,33 @@ impl Daemon {
         Ok(Response::ChromeProfileSaved { profile })
     }
 
-    /// Removes sign-in `id`, keeping nothing, once `until_ms` passes.
-    fn expire_signin(self: &Arc<Self>, id: WorkspaceId, until_ms: u64) {
+    /// Removes sign-in `id`, keeping nothing, once it has been open for
+    /// `signin_time`. Its time starts when its sandbox is up (running, or
+    /// failed to start), not when it was asked for: a slow start (a base
+    /// image to build) neither shortens it nor ends it before it opened.
+    fn expire_signin(self: &Arc<Self>, id: WorkspaceId) {
         let d = self.clone();
         tokio::spawn(async move {
+            let mut changes = d.subscribe();
+            let until_ms = loop {
+                let Some(w) = d.get(&id) else { return };
+                let Some(si) = &w.signin else { return };
+                if let Some(t) = si.until_ms {
+                    break t;
+                }
+                if w.state != SandboxState::Creating {
+                    let t = super::now_ms() + signin_time().as_millis() as u64;
+                    d.update(&id, |w| {
+                        if let Some(si) = &mut w.signin {
+                            si.until_ms = Some(t);
+                        }
+                    });
+                    break t;
+                }
+                if changes.changed().await.is_err() {
+                    return;
+                }
+            };
             let wait = until_ms.saturating_sub(super::now_ms());
             tokio::time::sleep(std::time::Duration::from_millis(wait)).await;
             if d.get(&id).is_some_and(|w| w.signin.is_some()) {
@@ -940,15 +962,16 @@ impl Daemon {
 
     /// Has every sign-in this machine holds end on time.
     pub(super) fn expire_signins(self: &Arc<Self>) {
-        let open: Vec<(WorkspaceId, u64)> = self
+        let open: Vec<WorkspaceId> = self
             .workspaces
             .lock()
             .unwrap()
             .values()
-            .filter_map(|w| Some((w.id.clone(), w.signin.as_ref()?.until_ms)))
+            .filter(|w| w.signin.is_some())
+            .map(|w| w.id.clone())
             .collect();
-        for (id, until) in open {
-            self.expire_signin(id, until);
+        for id in open {
+            self.expire_signin(id);
         }
     }
 }
@@ -956,7 +979,8 @@ impl Daemon {
 /// What a sign-in's sandbox runs besides Chrome: nothing.
 const SIGNIN_PROGRAM: &str = "exec sleep infinity";
 
-/// How long a sign-in stays open: 30 minutes (`DINE_SIGNIN_SECONDS`).
+/// How long a sign-in stays open once its sandbox is up: 30 minutes
+/// (`DINE_SIGNIN_SECONDS`).
 fn signin_time() -> std::time::Duration {
     let s = std::env::var("DINE_SIGNIN_SECONDS")
         .ok()

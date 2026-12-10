@@ -95,7 +95,7 @@ Set these in front of the install command, like `curl -fsSL .../install.sh | DIN
 | `DINE_UPLOAD_MAX_MIB` | The largest file you can drop onto an agent, in MiB. Default 50. |
 | `DINE_NET_AUDIT` | `1` turns on the network audit log (`dine audit net`). Off by default; Linux only. |
 | `DINE_STALL_MS` | The stall window in milliseconds, instead of the machine's setting (default 10 minutes). |
-| `DINE_SIGNIN_SECONDS` | How long a Chrome profile sign-in stays open. Default 30 minutes. |
+| `DINE_SIGNIN_SECONDS` | How long a Chrome profile sign-in stays open, counted from when its sandbox is up. Default 30 minutes. |
 | `DINE_DEPLOY_SMOKE` | `0`: the self-update health check does not boot a fresh sandbox. |
 
 ### Programs `dined` runs
