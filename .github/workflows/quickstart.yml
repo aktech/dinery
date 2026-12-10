@@ -17,6 +17,7 @@ on:
       - scripts/package.sh
       - scripts/quickstart-check.sh
       - scripts/quickstart-signin.mjs
+      - scripts/base-build-watch.sh
       - .github/workflows/quickstart.yml
       - .github/actions/dist/action.yml
 
