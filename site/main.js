@@ -356,16 +356,22 @@ place(tabs.find((t) => t.getAttribute("aria-selected") === "true"));
 requestAnimationFrame(() => pill.classList.remove("still"));
 
 // Keyboard shortcuts for the buttons that show a key: the key presses the button.
-document.addEventListener("keydown", (e) => {
-	if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-	const t = e.target;
-	if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+// A button out of sight (the phone tour's Play while it plays) has no key.
+const keyButton = (e) => {
+	if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return null;
 	const b = document.querySelector(`.btn[data-key="${CSS.escape(e.key.toLowerCase())}"]`);
-	// A button out of sight (the phone tour's Play while it plays) has no key.
-	if (!b || b.hidden) return;
+	return b && !b.hidden ? b : null;
+};
+const pressKey = (e, b) => {
 	e.preventDefault();
 	b.classList.add("pressed");
 	setTimeout(() => { b.classList.remove("pressed"); b.click(); }, 120);
+};
+document.addEventListener("keydown", (e) => {
+	const t = e.target;
+	if (t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+	const b = keyButton(e);
+	if (b) pressKey(e, b);
 });
 
 // In your pocket: three phones, each the real app (app/?demo=agents) in an iPhone frame playing its own short loop. The
@@ -522,7 +528,16 @@ function livePhone(el, tour) {
 				const win = next.contentWindow;
 				contain(win);
 				// Touches inside the app reach its own window, not this page; the loop's own taps are not trusted ones.
-				for (const ev of ["pointerdown", "pointermove", "keydown", "wheel", "touchstart"]) win.addEventListener(ev, (e) => e.isTrusted && hand(), { passive: true, capture: true });
+				for (const ev of ["pointerdown", "pointermove", "wheel", "touchstart"]) win.addEventListener(ev, (e) => e.isTrusted && hand(), { passive: true, capture: true });
+				// The loop moves keyboard focus into this phone while it types; until the visitor takes the phone, the
+				// page's keys (Q, G, ...) still press the page's buttons instead of typing into the phone.
+				win.addEventListener("keydown", (e) => {
+					if (!e.isTrusted) return;
+					const b = handed ? null : keyButton(e);
+					if (!b) return hand();
+					e.stopImmediatePropagation();
+					pressKey(e, b);
+				}, { capture: true });
 				const style = next.contentDocument.createElement("style");
 				style.textContent = `:root, :root[style] { --safe-t: ${PK.top}px !important; --safe-b: ${PK.bottom}px !important; --safe-l: 0px !important; --safe-r: 0px !important; }`;
 				next.contentDocument.head.append(style);
