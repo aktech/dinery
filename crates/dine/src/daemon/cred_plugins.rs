@@ -62,6 +62,14 @@ impl Daemon {
         })
         .await?
         .map_err(anyhow::Error::msg)?;
+        tracing::info!(
+            "credential plug-in {} installed from {}, sha256 {}, port {}, upstreams {}",
+            i.manifest.name,
+            dir.display(),
+            i.digest,
+            i.manifest.port,
+            i.manifest.upstreams.join(", ")
+        );
         self.plugin_changed(&i.manifest.name).await;
         Ok(Response::CredPlugins {
             plugins: vec![PluginInfo {
@@ -82,6 +90,7 @@ impl Daemon {
         self.cred_plugin_store()
             .remove(name)
             .map_err(anyhow::Error::msg)?;
+        tracing::info!("credential plug-in {name} removed");
         self.plugin_changed(name).await;
         Ok(Response::Ok)
     }
@@ -134,7 +143,7 @@ impl Daemon {
             .get(plugin)
             .map_err(anyhow::Error::msg)?;
         i.manifest
-            .check_values(fields, secrets)
+            .check_values(fields, &secrets.0)
             .map_err(anyhow::Error::msg)
     }
 
@@ -159,7 +168,7 @@ impl Daemon {
                 "a credential named {name} exists already; pick another name or remove it first"
             );
         }
-        let value = serde_json::to_string(&secrets)?;
+        let value = serde_json::to_string(&secrets.0)?;
         let c = Credential {
             name: stored.clone(),
             env: PLUGIN_ENV.into(),

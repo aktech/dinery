@@ -1696,7 +1696,7 @@ pub enum Request {
         plugin: String,
         #[serde(default)]
         fields: std::collections::BTreeMap<String, String>,
-        secrets: std::collections::BTreeMap<String, String>,
+        secrets: cred_plugin::Secrets,
         #[serde(default)]
         tags: Vec<String>,
     },

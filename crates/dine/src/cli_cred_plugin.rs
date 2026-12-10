@@ -189,7 +189,7 @@ pub async fn run(paths: &Paths, cmd: CredPluginCmd) -> anyhow::Result<()> {
                 name: name.clone(),
                 plugin,
                 fields,
-                secrets,
+                secrets: dine_proto::cred_plugin::Secrets(secrets),
                 tags,
             };
             match ask(paths, &req).await? {

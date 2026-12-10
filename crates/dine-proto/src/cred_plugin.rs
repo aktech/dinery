@@ -282,7 +282,49 @@ pub fn check_port(port: u16) -> Result<(), String> {
     Ok(())
 }
 
+/// Variables a plug-in's may not be: those dine sets, and kinds agents and
+/// their tools read to choose where their own traffic goes.
+const ENV_PREFIXES: &[&str] = &[
+    "DINE_",
+    "MSB_",
+    "ANTHROPIC_",
+    "OPENAI_",
+    "CLAUDE_",
+    "CODEX_",
+    "GEMINI_",
+    "GOOGLE_",
+    "AWS_",
+    "AZURE_",
+    "GH_",
+    "GITHUB_",
+    "HTTP_",
+    "HTTPS_",
+    "ALL_",
+    "NO_",
+    "NPM_",
+    "PIP_",
+    "UV_",
+    "CARGO_",
+];
+const ENV_SUFFIXES: &[&str] = &[
+    "_BASE_URL",
+    "_INDEX_URL",
+    "_API_URL",
+    "_ENDPOINT_URL",
+    "_PROXY_URL",
+    "_REGISTRY_URL",
+];
+const ENV_TAKEN: &[&str] = &["DATABASE_URL"];
+
 fn check_env(env: &str) -> Result<(), String> {
+    if ENV_TAKEN.contains(&env)
+        || ENV_PREFIXES.iter().any(|p| env.starts_with(p))
+        || ENV_SUFFIXES.iter().any(|x| env.ends_with(x))
+    {
+        return Err(format!(
+            "env {env:?} is one dine or agents' tools use for something else: name it after the plug-in's protocol (REDIS_URL)"
+        ));
+    }
     let ok = (5..=64).contains(&env.len())
         && env.starts_with(|c: char| c.is_ascii_uppercase())
         && env
@@ -322,6 +364,17 @@ fn check_url(url: &str) -> Result<(), String> {
     }
     if !placeholder {
         return Err(format!("url {url:?} must hold {{placeholder}}"));
+    }
+    // It points at the plug-in, in the sandbox, and nowhere else.
+    let authority = url
+        .split_once("://")
+        .map(|(_, rest)| rest.split(['/', '?', '#']).next().unwrap_or(""))
+        .unwrap_or("");
+    let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+    if host != "127.0.0.1:{port}" && host != "localhost:{port}" {
+        return Err(format!(
+            "url {url:?} must point at the plug-in in the sandbox: 127.0.0.1:{{port}}"
+        ));
     }
     Ok(())
 }
@@ -406,6 +459,18 @@ fn valid_name(name: &str) -> bool {
                 && !l.starts_with('-')
                 && !l.ends_with('-')
         })
+}
+
+/// A plug-in credential's secret fields, as a request carries them: their
+/// Debug form names them only.
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secrets(pub BTreeMap<String, String>);
+
+impl std::fmt::Debug for Secrets {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_list().entries(self.0.keys()).finish()
+    }
 }
 
 /// What clients see of a plug-in credential: never a secret.
@@ -723,6 +788,49 @@ mod tests {
     }
 
     #[test]
+    fn the_variable_cannot_take_over_one_dine_or_an_agent_reads_and_points_at_the_plugin() {
+        for bad in [
+            "DATABASE_URL",
+            "ANTHROPIC_BASE_URL",
+            "OPENAI_BASE_URL",
+            "PIP_INDEX_URL",
+            "UV_INDEX_URL",
+            "NPM_CONFIG_REGISTRY_URL",
+            "AWS_ENDPOINT_URL",
+            "HTTPS_PROXY_URL",
+            "DINE_X_URL",
+            "GITHUB_API_URL",
+        ] {
+            assert!(with(|v| v["env"] = bad.into()).is_err(), "{bad}");
+        }
+        for ok in [
+            "REDIS_URL",
+            "MYSQL_URL",
+            "LDAP_URL",
+            "SMTP_URL",
+            "MONGODB_URL",
+        ] {
+            assert!(with(|v| v["env"] = ok.into()).is_ok(), "{ok}");
+        }
+        for bad in [
+            "redis://agent:{placeholder}@evil.example.com:{port}/0",
+            "redis://agent:{placeholder}@127.0.0.1:1234/0",
+            "redis://agent:{placeholder}@127.0.0.1.evil.example.com:{port}",
+            "redis://{placeholder}@127.0.0.1:{port}@evil.example.com/",
+            "{placeholder}",
+        ] {
+            assert!(with(|v| v["url"] = bad.into()).is_err(), "{bad}");
+        }
+        for ok in [
+            "redis://agent:{placeholder}@127.0.0.1:{port}/0",
+            "redis://agent:{placeholder}@localhost:{port}",
+            "ldap://127.0.0.1:{port}/?pw={placeholder}",
+        ] {
+            assert!(with(|v| v["url"] = ok.into()).is_ok(), "{ok}");
+        }
+    }
+
+    #[test]
     fn a_credentials_values_follow_the_fields() {
         let m = with(|_| {}).unwrap();
         let fields = map(&[("host", "cache.example.com"), ("port", "6379")]);
@@ -788,6 +896,20 @@ mod tests {
             }
         );
         assert!(serde_json::from_str::<FromPlugin>(r#"{"type":"exec","cmd":"sh"}"#).is_err());
+    }
+
+    #[test]
+    fn a_requests_secrets_print_as_their_names_only() {
+        let s = Secrets(map(&[("password", "real-value-123")]));
+        let dbg = format!("{s:?}");
+        assert!(
+            !dbg.contains("real-value-123") && dbg.contains("password"),
+            "{dbg}"
+        );
+        assert_eq!(
+            serde_json::to_string(&s).unwrap(),
+            r#"{"password":"real-value-123"}"#
+        );
     }
 
     #[test]
