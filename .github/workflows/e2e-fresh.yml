@@ -181,6 +181,20 @@ jobs:
           group: dine-it
           pkgs: -p dine --test it
           deps: test-dine
+      # The debug dine-guest the tests start (tests/common/mod.rs,
+      # guest_bin), built as ci's test-build builds it; the shards name it
+      # in DINE_TEST_GUEST_BIN.
+      - name: The dine-guest the tests start
+        run: |
+          set -euo pipefail
+          cargo build --locked -p dine-guest --bin dine-guest
+          tar -I 'zstd -T0' -cf guest-for-tests.tar.zst target/debug/dine-guest
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: guest-for-tests
+          path: guest-for-tests.tar.zst
+          retention-days: 1
+          compression-level: 0
 
   fresh:
     needs: [build, base, it]
@@ -220,15 +234,18 @@ jobs:
       - if: matrix.rust
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: tests-dine-it
+          pattern: "{tests-dine-it,guest-for-tests}"
+          merge-multiple: true
       - if: matrix.rust
         name: The it test binary
         run: |
           set -euo pipefail
           tar -I zstd -xf tests-dine-it.tar.zst
+          tar -I zstd -xf guest-for-tests.tar.zst
           exe=$(cut -f1 tests-dine-it.list)
           [ "$(wc -l < tests-dine-it.list)" = 1 ] && [ -x "$exe" ]
           echo "E2E_IT=$PWD/$exe" >> "$GITHUB_ENV"
+          echo "DINE_TEST_GUEST_BIN=$PWD/target/debug/dine-guest" >> "$GITHUB_ENV"
       - name: Fresh-machine suite
         env:
           E2E_FRESH_MACHINE: "1"
