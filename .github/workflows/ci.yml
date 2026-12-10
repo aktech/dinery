@@ -163,19 +163,25 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    # dine's unit tests and its `it` binary each compile the 162,000-line
-    # dine crate (as a test harness, and as the library `it` links), so
-    # they build side by side.
+    # dine's unit tests, its bin with the doc tests, and its `it` binary
+    # each compile the 162,000-line dine crate (as a test harness, and as
+    # the library the others link), so they build side by side. The three
+    # share one cache of the dependencies they all build alike.
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         include:
-          - group: dine-unit
-            pkgs: -p dine --lib --bins
+          - group: dine-lib
+            pkgs: -p dine --lib
+            deps: test-dine
+          - group: dine-bins
+            pkgs: -p dine --bins
             doc: -p dine
+            deps: test-dine
           - group: dine-it
             pkgs: -p dine --test it
+            deps: test-dine
           - group: others
             pkgs: -p dine-proto -p dine-guest
             doc: -p dine-proto -p dine-guest
@@ -191,6 +197,7 @@ jobs:
         uses: ./.github/actions/target-restore
         with:
           name: test-${{ matrix.group }}
+          deps: ${{ matrix.deps }}
           profile: debug
       - name: Build the tests
         id: build
@@ -274,7 +281,7 @@ jobs:
           set -euo pipefail
           for f in tests-*.tar.zst guest-for-tests.tar.zst; do tar -I zstd -xf "$f"; done
           export DINE_TEST_GUEST_BIN=$PWD/target/guest-for-tests/debug/dine-guest
-          scripts/ci/test-shard.sh "$SHARD" "$SHARDS" tests-dine-unit.list tests-dine-it.list tests-others.list
+          scripts/ci/test-shard.sh "$SHARD" "$SHARDS" tests-dine-lib.list tests-dine-bins.list tests-dine-it.list tests-others.list
 
   guest:
     needs: changes
