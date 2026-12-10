@@ -20,8 +20,8 @@ path = "src/main.rs"
 required-features = ["shell"]
 
 [dependencies]
-serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.154"
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.157"
 tauri = { version = "=2.12.5", features = ["custom-protocol"], optional = true }
 
 # Tauri's own WebKitGTK binding, to turn on the microphone (main.rs).
