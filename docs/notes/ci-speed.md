@@ -263,6 +263,27 @@ Still over 2 minutes:
 - base, when no run has built the store for the current recipe yet (a change to base.rs, presets.rs or the installer): 178 s, of which dined's build of the image is 131 s on this runner.
 - In run 48636284861, agent-shell (126 s) and lifecycle (122 s), each with a 47 s download of the store; in run 48637559907 every shard was under 2 minutes. The store's download time varies between runs and runners (16 to 49 s).
 
+### e2e-fresh: the base job on a recipe change, and the store's download
+
+Where the base job's build goes, now that dined logs each part of the recipe (runs 48645831520 and 48648626286): msb create 7 s; the recipe 108 s and 89 s (apt 27/22, npm 28/21, archives 3/3, tools 9/7, toolchains 16/12, clouds 23/23, files 2/1); stopping the builder and `msb snapshot create` 45 s and 42 s. Then packing the store 13 to 16 s and saving it to the cache 15 to 17 s. The upload of the 30-day artifact (17 to 27 s) moved to a keep job beside the shards. The base job on a recipe change: 178 s before, 181 s in run 48648626286 (keep: 34 s, in parallel).
+
+Why it stays over 2 minutes: the recipe runs as one exec in one 2 vCPU, 1 GiB VM, and msb's snapshot of the 5.6 GB disk is 42 to 45 s. Running the recipe's parts at once (apt with the az package, npm with the archives, the downloads of the tools, toolchains, AWS CLI and gcloud) could bring it near its longest part, about 40 s, but with the snapshot (42 to 45 s), dine's install and msb create (10 s), packing and saving (28 to 33 s) and the job's own setup, the job would be about 130 to 150 s. Cached layers (a recipe change rebuilding only its own part onward) need the previous store restored first (30 to 80 s) and still pay the snapshot and the save. Neither was done: both change how every machine builds its base image, and neither reaches 2 minutes here. What would: a snapshot faster than msb 0.7.15's, or fewer bytes in the image.
+
+Why the store's download is sometimes slow: the runner's region. The same 2.4 GB cache restore, by region, over three runs: us-east-1 15 to 17 s, eastus 15 to 32 s, centralus 17 to 64 s, westus2 23 to 65 s, us-west-2 37 to 80 s. Every shard over 2 minutes had a us-west-2 runner. Not a cache miss (each restore hit) and not the size alone. Runners' regions cannot be chosen, so the fix would be fewer bytes: the recipe deletes what it downloads, and `fstrim -a` after its cleanup was tried to give those blocks back, but the VM's disk takes no discards (the store stayed 5.6 GB, its archive 2.3 GB) and it was reverted. Downloading the store once per run and handing it on is what the cache already does; the artifact store, tried earlier, was slower (91 to 232 s per shard).
+
+| Job | Run 48648626286 (base built) |
+|---|---|
+| build / it | 22 / 41 s |
+| base | 181 s |
+| keep | 34 s (beside the shards) |
+| agent-shell | 120 s |
+| harness-opencode / claude / antigravity | 116 / 112 / 98 s |
+| agents / audit / reinstall | 99 / 96 / 91 s |
+| rollout / harness-codex / harness-gemini / relay | 80 / 78 / 76 / 75 s |
+| cred-swap / lifecycle / harness-pi / signin | 72 / 70 / 65 / 56 s |
+| sharing / basics | 33 / 19 s |
+| Wall clock | 328 s |
+
 ## Slowest tests
 
 Each test's own time, measured with cargo-nextest (one process per test, so the time is the test's own) on `cargo nextest run --no-fail-fast` over the default members (dine-web left out), in a dine sandbox with 8 CPUs and 6 GB, `CARGO_BUILD_JOBS=4`. CI runs the plain test binaries instead (`scripts/ci/test-shard.sh`); each test does the same work there. The tests on the fixed LAN-open port (`lan_open::*`, `lan_proxy::*`) ran one at a time, as the binary's `common::lan_port` lock keeps them under `cargo test`.
