@@ -1,15 +1,16 @@
 // Under an agent's terminal, as Claude Code's own remote view has it: a small floating pill of round buttons, + (adding
 // files and the other actions) and the microphone. The agent's own prompt in the terminal is the input; there is no
 // text field here. The microphone records in place, as the Claude app's dictation: the pill turns into Cancel, live
-// waves with the time, Stop and Send. Stop types what was said at the agent's prompt, for the person to edit and send
-// with Enter; Send types it and presses Enter.
+// waves with the time, Stop and Send. The words are typed at the agent's prompt as they are recognised; Stop leaves
+// them there for the person to edit and send with Enter, Send presses Enter, Cancel erases them.
 
 import type { JSX } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Icon } from "./ui";
 import { useOnRouteChange } from "./route-change";
 import type { Mic } from "./dictation-view";
-import { keepFocus, MicRecording, recording as isRecording, useMicError } from "./mic";
+import { retype } from "./dictate-text";
+import { keepFocus, MicRecording, recording as isRecording, useLiveMic, useMicError } from "./mic";
 import "./composer.css";
 
 export interface PillAction {
@@ -19,14 +20,16 @@ export interface PillAction {
 	disabled?: boolean;
 }
 
-export function ActionPill({ mic, actions, type }: {
+export function ActionPill({ mic: heard, actions, type }: {
 	/** Dictation, when the agent takes it. */
 	mic: Mic | null;
 	/** What + offers: adding files, and the like. */
 	actions: PillAction[];
-	/** Types text at the agent's prompt; with `enter` it presses Enter after it. */
-	type: (text: string, enter: boolean) => void;
+	/** Types keys at the agent's prompt; `done` gives the keyboard back to it. */
+	type: (keys: string, done: boolean) => void;
 }) {
+	// The words are typed at the prompt as they are recognised, and corrected in place.
+	const mic = useLiveMic(heard, (next, prev) => type(retype(prev, next), false));
 	const [plus, setPlus] = useState(false);
 	const wrap = useRef<HTMLDivElement>(null);
 	useEffect(() => {
@@ -45,11 +48,10 @@ export function ActionPill({ mic, actions, type }: {
 	// Leaving the screen throws a recording away.
 	useEffect(() => () => mic?.cancel(), []);
 	useMicError(mic);
-	/** Ends the recording (back to + and the microphone at once) and types what was said once its last words are heard. */
+	/** Ends the recording (back to + and the microphone at once), puts the final words in place of the live ones once
+	 * its last words are heard, and with `enter` presses Enter. */
 	const finish = (enter: boolean) => {
-		void mic!.finish().then((said) => {
-			if (said || enter) type(said, enter);
-		});
+		void mic!.finish().then(() => type(enter ? "\r" : "", true));
 	};
 	return (
 		<div class={`action-pill${recording ? " recording" : ""}`} ref={wrap}>

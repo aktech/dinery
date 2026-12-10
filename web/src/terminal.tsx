@@ -735,10 +735,10 @@ export function TerminalView({ dine, row, onBack, onSettings, onBrowser, onChang
 	// One microphone, in the pill under the terminal: what is said is typed at the agent's prompt. The spoken
 	// conversation is off (features.ts).
 	const mic = useDictation(dine, row.machine);
-	/** Types dictated words at the agent's prompt, and Enter after them for Send; the keyboard goes back to the terminal. */
-	const typeAtPrompt = (text: string, enter: boolean) => {
-		void term.current?.write(enc.encode(text + (enter ? "\r" : ""))).catch(() => {});
-		xtermRef.current?.focus();
+	/** Types dictated words at the agent's prompt as they are heard; `done`: the keyboard goes back to the terminal. */
+	const typeAtPrompt = (keys: string, done: boolean) => {
+		if (keys) void term.current?.write(enc.encode(keys)).catch(() => {});
+		if (done) xtermRef.current?.focus();
 	};
 	const voice = useVoice(dine, row, () => {
 		const b = xtermRef.current?.buffer.active;

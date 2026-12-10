@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { Mic } from "./dictation-view";
+import { LiveWords } from "./dictate-text";
 import { Icon, toast } from "./ui";
 import { VoiceWave } from "./voice-wave";
 import "./mic.css";
@@ -13,6 +14,37 @@ export const keepFocus = (e: PointerEvent) => e.preventDefault();
 
 /** Whether `mic` is starting or recording. */
 export const recording = (mic: Mic | null) => !!mic && (mic.state.phase === "starting" || mic.state.phase === "recording");
+
+/** `mic` with the words heard so far shown through `show` as they are recognised (`next`, and `prev`, what it was
+ * last given): Cancel takes them out again, Stop and Send put the final words in their place. A recording that stopped
+ * on an error leaves its words. */
+export function useLiveMic<M extends Mic | null>(mic: M, show: (next: string, prev: string) => void): M {
+	const to = useRef(show);
+	to.current = show;
+	const live = useRef<LiveWords | null>(null);
+	live.current ??= new LiveWords((next, prev) => to.current(next, prev));
+	const words = mic && recording(mic) ? [mic.state.text, mic.state.draft].map((w) => w.trim()).filter(Boolean).join(" ") : null;
+	useEffect(() => {
+		if (words !== null) live.current!.heard(words);
+	}, [words]);
+	if (!mic) return mic;
+	return {
+		...mic,
+		start() {
+			live.current!.start();
+			mic.start();
+		},
+		finish: () =>
+			mic.finish().then((said) => {
+				live.current!.end(said);
+				return said;
+			}),
+		cancel() {
+			mic.cancel();
+			live.current!.end("");
+		},
+	} as M;
+}
 
 /** Says why dictation could not start or stopped, as a toast; the same reason again replaces it (ui.tsx toast). */
 export function useMicError(mic: Mic | null) {

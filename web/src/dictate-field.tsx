@@ -1,15 +1,16 @@
 // The microphone inside a plain-language text field (a prompt, instructions, the command bar's ask), as ChatGPT's and
 // Claude's composer have it: one box, the text on top (growing with it, no resize grip) and a footer row under it with
 // the field's own tools on the left and the mic on the right; while it records, Cancel, the live waves with the time,
-// Stop and Send fill that row. Stop puts what was said in at the cursor (dictate-text.ts), Send does that and sends the
-// form; nothing typed is replaced. It hears through the fleet's speech servers, as the agent screen's mic does.
+// Stop and Send fill that row. The words show at the cursor as they are recognised (dictate-text.ts); Stop leaves them,
+// Send also sends the form, Cancel takes them out; nothing typed is replaced. It hears as the agent screen's mic does:
+// through the fleet's speech server when one is set up, else with the browser's own recognition.
 
 import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Dine } from "./dine";
 import { useDictation } from "./dictation-view";
 import { insertSaid } from "./dictate-text";
-import { keepFocus, MicRecording, recording as isRecording, useMicError } from "./mic";
+import { keepFocus, MicRecording, recording as isRecording, useLiveMic, useMicError } from "./mic";
 import { Icon } from "./ui";
 import "./dictate-field.css";
 
@@ -21,7 +22,20 @@ type Field = HTMLTextAreaElement | HTMLInputElement;
  * `disabled` hides the mic. */
 export function Dictate({ dine, onValue, onSend, disabled, foot, children }: { dine: Dine; onValue: (v: string) => void; onSend?: () => void; disabled?: boolean; foot?: ComponentChildren; children: ComponentChildren }) {
 	const wrap = useRef<HTMLDivElement>(null);
-	const mic = useDictation(dine, dine.fleetMachine()?.machine ?? null);
+	// The field as it was when the words started, and where they go: the words show in it as they are recognised.
+	const base = useRef({ value: "", start: 0, end: 0 });
+	const cursor = useRef(0);
+	const mic = useLiveMic(useDictation(dine, dine.fleetMachine()?.machine ?? null), (next, prev) => {
+		const f = field();
+		if (!f) return;
+		if (!prev) {
+			const end = f.value.length;
+			base.current = { value: f.value, start: f.selectionStart ?? end, end: f.selectionEnd ?? end };
+		}
+		const r = insertSaid(base.current.value, base.current.start, base.current.end, next);
+		cursor.current = r.cursor;
+		if (r.value !== f.value) onValue(r.value);
+	});
 	useMicError(mic);
 	const on = isRecording(mic);
 	const [byKey, setByKey] = useState(false);
@@ -42,9 +56,8 @@ export function Dictate({ dine, onValue, onSend, disabled, foot, children }: { d
 		void mic.finish().then((said) => {
 			const f = field();
 			if (!f) return;
-			const end = f.value.length;
-			const r = insertSaid(f.value, f.selectionStart ?? end, f.selectionEnd ?? end, said);
-			if (r.value !== f.value) onValue(r.value);
+			// Nothing heard: the cursor stays where it was.
+			const at = said ? cursor.current : (f.selectionEnd ?? f.value.length);
 			requestAnimationFrame(() => {
 				if (andSend) {
 					if (send.current) send.current();
@@ -52,7 +65,7 @@ export function Dictate({ dine, onValue, onSend, disabled, foot, children }: { d
 					return;
 				}
 				f.focus();
-				f.setSelectionRange(r.cursor, r.cursor);
+				f.setSelectionRange(at, at);
 			});
 		});
 	};

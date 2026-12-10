@@ -117,3 +117,14 @@ test("answering the demo agent's question moves it from needs you to working, as
 	assert.match(find().activity ?? "", /staging/);
 	await t.close();
 });
+
+test("dictated words corrected with backspaces at the demo agent's input bar send as corrected", async () => {
+	const t = new DemoTerm(80);
+	await drain(t);
+	await t.write(new TextEncoder().encode("run the tets"));
+	await t.write(new TextEncoder().encode("\x7f\x7fsts"));
+	assert.match(plain(await drain(t)), /\x08 \x08\x08 \x08sts/);
+	await t.write(new TextEncoder().encode("\r"));
+	assert.match(plain(await drain(t)), /> run the tests\r\n/);
+	await t.close();
+});

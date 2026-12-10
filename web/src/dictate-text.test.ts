@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { insertSaid } from "./dictate-text.ts";
+import { insertSaid, LiveWords, retype } from "./dictate-text.ts";
 
 test("dictated words fill an empty field", () => {
 	assert.deepEqual(insertSaid("", 0, 0, "fix the login page"), { value: "fix the login page", cursor: 18 });
@@ -30,4 +30,42 @@ test("nothing said changes nothing", () => {
 
 test("a cursor past the end puts the words at the end", () => {
 	assert.deepEqual(insertSaid("Fix", 99, 99, "it"), { value: "Fix it", cursor: 6 });
+});
+
+test("retyping at a prompt erases only what changed, then types the rest", () => {
+	assert.equal(retype("", "fix the"), "fix the");
+	assert.equal(retype("fix the", "fix the parser"), " parser");
+	assert.equal(retype("fix the barser", "fix the parser"), "\x7f\x7f\x7f\x7f\x7f\x7fparser");
+	assert.equal(retype("fix it", ""), "\x7f".repeat(6));
+	assert.equal(retype("same", "same"), "");
+});
+
+test("words shown as they are heard: each change once, what was shown before beside it, and a fresh start after the end", () => {
+	const shown: [string, string][] = [];
+	const live = new LiveWords((next, prev) => shown.push([next, prev]));
+	live.heard("fix");
+	live.heard("fix");
+	live.heard("fix the");
+	live.end("fix the parser");
+	live.heard("run");
+	live.end("");
+	assert.deepEqual(shown, [
+		["fix", ""],
+		["fix the", "fix"],
+		["fix the parser", "fix the"],
+		["run", ""],
+		["", "run"],
+	]);
+});
+
+test("a new recording leaves the words of one that stopped on an error where they are", () => {
+	const shown: [string, string][] = [];
+	const live = new LiveWords((next, prev) => shown.push([next, prev]));
+	live.heard("fix the");
+	live.start();
+	live.heard("run");
+	assert.deepEqual(shown, [
+		["fix the", ""],
+		["run", ""],
+	]);
 });

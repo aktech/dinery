@@ -436,12 +436,12 @@ export class DemoTerm {
 	private input = "";
 	private typed: string[] = [];
 	private wake: ((s: string) => void) | null = null;
-	/** Echoes printable text, like the paths of dropped files, and Enter as a new line. With &osc52=select,
+	/** Echoes printable text, like the paths of dropped files, Backspace, and Enter as a new line. With &osc52=select,
 	 * a mouse release (an SGR report) copies, as Claude Code copies its selection. */
 	async write(b: Uint8Array) {
 		const t = new TextDecoder().decode(b);
 		if (OSC52 === "select" && /^\x1b\[<\d+;\d+;\d+m$/.test(t)) return this.reply(`\x1b]52;c;${btoa("selected by the agent")}\x07`);
-		if (!/^[\x20-\x7e\r]+$/.test(t)) return;
+		if (!/^[\x20-\x7f\r]+$/.test(t)) return;
 		// Once the question is up, 1 or Enter picks "Yes" and the run goes on.
 		if (this.exit === null && !this.answered && this.i >= this.lines.length && t.endsWith("\r")) {
 			// Enter sends what was typed: the input bar gives way to the message, the run goes on, and the bar comes back.
@@ -455,8 +455,15 @@ export class DemoTerm {
 			if (w) w("");
 			return;
 		}
-		if (this.exit === null && !this.answered && this.i >= this.lines.length) this.input += t;
-		this.reply(t.replace(/\r/g, "\r\n"));
+		// Backspace (dictation corrects its words with it) takes back the last character typed.
+		let shown = "";
+		for (const c of t) {
+			if (c !== "\x7f") shown += c;
+			else if (this.input) shown += "\b \b";
+			if (this.exit !== null || this.answered || this.i < this.lines.length) continue;
+			this.input = c === "\x7f" ? this.input.slice(0, -1) : this.input + c;
+		}
+		this.reply(shown.replace(/\r/g, "\r\n"));
 	}
 	private reply(t: string) {
 		const w = this.wake;
