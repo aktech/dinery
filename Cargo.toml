@@ -77,11 +77,17 @@ lto = "thin"
 [profile.release.package.dine-web]
 strip = false
 
-# The edge build every push to main publishes (ci.yml, release-dine):
-# the release profile without cross-crate LTO and with incremental
-# compilation, so a change rebuilds only what it touched rather than
-# the whole dine crate. Tagged releases (release.yml) keep the release profile.
+# The edge build every push to main publishes (ci.yml, release-dine);
+# tagged releases (release.yml) keep the release profile. Dependencies
+# are optimised as in a release and come from the build cache; this
+# workspace's own crates build at opt-level 1, incrementally and without
+# cross-crate LTO, so a change rebuilds quickly in CI (at opt-level 3 the
+# dine crate alone took about 4 minutes on a 4-CPU runner).
 [profile.edge]
 inherits = "release"
+opt-level = 1
 lto = false
 incremental = true
+
+[profile.edge.package."*"]
+opt-level = 3

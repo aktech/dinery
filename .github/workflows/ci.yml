@@ -547,13 +547,12 @@ jobs:
     needs: changes
     if: github.event_name == 'push' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.web == 'true')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    # Built with the edge profile (Cargo.toml: release without cross-crate
-    # LTO, incremental), so a change rebuilds only what it touched. With
-    # the release profile (thin LTO, one 162,000-line crate) it took 302 to
-    # 543 s on the 4-CPU runner even with every dependency cached. Tagged
-    # releases keep the release profile. 10 minutes is for a cold cache;
-    # scripts/ci/in-time.sh is not used because a build stopped part way
-    # through the dine crate keeps none of it.
+    # Built with the edge profile (Cargo.toml): dependencies optimised as
+    # in a release, this workspace's crates at opt-level 1, incremental, no
+    # cross-crate LTO. At opt-level 3 the dine crate took 246 to 291 s on
+    # the 4-CPU runner even with every dependency cached. Tagged releases
+    # (release.yml) keep the release profile. scripts/ci/in-time.sh is not
+    # used: a build stopped part way through the dine crate keeps none of it.
     timeout-minutes: 10
     env:
       DINE_BUILD_COMMIT: ${{ github.sha }}
