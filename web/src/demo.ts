@@ -25,6 +25,7 @@ import type { Row } from "./model";
 import { demoLimit, demoReading, demoVitals } from "./demo-vitals.ts";
 import { DemoChat, type DemoModel } from "./demo-llm.ts";
 import { browserModel } from "./demo-llm-browser.ts";
+import { wrapLine } from "./demo-wrap.ts";
 
 export type Scenario = "agents" | "empty" | "offline" | "broken" | "signin" | "states" | "loading" | "lan" | "lan-offline";
 
@@ -346,27 +347,34 @@ const green = (t: string) => `${ESC}32m${t}${ESC}0m`;
 /** An OSC 8 hyperlink: `text` on screen, opening `url`. */
 const link = (url: string, text: string) => `\x1b]8;;${url}\x07${text}\x1b]8;;\x07`;
 
+/** A block of a Claude Code session: its lines as written, unwrapped, each wrapped to the terminal's width when it
+ * prints. A line that runs over goes on under the text after its bullet (●, ⎿), as Claude Code wraps; then a blank line. */
+const said =
+	(...lines: string[]) =>
+	(cols: number) =>
+		lines.map((l) => wrapLine(l, cols, [...l.replace(/\x1b\[[0-9;]*m/g, "").match(/^ *(?:[●⎿>✻] +)?/)![0]].length)).join("\r\n") + "\r\n\r\n";
+
 /** A Claude Code session, written out in pieces so the terminal fills like a live one. */
 const TRANSCRIPT = [
-	`${coral("✻")} ${bold("Welcome to Claude Code")}\r\n\r\n`,
-	`${dim("  cwd: /workspace/api-server")}\r\n\r\n`,
-	`${bold(">")} Migrate the billing tables to the new schema\r\n\r\n`,
-	`${coral("●")} I'll start by reading the current schema and the migrations folder.\r\n\r\n`,
-	`${green("●")} ${bold("Read")}(db/schema.sql)\r\n  ${dim("⎿  Read 214 lines")}\r\n\r\n`,
-	`${green("●")} ${bold("Bash")}(ls migrations)\r\n  ${dim("⎿  0001_init.sql  0002_users.sql  0003_invoices.sql")}\r\n\r\n`,
-	`${coral("●")} The invoices table stores amounts as floats. I'll add a migration that\r\n  moves them to integer cents and backfills the existing rows.\r\n\r\n`,
-	`${green("●")} ${bold("Write")}(migrations/0004_billing_cents.sql)\r\n  ${dim("⎿  Wrote 38 lines")}\r\n\r\n`,
-	`${green("●")} ${bold("Bash")}(make test)\r\n  ${dim("⎿  ok  billing  0.84s")}\r\n  ${dim("   ok  invoices 1.12s")}\r\n\r\n`,
-	`${green("●")} ${bold("Bash")}(gh pr create)\r\n  ${dim("⎿  https://github.com/example-org/api-server/pull/42")}\r\n\r\n`,
-	`${coral("●")} The app runs at http://localhost:5173/ and the ${link("https://docs.example.com/billing", "billing docs")} are updated.\r\n\r\n`,
-	`${coral("●")} The migration is ready and the tests pass. Run it against staging now?\r\n\r\n`,
+	said(`${coral("✻")} ${bold("Welcome to Claude Code")}`),
+	said(`${dim("  cwd: /workspace/api-server")}`),
+	said(`${bold(">")} Migrate the billing tables to the new schema`),
+	said(`${coral("●")} I'll start by reading the current schema and the migrations folder.`),
+	said(`${green("●")} ${bold("Read")}(db/schema.sql)`, `  ${dim("⎿  Read 214 lines")}`),
+	said(`${green("●")} ${bold("Bash")}(ls migrations)`, `  ${dim("⎿  0001_init.sql  0002_users.sql  0003_invoices.sql")}`),
+	said(`${coral("●")} The invoices table stores amounts as floats. I'll add a migration that moves them to integer cents and backfills the existing rows.`),
+	said(`${green("●")} ${bold("Write")}(migrations/0004_billing_cents.sql)`, `  ${dim("⎿  Wrote 38 lines")}`),
+	said(`${green("●")} ${bold("Bash")}(make test)`, `  ${dim("⎿  ok  billing  0.84s")}`, `  ${dim("   ok  invoices 1.12s")}`),
+	said(`${green("●")} ${bold("Bash")}(gh pr create)`, `  ${dim("⎿  https://github.com/example-org/api-server/pull/42")}`),
+	said(`${coral("●")} The app runs at http://localhost:5173/ and the ${link("https://docs.example.com/billing", "billing docs")} are updated.`),
+	said(`${coral("●")} The migration is ready and the tests pass. Run it against staging now?`),
 ];
 
 /** What the demo agent does once its question is answered. */
 const AFTER_ANSWER = [
-	`${green("●")} ${bold("Bash")}(make migrate ENV=staging)\r\n  ${dim("⎿  Applied 0004_billing_cents.sql: 2,418 invoices now in cents")}\r\n\r\n`,
-	`${green("●")} ${bold("Bash")}(make smoke ENV=staging)\r\n  ${dim("⎿  ok  checkout totals match to the cent")}\r\n\r\n`,
-	`${coral("●")} Staging is migrated and checkout totals match. The app is open in the sandbox's browser.\r\n\r\n`,
+	said(`${green("●")} ${bold("Bash")}(make migrate ENV=staging)`, `  ${dim("⎿  Applied 0004_billing_cents.sql: 2,418 invoices now in cents")}`),
+	said(`${green("●")} ${bold("Bash")}(make smoke ENV=staging)`, `  ${dim("⎿  ok  checkout totals match to the cent")}`),
+	said(`${coral("●")} Staging is migrated and checkout totals match. The app is open in the sandbox's browser.`),
 ];
 
 /** A choice dialog drawn across the whole terminal width, as Claude Code draws it. */
@@ -404,7 +412,8 @@ export function promptBar(cols: number, input = ""): string {
 const YES = /^(1|y|yes)\b/i;
 
 /** What the demo agent says to a message after its run: the demo has no model behind it. */
-const DEMO_REPLY = `${coral("●")} This is dinery's demo, so my replies here are scripted. On your own machine this is a real Claude Code session in its sandbox, and it would answer you.\r\n`;
+const DEMO_REPLY = (cols: number) =>
+	`${wrapLine(`${coral("●")} This is dinery's demo, so my replies here are scripted. On your own machine this is a real Claude Code session in its sandbox, and it would answer you.`, cols, 2)}\r\n`;
 
 /** A command that fails its tests and exits, for the terminal's exited state. */
 const FAILED_RUN = [
@@ -419,13 +428,16 @@ const FAILED_RUN = [
 	`test result: ${coral("FAILED")}. 11 passed; 1 failed\r\n`,
 ];
 
+/** A line the terminal prints: as is, drawn to the terminal's width when it prints, or streamed (the model's words). */
+type Line = string | ((cols: number) => string) | { streamed: string };
+
 export class DemoTerm {
 	private i = 0;
 	private answered = false;
 	private closed = false;
 	/** What the terminal prints, in order: a line plays after a pause, as a run's output does; streamed text (the
 	 * model's words) at once. */
-	private lines: (string | { streamed: string })[];
+	private lines: Line[];
 	private exit: number | null;
 	/** Told when the question is answered, so the agent's state moves on as a real agent's does. */
 	private onAnswer: () => void;
@@ -441,7 +453,7 @@ export class DemoTerm {
 		const tui = ["\x1b[?1000h\x1b[?1002h\x1b[?1006h"];
 		const osc52 = OSC52 === "1" ? [`\x1b]52;c;${btoa("copied by the agent")}\x07`] : [];
 		this.cols = cols;
-		this.lines = exit === null ? [...tui, ...TRANSCRIPT, ...osc52, `  ${bold("1.")} Yes, run it on staging\r\n  ${bold("2.")} No, show me the SQL first\r\n\r\n`, promptBar(cols)] : FAILED_RUN;
+		this.lines = exit === null ? [...tui, ...TRANSCRIPT, ...osc52, `  ${bold("1.")} Yes, run it on staging\r\n  ${bold("2.")} No, show me the SQL first\r\n\r\n`, promptBar] : FAILED_RUN;
 	}
 	async next() {
 		if (this.closed) return undefined;
@@ -456,9 +468,9 @@ export class DemoTerm {
 			return { kind: "data", data: enc.encode(typed), code: 0, status: "", free() {} };
 		}
 		const line = this.lines[this.i];
-		if (typeof line === "string") await new Promise((r) => setTimeout(r, this.i === 0 ? 50 : 90));
+		if (typeof line !== "object") await new Promise((r) => setTimeout(r, this.i === 0 ? 50 : 90));
 		this.i++;
-		const data = enc.encode(typeof line === "string" ? line : line.streamed);
+		const data = enc.encode(typeof line === "string" ? line : typeof line === "function" ? line(this.cols) : line.streamed);
 		return { kind: "data", data, code: 0, status: "", free() {} };
 	}
 	private cols: number;
@@ -491,7 +503,7 @@ export class DemoTerm {
 			this.busy = true;
 			void this.chat.turn(said, (s) => this.play({ streamed: s }), this.answered).then((ok) => {
 				this.busy = false;
-				if (ok) this.play(`\r\n`, promptBar(this.cols));
+				if (ok) this.play(`\r\n`, promptBar);
 				else this.scripted();
 			});
 			return;
@@ -507,10 +519,10 @@ export class DemoTerm {
 			this.answered = true;
 			this.onAnswer();
 		}
-		this.play(...answer, `\r\n`, promptBar(this.cols));
+		this.play(...answer, `\r\n`, promptBar);
 	}
 	/** Queues lines to play and wakes the reader waiting for typing, so they do. */
-	private play(...more: (string | { streamed: string })[]) {
+	private play(...more: Line[]) {
 		this.lines.push(...more);
 		const w = this.wake;
 		this.wake = null;
@@ -526,7 +538,11 @@ export class DemoTerm {
 		if (w) w(t);
 		else this.typed.push(t);
 	}
-	async resize() {}
+	/** What prints from here on is drawn to the new width. */
+	async resize(cols: number) {
+		this.cols = cols;
+		this.chat?.resize(cols);
+	}
 	async close() {
 		this.closed = true;
 	}

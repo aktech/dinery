@@ -137,6 +137,8 @@ const focusField = (field: HTMLElement) => {
 	field.setAttribute("inputmode", "none");
 	driven(() => field.focus());
 };
+/** Whether the terminal's rows show `words`, whether or not they run on to a further line. */
+export const says = (rows: Pick<Element, "textContent"> | null | undefined, words: string) => !!rows?.textContent?.replace(/\s+/g, " ").includes(words);
 const terminalKeys = (sig: AbortSignal) => until(() => document.querySelector<HTMLTextAreaElement>(".xterm-helper-textarea"), sig);
 
 /** Keys into the terminal, one at a time, as a keyboard sends them. */
@@ -207,7 +209,7 @@ const STEPS: Record<TourName, Steps> = {
 		async play(sig) {
 			const rows = await until(() => {
 				const r = document.querySelector(".xterm-rows");
-				return r?.textContent!.includes("Run it against staging") ? r : null;
+				return says(r, "Run it against staging") ? r : null;
 			}, sig);
 			await sleep(2200, sig);
 			// A tap on the input bar's prompt line.
@@ -221,7 +223,7 @@ const STEPS: Record<TourName, Steps> = {
 			const enter = document.querySelector('nav.keys [aria-label="Enter"]');
 			if (shown(enter)) await tap(enter, sig);
 			else await keys("\r", sig);
-			await until(() => document.querySelector(".xterm-rows")?.textContent!.includes("checkout totals match"), sig);
+			await until(() => says(document.querySelector(".xterm-rows"), "checkout totals match"), sig);
 			away();
 			release();
 			await sleep(2400, sig);

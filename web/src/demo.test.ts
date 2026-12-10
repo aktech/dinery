@@ -368,3 +368,57 @@ test("the download's progress fits on one line of the terminal, in as many of di
 		await t.close();
 	}
 });
+
+/** The lines `out` prints, without their escapes. */
+const printed = (out: string) => out.replace(/\x1b\][^\x07]*\x07/g, "").replace(/\x1b\[[0-9;?]*[A-Za-z]/g, "").replace(/\r(?!\n)/g, "").split("\r\n");
+
+/** The rows a terminal `cols` wide shows those lines in: a line longer than the terminal goes on in the next row, cut
+ * wherever the row ends, as xterm does. */
+const onScreen = (lines: string[], cols: number) =>
+	lines.flatMap((l) => {
+		const chars = [...l];
+		const cut: string[] = [];
+		for (let i = 0; i < chars.length; i += cols) cut.push(chars.slice(i, i + cols).join(""));
+		return cut.length ? cut : [""];
+	});
+
+/** The lines the demo agent prints, from its first one to the input bar's rule, then after a yes, then after a message. */
+async function conversation(cols: number): Promise<string[]> {
+	const t = new DemoTerm(cols);
+	const said = [await drain(t)];
+	for (const typed of ["yes\r", "and now?\r"]) {
+		await t.write(new TextEncoder().encode(typed));
+		said.push(await drain(t));
+	}
+	await t.close();
+	return said.flatMap((s) => printed(s.split(/─{3}/)[0]));
+}
+
+test("the demo agent's words wrap at spaces to the terminal's width, as Claude Code's do, on a phone and a wide screen", async () => {
+	const words = (lines: string[]) => lines.join("\n").split(/\s+/).filter(Boolean);
+	const whole = words(await conversation(1000));
+	for (const cols of [54, 100]) {
+		const lines = await conversation(cols);
+		for (const l of lines) assert.ok([...l].length <= cols, `${cols} columns, wider: ${l}`);
+		assert.deepEqual(words(onScreen(lines, cols)), whole, `${cols} columns: every word whole, none cut across rows`);
+		// A reply's further line sits two columns in, under the text after the bullet, and starts only where its first
+		// word would not fit on the line above.
+		let reply = false;
+		lines.forEach((l, i) => {
+			const further = reply && /^  [^ ⎿]/.test(l);
+			if (further) {
+				const first = l.trim().split(" ")[0];
+				assert.ok([...lines[i - 1]].length + 1 + [...first].length > cols, `${cols} columns, "${first}" fits after: ${lines[i - 1]}`);
+			}
+			reply = l.startsWith("● ") || further;
+		});
+	}
+});
+
+test("a demo terminal made narrower, as a phone turned upright, wraps what the agent says next to its new width", async () => {
+	const t = new DemoTerm(100);
+	await t.resize(54, 30);
+	const lines = printed((await drain(t)).split(/─{3}/)[0]);
+	for (const l of lines) assert.ok([...l].length <= 54, `wider than 54: ${l}`);
+	await t.close();
+});

@@ -67,3 +67,11 @@ test("each tour opens the app straight on its own first screen, never the agent 
 	assert.deepEqual(first("agent"), { name: "agent", machine: "m-workstation", agent: "a1b2c3d4:0" });
 	assert.equal(first("start").name, "new");
 });
+
+test("the tour finds the agent's words in the terminal however they wrap, a further line's indent and all", () => {
+	// xterm's rows, one after another: a phone's narrow terminal breaks "Run it" from "against staging".
+	const rows = { textContent: "● The migration is ready and the tests pass. Run it  against staging now?" };
+	assert.equal(tour.says(rows, "Run it against staging"), true);
+	assert.equal(tour.says(rows, "checkout totals match"), false);
+	assert.equal(tour.says(null, "Run it"), false);
+});

@@ -84,7 +84,7 @@ await tap(await where("http://localhost:5173/", 8));
 // A preview opens a blank tab during the tap, for the page the machine then sends it to (the demo leaves it blank).
 const preview = (await opened()).join();
 check(preview === "about:blank", `a tap on a local dev server's address opens it as the sandbox's preview, not as localhost (${preview})`);
-await tap(await where("and the bil", 9));
+await tap(await where("docs are", 1));
 const docs = (await opened()).join();
 check(docs === "https://docs.example.com/billing", `a tap on an OSC 8 hyperlink opens its address (${docs})`);
 await tap(await where("The migration is ready", 6));
@@ -143,7 +143,7 @@ await p.locator(".page-bar [aria-label^='More']").click();
 await p.getByRole("menuitem", { name: "Copy visible text" }).click();
 await p.waitForTimeout(300);
 const visible = await clipboard();
-check(visible.includes("Run it against staging") && visible.includes("Yes, run it on staging"), "More > Copy visible text copies the screen");
+check(visible.replace(/\s+/g, " ").includes("Run it against staging") && visible.includes("Yes, run it on staging"), "More > Copy visible text copies the screen");
 
 await browser.close();
 if (failures.length) {

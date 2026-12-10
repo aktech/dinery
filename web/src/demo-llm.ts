@@ -2,6 +2,8 @@
 // terminal's input bar. This file is the part with no browser in it: what the model is told, how its streamed words
 // are drawn as Claude Code draws a reply, and what happens when it cannot run.
 
+import { Wrap } from "./demo-wrap.ts";
+
 export type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 
 /** The model, as the demo terminal sees it. */
@@ -47,6 +49,10 @@ export class DemoChat {
 		this.model = model;
 		this.cols = cols;
 	}
+	/** Its replies from here on wrap to the terminal's new width. */
+	resize(cols: number) {
+		this.cols = cols;
+	}
 
 	/** Answers `said`, handing what the terminal should print to `out`. False when the model could not answer, so the
 	 * terminal answers with its scripted reply instead. */
@@ -81,58 +87,6 @@ export class DemoChat {
 			this.state = "failed";
 			out(`\r\x1b[2K${reply ? "\r\n" : ""}${dim("The model could not run in this browser, so the demo's scripted reply answers.")}\r\n\r\n`);
 			return !!reply;
-		}
-	}
-}
-
-/** Streamed text drawn as Claude Code draws a reply: after the bullet, broken at spaces to the terminal's width, each
- * further line indented two columns to sit under the first. A word shows once it is whole. */
-class Wrap {
-	private cols: number;
-	private out: (s: string) => void;
-	private col = 2;
-	private word = "";
-	private space = false;
-	constructor(cols: number, out: (s: string) => void) {
-		this.cols = Math.max(cols, 12);
-		this.out = out;
-	}
-	add(text: string) {
-		for (const c of text) {
-			if (c === "\n") {
-				this.flush();
-				this.out("\r\n");
-				this.col = 0;
-				this.space = false;
-			} else if (/\s/.test(c)) {
-				this.flush();
-				this.space = this.col > 2;
-			} else this.word += c;
-		}
-	}
-	end() {
-		this.flush();
-	}
-	private flush() {
-		let chars = [...this.word];
-		this.word = "";
-		while (chars.length) {
-			if (this.col === 0) {
-				this.out("  ");
-				this.col = 2;
-			} else if (this.col + (this.space ? 1 : 0) + Math.min(chars.length, this.cols - 2) > this.cols) {
-				this.out("\r\n  ");
-				this.col = 2;
-			} else if (this.space) {
-				this.out(" ");
-				this.col++;
-			}
-			this.space = false;
-			// A word wider than a whole line is cut where the line ends.
-			const fit = chars.slice(0, this.cols - this.col);
-			this.out(fit.join(""));
-			this.col += fit.length;
-			chars = chars.slice(fit.length);
 		}
 	}
 }
