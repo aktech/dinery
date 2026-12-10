@@ -169,12 +169,10 @@ jobs:
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     # dine's unit tests and its `it` binary each compile the 162,000-line
     # dine crate (as a test harness, and as the library `it` links), so
-    # they build side by side. Compiling that crate from a cold cache
-    # takes several minutes on the 4-CPU runner, and a build stopped part
-    # way keeps none of it (incremental state is saved per finished
-    # crate), so these two get 10 minutes rather than a deadline that
-    # would cut every cold build at the same point.
-    timeout-minutes: ${{ matrix.timeout }}
+    # they build side by side. Every build stops at the job's deadline
+    # (scripts/ci/in-time.sh) and keeps what it finished: dependencies
+    # crate by crate in sccache and in the partial dependency cache.
+    timeout-minutes: 2
     strategy:
       fail-fast: false
       matrix:
@@ -182,15 +180,11 @@ jobs:
           - group: dine-unit
             pkgs: -p dine --lib --bins
             doc: -p dine
-            timeout: 10
           - group: dine-it
             pkgs: -p dine --test it
-            timeout: 10
           - group: others
             pkgs: -p dine-proto -p dine-guest
             doc: -p dine-proto -p dine-guest
-            timeout: 2
-            deadline: 95
     env:
       CARGO_INCREMENTAL: "1"
       CARGO_PROFILE_DEV_DEBUG: "0"
@@ -198,8 +192,7 @@ jobs:
       # The build steps stop here, leaving time to save the cache before
       # the job's 2-minute limit (scripts/ci/in-time.sh).
       - name: Deadline
-        if: matrix.deadline
-        run: echo "JOB_DEADLINE=$(( $(date +%s) + ${{ matrix.deadline }} ))" >> "$GITHUB_ENV"
+        run: echo "JOB_DEADLINE=$(( $(date +%s) + 98 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/rustup
@@ -238,6 +231,9 @@ jobs:
             scripts/ci/in-time.sh cargo build -q --locked -p dine-guest --bin dine-guest --target-dir target/guest-for-tests
             tar -I 'zstd -T0' -cf guest-for-tests.tar.zst target/guest-for-tests/debug/dine-guest
           fi
+      - name: sccache's hits and misses
+        if: ${{ !cancelled() }}
+        run: '"$SCCACHE_PATH" --show-stats'
       # Saved even when the build stopped at its deadline, so the next run
       # carries on from there.
       - if: ${{ !cancelled() }}
@@ -549,16 +545,18 @@ jobs:
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     # Built with the edge profile (Cargo.toml): dependencies optimised as
     # in a release, this workspace's crates unoptimised (no debug
-    # assertions), incremental, no cross-crate LTO. With every dependency
-    # cached the dine crate took 246 to 291 s at opt-level 3 and 163 s at
-    # opt-level 1 on the 4-CPU runner. Tagged releases
-    # (release.yml) keep the release profile. scripts/ci/in-time.sh is not
-    # used: a build stopped part way through the dine crate keeps none of it.
-    timeout-minutes: 10
+    # assertions), incremental, no cross-crate LTO; tagged releases
+    # (release.yml) keep the release profile. With every dependency cached
+    # the dine crate took 246 to 291 s at opt-level 3, 163 s at opt-level 1
+    # and 37 to 61 s now. The build stops at the job's deadline and keeps
+    # what it finished, as test-build does.
+    timeout-minutes: 2
     env:
       DINE_BUILD_COMMIT: ${{ github.sha }}
       DINE_BUILD_SERIAL: ${{ needs.changes.outputs.serial }}
     steps:
+      - name: Deadline
+        run: echo "JOB_DEADLINE=$(( $(date +%s) + 98 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/rustup
@@ -590,7 +588,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/ci-messages
-          cargo build --locked --profile edge -p dine --message-format=json-render-diagnostics > target/ci-messages/edge.json
+          scripts/ci/in-time.sh cargo build --locked --profile edge -p dine --message-format=json-render-diagnostics > target/ci-messages/edge.json
           python3 -I scripts/ci/prune-target.py target/edge target/ci-messages/edge.json
           # The bundle's file names (hashed) are in the binary only if the
           # web app was embedded.
@@ -599,6 +597,9 @@ jobs:
           for f in $files; do
             grep -qF "$f" target/edge/dine || { echo "::error::web/dist/$f is not embedded in dine"; exit 1; }
           done
+      - name: sccache's hits and misses
+        if: ${{ !cancelled() }}
+        run: '"$SCCACHE_PATH" --show-stats'
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/target-save
         with:
