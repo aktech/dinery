@@ -241,7 +241,7 @@ function fleet(s: Scenario): MachineState[] {
 		{ machine: workstation, ...shown("online"), error: null, synced: true, workspaces: home },
 		// Offline, studio keeps the agents it had when last seen.
 		{ machine: studio, ...shown(s === "offline" ? "offline" : "online"), error: null, synced: true, workspaces: mac },
-		{ machine: cloudVm, ...shown("offline"), error: null, synced: true, workspaces: [] },
+		{ machine: cloudVm, ...shown("online"), error: null, synced: true, workspaces: [ws("c1d2e3f4", ["infra"], [agent("c1d2e3f4:0", codex, "Audit the dependencies every night", { state: "idle" }, 40, "No advisories in 212 crates")])] },
 		{ machine: machine("m-rack", "rack"), ...shown("online"), error: null, synced: true, workspaces: rackWorkspaces() },
 	];
 }
