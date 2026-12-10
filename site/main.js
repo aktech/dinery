@@ -1,4 +1,4 @@
-// Light or dark: the system's choice until the visitor picks one with the nav's switch, which is remembered. The
+// Light or dark: dark until the visitor picks light with the nav's switch, which is remembered. The
 // pictures with a light and a dark version, and the browser's theme colour, follow what is shown.
 {
 	const root = document.documentElement;

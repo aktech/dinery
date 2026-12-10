@@ -1,3 +1,5 @@
+{{- /* dinery: dark unless the visitor has picked light with the theme switch. */}}
+<script>try{if(!localStorage.getItem("theme"))document.documentElement.setAttribute("data-theme","dark")}catch(e){document.documentElement.setAttribute("data-theme","dark")}</script>
 {{ $p := .Site.Params }}
 {{ $fonts := $p.fonts | default dict }}
 {{ $safe := `^[A-Za-z0-9 ,"'_-]+$` }}
@@ -47,6 +49,6 @@ code,pre,kbd{font-variant-ligatures:none}
 @media (max-width:760px){.topbar{padding:0 16px}}
 /* The landing page's footer etching, faded, at the end of every docs page. */
 article.doc::after{content:"";display:block;margin-top:56px;aspect-ratio:1536/560;background:url(/assets/img/footer-1536.webp) 50% 100%/cover no-repeat;opacity:.5;-webkit-mask-image:linear-gradient(180deg,transparent,#000 55%),linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);-webkit-mask-composite:source-in;mask-image:linear-gradient(180deg,transparent,#000 55%),linear-gradient(90deg,transparent,#000 18%,#000 82%,transparent);mask-composite:intersect;pointer-events:none}
-[data-theme="light"] article.doc::after{filter:invert(1) hue-rotate(180deg);opacity:.35}
+[data-theme="light"] article.doc::after{filter:invert(1) hue-rotate(180deg) contrast(1.35) saturate(1.4);opacity:.7}
 .section-index{list-style:none;padding:0}.section-index li{padding:.6rem 0;border-bottom:1px solid var(--border)}.section-index span{color:var(--fg-muted)}
 </style>
