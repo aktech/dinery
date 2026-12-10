@@ -27,6 +27,90 @@ export function useChanges<T>(value: T): number {
 	return seen.current.n;
 }
 
+/** Where a row sits in its list, in pixels from the list's corner. */
+export type Spot = { x: number; y: number };
+
+/** What one change did to a list, from where its rows sat before and after: each row that stayed and moved a
+ * pixel or more (by how far it must start back, to glide to its new place), the rows that arrived, and the rows
+ * that left with where they were. */
+export function layoutShift(before: Map<string, Spot>, after: Map<string, Spot>): { moved: { key: string; dx: number; dy: number }[]; arrived: string[]; left: ({ key: string } & Spot)[] } {
+	const moved: { key: string; dx: number; dy: number }[] = [];
+	const arrived: string[] = [];
+	for (const [key, b] of after) {
+		const a = before.get(key);
+		if (!a) arrived.push(key);
+		else if (Math.abs(a.x - b.x) >= 1 || Math.abs(a.y - b.y) >= 1) moved.push({ key, dx: a.x - b.x, dy: a.y - b.y });
+	}
+	const left = [...before].filter(([key]) => !after.has(key)).map(([key, a]) => ({ key, ...a }));
+	return { moved, arrived, left };
+}
+
+/** motion.css's --m-out, for motion played from script. */
+const OUT = "cubic-bezier(0.22, 1, 0.36, 1)";
+
+/** Where an element sits from the corner of `list` (one of its ancestors), ignoring transforms, so a row caught
+ * mid-glide is measured where it will end. */
+function spotIn(el: HTMLElement, list: HTMLElement): Spot {
+	const from = (e: HTMLElement | null) => {
+		let x = 0;
+		let y = 0;
+		for (; e; e = e.offsetParent as HTMLElement | null) {
+			x += e.offsetLeft;
+			y += e.offsetTop;
+		}
+		return { x, y };
+	};
+	const a = from(el);
+	const b = from(list);
+	return { x: a.x - b.x, y: a.y - b.y };
+}
+
+type Snapshot = { view: string; width: number; spots: Map<string, Spot>; rows: Map<string, { el: HTMLElement; w: number; h: number }> };
+
+/**
+ * A list whose rows move when what it shows changes under the person: a row that arrives fades up into place, a
+ * row that leaves fades out where it was (a copy of it, laid over the list), and the rows that stay glide to their
+ * new places instead of jumping (250 ms). Give the returned ref to the list (positioned, so a leaving row can be laid
+ * over it) and `data-motion-key` to each row. `view` names what the person chose to see (filter, search,
+ * arrangement): a change to it, or to the list's width, redraws without motion. `glideOnly` for a list whose rows
+ * play their own arriving and leaving (toasts): the others only glide.
+ */
+export function useListMotion<T extends HTMLElement>(view: string, { glideOnly = false }: { glideOnly?: boolean } = {}) {
+	const ref = useRef<T>(null);
+	const last = useRef<Snapshot | null>(null);
+	useLayoutEffect(() => {
+		const list = ref.current;
+		if (!list) {
+			last.current = null;
+			return;
+		}
+		const rows = new Map<string, { el: HTMLElement; w: number; h: number }>();
+		for (const el of list.querySelectorAll<HTMLElement>("[data-motion-key]")) rows.set(el.dataset.motionKey!, { el, w: el.offsetWidth, h: el.offsetHeight });
+		const spots = new Map([...rows].map(([k, r]) => [k, spotIn(r.el, list)]));
+		const prev = last.current;
+		last.current = { view, width: list.clientWidth, spots, rows };
+		if (!prev || prev.view !== view || prev.width !== list.clientWidth || reducedMotion() || typeof list.animate !== "function") return;
+		const shift = layoutShift(prev.spots, spots);
+		for (const m of shift.moved) rows.get(m.key)!.el.animate([{ transform: `translate(${m.dx}px, ${m.dy}px)` }, { transform: "none" }], { duration: 250, easing: OUT });
+		if (glideOnly) return;
+		shift.arrived.forEach((k, i) => rows.get(k)!.el.animate([{ opacity: 0, transform: "translateY(6px)", filter: "blur(2px)" }, { opacity: 1, transform: "none", filter: "none" }], { duration: 250, delay: Math.min(i, 10) * 20, easing: OUT, fill: "backwards" }));
+		for (const l of shift.left) fadeAway(prev.rows.get(l.key)!, list, l);
+	});
+	return ref;
+}
+
+/** A row that left, laid back over the list where it was, fading out (150 ms) and then gone. */
+function fadeAway(row: { el: HTMLElement; w: number; h: number }, list: HTMLElement, at: Spot) {
+	const el = row.el;
+	if (el.isConnected) return;
+	el.removeAttribute("data-motion-key");
+	el.setAttribute("aria-hidden", "true");
+	el.inert = true;
+	Object.assign(el.style, { position: "absolute", left: `${at.x}px`, top: `${at.y}px`, width: `${row.w}px`, height: `${row.h}px`, margin: "0", pointerEvents: "none", zIndex: "0" });
+	list.appendChild(el);
+	el.animate([{ opacity: 1 }, { opacity: 0, transform: "scale(0.98)" }], { duration: 150, easing: OUT, fill: "forwards" }).onfinish = () => el.remove();
+}
+
 /** Whether the person asked for less motion. */
 export function reducedMotion(): boolean {
 	return typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

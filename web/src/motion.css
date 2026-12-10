@@ -379,6 +379,12 @@
 	transition: flex-grow var(--m-slow) var(--m-out);
 }
 
+/* The agent list: rows that arrive, leave or change place move (motion.ts, useListMotion); a leaving row is laid
+   over the list where it was, so the list is its containing block. */
+.ag-table {
+	position: relative;
+}
+
 /* Rows and cards take hover and selection colour softly. */
 .ag-row,
 .side-item,

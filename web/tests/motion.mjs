@@ -45,9 +45,10 @@ for (const [w, h] of [
 	await p.locator(".ag-row-btn").first().waitFor();
 	await p.waitForTimeout(400);
 
-	// A first draw plays no state change.
+	// A first draw plays no state change and moves no row.
 	const first = await p.evaluate(() => ({ marks: document.querySelectorAll(".ag-row .glyph.changed").length, words: document.querySelectorAll(".ag-row .m-swap").length }));
 	check(first.marks === 0 && first.words === 0, `${at}: the first draw plays no state change (${first.marks} marks, ${first.words} words)`);
+	check((await played(p)).length === 0, `${at}: the first draw moves no row`);
 
 	// A state that changes plays once, in its own row only.
 	const working = p.locator(".ag-row").filter({ hasText: "Working" }).first();
@@ -59,6 +60,24 @@ for (const [w, h] of [
 	check((await p.locator(".ag-row .glyph.changed").count()) === 1, `${at}: no other row's state mark plays`);
 	const loops = await stopped.evaluate((r) => r.querySelector(".glyph.changed").getAnimations().filter((a) => a.effect.getTiming().iterations === Infinity).length);
 	check(loops === 0, `${at}: the changed mark plays once, it does not loop`);
+
+	// A deleted row fades where it was and the rows below glide up; nothing is left over.
+	await played(p);
+	const rows = await p.locator(".ag-row[data-motion-key]").count();
+	await rowAction(p.locator(".ag-row").filter({ hasText: "Idle" }).first(), "delete");
+	await p.waitForFunction((n) => document.querySelectorAll(".ag-row[data-motion-key]").length === n - 1, rows, { timeout: 5000 });
+	check((await p.locator(".ag-table > .ag-row").count()) === 1, `${at}: the deleted row stays a moment, laid over the list`);
+	const moves = await played(p);
+	check(moves.filter((c) => /ag-row|repo-title/.test(c)).length > 1, `${at}: the rows below glide up (${moves.length} moved)`);
+	await p.waitForTimeout(400);
+	check((await p.locator(".ag-table > .ag-row").count()) === 0, `${at}: the deleted row is gone once it faded`);
+
+	// Choosing another tab redraws the list still.
+	await p.locator(".segmented.pills button").filter({ hasText: /^Idle/ }).click();
+	await p.waitForTimeout(100);
+	await p.locator(".segmented.pills button").filter({ hasText: /^All/ }).click();
+	await p.waitForTimeout(100);
+	check((await played(p)).length === 0, `${at}: a tab change moves no row`);
 
 	await p.close();
 }
@@ -84,6 +103,17 @@ for (const [w, h] of [
 	check(lines.size >= 2, `${w}px: each step's words swap in (${[...lines].join(" / ")})`);
 	await p.close();
 }
+
+// Reduced motion: a delete leaves nothing to fade and moves no row.
+const p = await browser.newPage({ viewport: { width: 1440, height: 900 }, reducedMotion: "reduce" });
+await p.addInitScript(recordScripted);
+await p.goto(`${base}/?demo=agents`);
+await p.locator(".ag-row-btn").first().waitFor();
+const rows = await p.locator(".ag-row[data-motion-key]").count();
+await rowAction(p.locator(".ag-row").filter({ hasText: "Idle" }).first(), "delete");
+await p.waitForFunction((n) => document.querySelectorAll(".ag-row[data-motion-key]").length === n - 1, rows, { timeout: 5000 });
+check((await p.locator(".ag-table > .ag-row").count()) === 0, "reduced motion: a deleted row is simply gone");
+check((await played(p)).length === 0, "reduced motion: no row moves");
 
 await browser.close();
 if (failures.length) {

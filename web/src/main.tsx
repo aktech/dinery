@@ -62,7 +62,7 @@ import { ClippedText } from "./full-text";
 import { DEMO_REPOS, demoScenario, startDemo } from "./demo";
 import { offerTours, playHere, tourAsked, tourPath } from "./demo-tour";
 import { copy } from "./copy";
-import { hoverFollow, useChanges, useSlider } from "./motion";
+import { hoverFollow, useChanges, useListMotion, useSlider } from "./motion";
 import { SignIn } from "./sign-in";
 import { PreviewAuth } from "./preview-auth-view";
 import { SignedOut } from "./signed-out";
@@ -651,6 +651,8 @@ function AgentList({ dine, bulk, leaving, nav, filter, onFilter, onOpen, onNew }
 	const heading = nav.kind === "needs" ? "Needs you" : nav.kind === "repo" ? nav.name : host ? host.machine.name : "All agents";
 	// What the list shows, in its order: what select all takes and Shift ranges run over.
 	const order = groups.flatMap((g) => (folded.has(groupKey(g)) ? [] : g.rows.map(rowKey)));
+	// Rows glide when agents arrive, leave or change place; a new tab, search or arrangement redraws still.
+	const listMotion = useListMotion<HTMLElement>(`${nav.kind}:${nav.kind === "host" ? nav.id : nav.kind === "repo" ? nav.name : ""}|${filter}|${query}|${byRepo}`);
 
 	return (
 		<main class={`main${bulk.sel.keys.size || bulk.mode ? " picking" : ""}`} data-pick-scope>
@@ -720,7 +722,7 @@ function AgentList({ dine, bulk, leaving, nav, filter, onFilter, onOpen, onNew }
 				<Empty onNew={onNew} machines={machines} />
 			) : (
 				<>
-					<section class={`ag-table${byRepo ? " grouped" : ""}`} aria-label="Agents">
+					<section ref={listMotion} class={`ag-table${byRepo ? " grouped" : ""}`} aria-label="Agents">
 						<div class="tbl-head" aria-hidden="true">
 							<span>Agent</span>
 							<span data-col="repo">Repository</span>
@@ -735,7 +737,7 @@ function AgentList({ dine, bulk, leaving, nav, filter, onFilter, onOpen, onNew }
 							return (
 								<div key={key} class="tbl-group">
 									{byRepo && (
-										<h2 class="repo-title">
+										<h2 class="repo-title" data-motion-key={`group:${key}`}>
 											<button type="button" class="repo-fold" aria-expanded={!shut} onClick={() => setFolded((f) => { const n = new Set(f); if (n.has(key)) n.delete(key); else n.add(key); return n; })}>
 												<span class="repo-chev" aria-hidden="true">
 													<Icon.chevronDown size={14} />
@@ -973,7 +975,7 @@ function AgentRow({ dine, bulk, leaving, order, r, onOpen }: { dine: Dine; bulk:
 	const toneChanged = useChanges(tone);
 	const wordChanged = useChanges(st.text);
 	return (
-		<li class={`ag-row pick-row${bulk.sel.keys.has(rowKey(r)) ? " picked" : ""}`}>
+		<li class={`ag-row pick-row${bulk.sel.keys.has(rowKey(r)) ? " picked" : ""}`} data-motion-key={rowKey(r)}>
 			<PickBox bulk={bulk} order={order} k={rowKey(r)} label={subtitle(r)} />
 			<button class="ag-row-btn" {...pickable(bulk, order, rowKey(r), () => onOpen(r))} data-agent={r.agent.id} data-stop={r.agent.id}>
 				<span class="c-agent">
