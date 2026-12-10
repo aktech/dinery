@@ -8,11 +8,14 @@ runs:
   using: composite
   steps:
     # Everything the release files are built from, hashed before anything
-    # is built into the tree (web/pkg and web/dist are not tracked).
+    # is built into the tree (web/pkg and web/dist are not tracked). The
+    # crates' tests/ are left out: a release build reads none of them (the
+    # one fixture src/ includes is read by a test module only), so a change
+    # to tests alone keeps the cached files.
     - id: key
       shell: bash
       env:
-        SOURCES: ${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/**', 'web/**', 'scripts/package.sh', 'scripts/install.sh.in', '.github/actions/dist/action.yml') }}
+        SOURCES: ${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/*/Cargo.toml', 'crates/*/build.rs', 'crates/*/*.pem', 'crates/*/src/**', 'web/**', 'scripts/package.sh', 'scripts/install.sh.in', '.github/actions/dist/action.yml') }}
       run: echo "key=dist-${{ runner.os }}-${{ runner.arch }}-$SOURCES" | tee -a "$GITHUB_OUTPUT"
     - id: cached
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
