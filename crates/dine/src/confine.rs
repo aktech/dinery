@@ -55,6 +55,9 @@ mod other {
     pub async fn spawn(mut cmd: tokio::process::Command) -> std::io::Result<tokio::process::Child> {
         cmd.spawn()
     }
+    pub fn private_files<T: Send>(f: impl FnOnce() -> T + Send) -> std::io::Result<T> {
+        Ok(f())
+    }
 }
 #[cfg(not(target_os = "linux"))]
 pub use other::*;
@@ -619,6 +622,36 @@ mod linux {
         );
         p.ret(RET_ALLOW);
         (p.f, p.pid, p.neg)
+    }
+
+    /// Runs `f` on a thread of its own whose file table is its own: what
+    /// it opens is in no other thread's, so a process started meanwhile by
+    /// another thread (each starts with a copy of its thread's table, kept
+    /// until it runs its program) gets none of it. A plug-in program written
+    /// by `f` can then run at once: no such process holds it open for
+    /// writing, which would make starting it fail ("Text file busy").
+    pub fn private_files<T: Send>(f: impl FnOnce() -> T + Send) -> std::io::Result<T> {
+        std::thread::scope(|s| {
+            let t = s.spawn(|| {
+                // Unshared first, then the copies of every file the process
+                // had open are closed in it: holding them would keep those
+                // open for as long as `f` runs.
+                // SAFETY: changes only this thread's own file table.
+                let r = unsafe {
+                    libc::syscall(
+                        libc::SYS_close_range,
+                        3u32,
+                        u32::MAX,
+                        libc::CLOSE_RANGE_UNSHARE,
+                    )
+                };
+                if r != 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(f())
+            });
+            t.join().unwrap_or_else(|p| std::panic::resume_unwind(p))
+        })
     }
 
     /// Starts `cmd` (made with `Confinement::apply`) from one thread that

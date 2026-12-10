@@ -252,6 +252,60 @@ fn installing_copies_the_folder_and_pins_what_it_holds() {
     assert!(r.store.remove("fake").is_err());
 }
 
+/// A process started while a plug-in is installed (dined starts processes
+/// all the time) holds a copy of every file dined has open at that moment
+/// until it runs its own program; one holding the plug-in's program open
+/// for writing keeps it from running ("Text file busy"), and the plug-in
+/// does not start. So the install holds no file open for writing where a
+/// process started meanwhile would get it.
+#[test]
+fn a_process_started_during_an_install_gets_none_of_its_files() {
+    let r = rig();
+    let src = plugin_src("fake", 7600, &["127.0.0.1:1".into()]);
+    // Big enough that each copy takes a while.
+    std::fs::write(src.join("data"), vec![7u8; 16 << 20]).unwrap();
+    let store = r.store.dir().to_owned();
+    let done = std::sync::atomic::AtomicBool::new(false);
+    let seen = std::thread::scope(|s| {
+        let watch = s.spawn(|| {
+            let mut seen = Vec::new();
+            // What a process started now would get: this process's files.
+            while !done.load(std::sync::atomic::Ordering::Relaxed) {
+                for e in std::fs::read_dir("/proc/self/fd")
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                {
+                    let Ok(to) = std::fs::read_link(e.path()) else {
+                        continue;
+                    };
+                    let info = format!("/proc/self/fdinfo/{}", e.file_name().to_string_lossy());
+                    let flags = std::fs::read_to_string(info)
+                        .ok()
+                        .and_then(|i| {
+                            let f = i.lines().find_map(|l| l.strip_prefix("flags:"))?;
+                            u32::from_str_radix(f.trim(), 8).ok()
+                        })
+                        .unwrap_or(0);
+                    if to.starts_with(&store) && flags & 3 != 0 {
+                        seen.push(to);
+                    }
+                }
+            }
+            seen
+        });
+        for _ in 0..5 {
+            r.store.install(&src, &Install::default()).unwrap();
+        }
+        done.store(true, std::sync::atomic::Ordering::Relaxed);
+        watch.join().unwrap()
+    });
+    assert!(
+        seen.is_empty(),
+        "open for writing where a new process gets it: {seen:?}"
+    );
+}
+
 #[test]
 fn installing_takes_overrides_and_refuses_what_it_cannot_pin() {
     let r = rig();

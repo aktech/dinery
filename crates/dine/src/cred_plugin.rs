@@ -112,8 +112,15 @@ impl Store {
     }
 
     /// Copies plug-in folder `src` in, with `o`'s changes to its manifest,
-    /// replacing one of the same name.
+    /// replacing one of the same name. Its files are written where no
+    /// process started meanwhile gets them (`confine::private_files`), so
+    /// it can start at once.
     pub fn install(&self, src: &Path, o: &Install) -> Result<Installed, String> {
+        crate::confine::private_files(|| self.copy_in(src, o))
+            .map_err(|e| format!("no file table of its own to install with: {e}"))?
+    }
+
+    fn copy_in(&self, src: &Path, o: &Install) -> Result<Installed, String> {
         let raw = std::fs::read(src.join(MANIFEST_FILE))
             .map_err(|e| format!("{}: {e}", src.join(MANIFEST_FILE).display()))?;
         let mut m = Manifest::parse(&raw)?;
