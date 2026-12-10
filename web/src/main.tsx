@@ -60,6 +60,7 @@ import { Meter } from "./meter";
 import type { HostOs } from "./types";
 import { ClippedText } from "./full-text";
 import { DEMO_REPOS, demoScenario, startDemo } from "./demo";
+import { offerTours, playHere, tourAsked, tourPath } from "./demo-tour";
 import { copy } from "./copy";
 import { hoverFollow, useSlider } from "./motion";
 import { SignIn } from "./sign-in";
@@ -123,6 +124,12 @@ function useDine(d: Dine) {
  */
 /** The folder the app is served from: "/" from dined, a subfolder when a site carries it (the landing page's live demo). */
 const BASE = appBase(import.meta.url);
+// The demo tour the address asks for (?demo=agents&tour=agent), and where to start it again: read before the app's
+// own addresses drop the query.
+const TOUR = tourAsked(location.search);
+const TOUR_START = location.href;
+// It opens straight on the tour's first screen, not on the agent list first.
+if (TOUR) history.replaceState(null, "", atBase(tourPath(TOUR.name), BASE) + location.search);
 
 function here(): Route {
 	const path = underBase(location.pathname, BASE);
@@ -1329,6 +1336,8 @@ function Root() {
 		if (demo === "broken") return setErr("TypeError: Load failed");
 		if (demo) {
 			knowRepos(DEMO_REPOS);
+			offerTours();
+			if (TOUR) playHere(TOUR, { fresh: () => location.replace(TOUR_START) });
 			return setDine(startDemo(demo));
 		}
 		Dine.start().then(setDine, (e) => setErr(String(e)));
