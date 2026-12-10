@@ -29,9 +29,10 @@ env:
 jobs:
   build:
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    # Under a minute when the binary is cached. A change to the Rust sources
-    # rebuilds the dine crate and its test binary, which takes minutes.
-    timeout-minutes: 30
+    # 60 s when ci's test build of the same commit is cached (13 s to
+    # link the binary), seconds when this binary is. From an older
+    # commit's cache the dine crate compiles again: 147 s measured.
+    timeout-minutes: 10
     outputs:
       key: ${{ steps.key.outputs.key }}
       rounds: ${{ steps.key.outputs.rounds }}
