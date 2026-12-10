@@ -44,12 +44,8 @@ jobs:
   # job stays well under its limit either way.
   wasm:
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     steps:
-      # The build steps stop here, leaving time to save the cache before
-      # the job's 2-minute limit (scripts/ci/in-time.sh).
-      - name: Deadline
-        run: echo "JOB_DEADLINE=$(( $(date +%s) + 105 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -64,7 +60,7 @@ jobs:
   build:
     needs: wasm
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     env:
       SITE_URL: https://dinery.aktech.app/
     steps:
@@ -128,7 +124,7 @@ jobs:
     needs: build
     if: (github.ref == 'refs/heads/main' || github.event_name == 'release') && vars.PAGES_ENABLED == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 2
+    timeout-minutes: 15
     permissions:
       pages: write
       id-token: write

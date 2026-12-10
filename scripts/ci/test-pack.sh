@@ -12,7 +12,7 @@ root=$PWD
 # cargo's messages stay in target/ci-messages for scripts/ci/prune-target.py.
 mkdir -p target/ci-messages
 json=target/ci-messages/pack-$name.json
-scripts/ci/in-time.sh cargo test --locked --no-run --message-format=json-render-diagnostics "$@" > "$json"
+cargo test --locked --no-run --message-format=json-render-diagnostics "$@" > "$json"
 python3 -I - "$json" "$root" "tests-$name.list" "tests-$name.files" <<'PY'
 import json, os, sys
 src, root, listf, filesf = sys.argv[1:]

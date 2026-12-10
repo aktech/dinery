@@ -25,7 +25,7 @@ jobs:
     # in a fork; the LINUX_RUNNER repository variable names another runner
     # label instead (docs/deploy.md).
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     # actions: read, to find the newest commit of main whose run passed.
     permissions:
       contents: read
@@ -103,7 +103,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rustup
@@ -116,7 +116,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -131,10 +131,6 @@ jobs:
       CARGO_INCREMENTAL: "1"
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      # The build steps stop here, leaving time to save the cache before
-      # the job's 2-minute limit (scripts/ci/in-time.sh).
-      - name: Deadline
-        run: echo "JOB_DEADLINE=$(( $(date +%s) + 95 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rustup
       - id: cache
@@ -149,7 +145,7 @@ jobs:
             clippy-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
             clippy-${{ matrix.name }}-
       - name: Lint
-        run: scripts/ci/in-time.sh cargo clippy ${{ matrix.args }} --locked -- -D warnings
+        run: cargo clippy ${{ matrix.args }} --locked -- -D warnings
       - if: always() && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -169,10 +165,8 @@ jobs:
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     # dine's unit tests and its `it` binary each compile the 162,000-line
     # dine crate (as a test harness, and as the library `it` links), so
-    # they build side by side. Every build stops at the job's deadline
-    # (scripts/ci/in-time.sh) and keeps what it finished: dependencies
-    # crate by crate in sccache and in the partial dependency cache.
-    timeout-minutes: 2
+    # they build side by side.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -189,10 +183,6 @@ jobs:
       CARGO_INCREMENTAL: "1"
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      # The build steps stop here, leaving time to save the cache before
-      # the job's 2-minute limit (scripts/ci/in-time.sh).
-      - name: Deadline
-        run: echo "JOB_DEADLINE=$(( $(date +%s) + 98 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/rustup
@@ -217,7 +207,7 @@ jobs:
           if [ -n "$DOC" ]; then
             status=0
             # shellcheck disable=SC2086
-            scripts/ci/in-time.sh cargo test --locked --doc --message-format=json-render-diagnostics $DOC > target/ci-messages/doc.json || status=$?
+            cargo test --locked --doc --message-format=json-render-diagnostics $DOC > target/ci-messages/doc.json || status=$?
             grep -v '^{' target/ci-messages/doc.json || true
             [ "$status" = 0 ]
           fi
@@ -228,14 +218,13 @@ jobs:
             # The dine-guest the tests start, built as guest_bin
             # (tests/common/mod.rs) builds it; the shards name it in
             # DINE_TEST_GUEST_BIN.
-            scripts/ci/in-time.sh cargo build -q --locked -p dine-guest --bin dine-guest --target-dir target/guest-for-tests
+            cargo build -q --locked -p dine-guest --bin dine-guest --target-dir target/guest-for-tests
             tar -I 'zstd -T0' -cf guest-for-tests.tar.zst target/guest-for-tests/debug/dine-guest
           fi
       - name: sccache's hits and misses
         if: ${{ !cancelled() }}
         run: '"$SCCACHE_PATH" --show-stats'
-      # Saved even when the build stopped at its deadline, so the next run
-      # carries on from there.
+      # Saved even when the build failed, so the next run carries on.
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/target-save
         with:
@@ -263,7 +252,7 @@ jobs:
     needs: [changes, test-build]
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -291,12 +280,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true' || (github.event_name == 'push' && needs.changes.outputs.web == 'true')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     steps:
-      # The build steps stop here, leaving time to save the cache before
-      # the job's 2-minute limit (scripts/ci/in-time.sh).
-      - name: Deadline
-        run: echo "JOB_DEADLINE=$(( $(date +%s) + 95 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rustup
       - uses: ./.github/actions/sccache
@@ -312,7 +297,7 @@ jobs:
             guest-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
             guest-
       - name: Guest binary
-        run: scripts/ci/in-time.sh cargo build --locked --release --target x86_64-unknown-linux-musl -p dine-guest
+        run: cargo build --locked --release --target x86_64-unknown-linux-musl -p dine-guest
       - if: always() && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -333,15 +318,11 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     env:
       CARGO_INCREMENTAL: "1"
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
-      # The build steps stop here, leaving time to save the cache before
-      # the job's 2-minute limit (scripts/ci/in-time.sh).
-      - name: Deadline
-        run: echo "JOB_DEADLINE=$(( $(date +%s) + 95 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rustup
       - id: cache
@@ -358,8 +339,8 @@ jobs:
       - name: Desktop app logic (its own workspace; the shell itself needs WebKitGTK)
         working-directory: desktop
         run: |
-          ../scripts/ci/in-time.sh cargo clippy --no-default-features --lib --tests --locked -- -D warnings
-          ../scripts/ci/in-time.sh cargo test --no-default-features --lib --locked
+          cargo clippy --no-default-features --lib --tests --locked -- -D warnings
+          cargo test --no-default-features --lib --locked
       - if: always() && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -373,7 +354,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rustup
@@ -397,7 +378,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test-env
@@ -418,7 +399,7 @@ jobs:
     needs: [changes, fmt, clippy, test-build, test, guest, desktop, audit, scripts]
     if: always() && needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     steps:
       - name: Every Rust check passed
         env:
@@ -437,12 +418,8 @@ jobs:
     needs: changes
     if: needs.changes.outputs.web == 'true' || (github.event_name == 'push' && needs.changes.outputs.rust == 'true')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     steps:
-      # The build stops here, leaving time to save the cache before the
-      # job's 2-minute limit (scripts/ci/in-time.sh).
-      - name: Deadline
-        run: echo "JOB_DEADLINE=$(( $(date +%s) + 105 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/web-pkg
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -457,7 +434,7 @@ jobs:
     needs: [changes, wasm]
     if: needs.changes.outputs.web == 'true' || (github.event_name == 'push' && needs.changes.outputs.rust == 'true')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     # The tests in two halves (node's --test-shard; 57 s in one job on
     # the 4-CPU runner); the first half also audits and bundles.
     strategy:
@@ -497,7 +474,7 @@ jobs:
   # release archive is checked against its pinned SHA-256 before it runs.
   secrets:
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -548,15 +525,12 @@ jobs:
     # assertions), incremental, no cross-crate LTO; tagged releases
     # (release.yml) keep the release profile. With every dependency cached
     # the dine crate took 246 to 291 s at opt-level 3, 163 s at opt-level 1
-    # and 37 to 61 s now. The build stops at the job's deadline and keeps
-    # what it finished, as test-build does.
-    timeout-minutes: 2
+    # and 37 to 61 s now.
+    timeout-minutes: 15
     env:
       DINE_BUILD_COMMIT: ${{ github.sha }}
       DINE_BUILD_SERIAL: ${{ needs.changes.outputs.serial }}
     steps:
-      - name: Deadline
-        run: echo "JOB_DEADLINE=$(( $(date +%s) + 98 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/rustup
@@ -588,7 +562,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p target/ci-messages
-          scripts/ci/in-time.sh cargo build --locked --profile edge -p dine --message-format=json-render-diagnostics > target/ci-messages/edge.json
+          cargo build --locked --profile edge -p dine --message-format=json-render-diagnostics > target/ci-messages/edge.json
           python3 -I scripts/ci/prune-target.py target/edge target/ci-messages/edge.json
           # The bundle's file names (hashed) are in the binary only if the
           # web app was embedded.
@@ -630,7 +604,7 @@ jobs:
       && contains(fromJSON('["success","skipped"]'), needs.rust.result)
       && needs.web.result == 'success'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 2
+    timeout-minutes: 15
     permissions:
       contents: write
     concurrency:

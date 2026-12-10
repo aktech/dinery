@@ -22,7 +22,7 @@ runs:
           ~/.cargo/registry
           ~/.cargo/bin/wasm-bindgen
           target
-        # A key of its own for each run: a build cut short at the deadline is
+        # A key of its own for each run: a build cut short is
         # saved, and the next run restores the newest such save (by prefix)
         # and carries on. A cache key cannot be saved twice, so a fixed key
         # would keep only the first part of the build.
@@ -45,12 +45,12 @@ runs:
         curl -fsSL --retry 3 -o "$tmp/wb.tar.gz" "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$WASM_BINDGEN_VERSION/$name.tar.gz"
         echo "$WASM_BINDGEN_SHA256  $tmp/wb.tar.gz" | sha256sum -c -
         tar -xzf "$tmp/wb.tar.gz" -C "$tmp" "$name/wasm-bindgen"
-        scripts/ci/in-time.sh cargo build --locked --release -p dine-web --target wasm32-unknown-unknown
+        cargo build --locked --release -p dine-web --target wasm32-unknown-unknown
         "$tmp/$name/wasm-bindgen" --target web --out-dir web/pkg target/wasm32-unknown-unknown/release/dine_web.wasm
     # Both saved at once, not at the end of the job, so a later failure or
     # timeout in the job still leaves them for the next run. The target dir
-    # is saved even when the build stopped at the job's deadline (in-time.sh
-    # fails it): the next run carries on from there instead of starting over.
+    # is saved even when the build failed: the next run carries on from
+    # there instead of starting over.
     - if: ${{ !cancelled() && steps.pkg.outputs.cache-hit != 'true' && steps.target.outputs.cache-hit != 'true' }}
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       continue-on-error: true
