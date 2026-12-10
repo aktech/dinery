@@ -31,8 +31,8 @@ const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
 /** The download's progress on one line that fits the terminal, so redrawing it in place works. */
 function loadingLine(cols: number, loaded: number, total: number): string {
 	const mb = (n: number) => Math.round(n / 1e6);
-	const long = `Loading a small model in your browser, ${mb(loaded)} MB of ${mb(total)} MB`;
-	return [...long].length < cols ? long : `Loading the model, ${mb(loaded)}/${mb(total)} MB`;
+	const says = [`Loading a small model in your browser, ${mb(loaded)} MB of ${mb(total)} MB`, `Loading a small model, ${mb(loaded)} MB of ${mb(total)} MB`];
+	return says.find((s) => [...s].length < cols) ?? `Loading the model, ${mb(loaded)}/${mb(total)} MB`;
 }
 
 /** One visitor's conversation with the demo agent in one terminal. */

@@ -355,3 +355,15 @@ test("a question a visitor sends at the demo's input bar is what starts the mode
 	assert.match(started[0], /demo-llm\.js$/);
 	await t.close();
 });
+
+test("the download's progress fits on one line of the terminal, in as many of dine's words as fit", async () => {
+	for (const [cols, words] of [[80, /^Loading a small model in your browser, 120 MB of 300 MB$/], [49, /^Loading a small model, 120 MB of 300 MB$/], [34, /^Loading the model, 120\/300 MB$/]] as const) {
+		const t = new DemoTerm(cols, null, () => {}, fakeModel("Hi.").model);
+		await drain(t);
+		await t.write(new TextEncoder().encode("hi\r"));
+		const line = plain(await drain(t)).match(/\x1b\[2K(Loading[^\r\n\x1b]*)/)?.[1] ?? "";
+		assert.match(line, words, `${cols} columns`);
+		assert.ok([...line].length < cols, `${cols} columns: ${line}`);
+		await t.close();
+	}
+});
