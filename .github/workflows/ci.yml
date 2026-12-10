@@ -205,17 +205,10 @@ jobs:
       - uses: ./.github/actions/rustup
       - uses: ./.github/actions/sccache
       - id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/target-restore
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: test-${{ matrix.group }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: |
-            test-${{ matrix.group }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-            test-${{ matrix.group }}-
-            test-dine-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+          name: test-${{ matrix.group }}
+          profile: debug
       - name: Build the tests
         env:
           GROUP: ${{ matrix.group }}
@@ -244,14 +237,15 @@ jobs:
             scripts/ci/in-time.sh cargo build -q --locked -p dine-guest --bin dine-guest --target-dir target/guest-for-tests
             tar -I 'zstd -T0' -cf guest-for-tests.tar.zst target/guest-for-tests/debug/dine-guest
           fi
-      - if: always() && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      # Saved even when the build stopped at its deadline, so the next run
+      # carries on from there.
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/target-save
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+          profile: debug
+          deps-hit: ${{ steps.cache.outputs.deps-hit }}
+          deps-key: ${{ steps.cache.outputs.deps-key }}
+          ws-key: ${{ steps.cache.outputs.ws-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tests-${{ matrix.group }}
@@ -568,17 +562,10 @@ jobs:
       - uses: ./.github/actions/rustup
       - uses: ./.github/actions/sccache
       - id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/target-restore
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: edge-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: |
-            edge-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-            edge-
-            release-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+          name: edge
+          profile: edge
       # dine embeds web/dist (crates/dine/build.rs), so the bundle is built
       # first, from the wasm job's web/pkg, and published from here too.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -599,7 +586,9 @@ jobs:
       - name: Build
         run: |
           set -euo pipefail
-          cargo build --locked --profile edge -p dine
+          mkdir -p target/ci-messages
+          cargo build --locked --profile edge -p dine --message-format=json-render-diagnostics > target/ci-messages/edge.json
+          python3 -I scripts/ci/prune-target.py target/edge target/ci-messages/edge.json
           # The bundle's file names (hashed) are in the binary only if the
           # web app was embedded.
           files=$(cd web/dist && find . -type f -name '*.js' | sed 's#^\./##')
@@ -607,14 +596,13 @@ jobs:
           for f in $files; do
             grep -qF "$f" target/edge/dine || { echo "::error::web/dist/$f is not embedded in dine"; exit 1; }
           done
-      - if: always() && steps.cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/target-save
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+          profile: edge
+          deps-hit: ${{ steps.cache.outputs.deps-hit }}
+          deps-key: ${{ steps.cache.outputs.deps-key }}
+          ws-key: ${{ steps.cache.outputs.ws-key }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dine

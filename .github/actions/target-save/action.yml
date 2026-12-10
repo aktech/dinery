@@ -1,0 +1,39 @@
+name: target-save
+description: Saves what target-restore restored (same paths), on a push only; the dependencies' cache only when its key is new
+inputs:
+  profile:
+    required: true
+  deps-hit:
+    required: true
+  deps-key:
+    required: true
+  ws-key:
+    required: true
+runs:
+  using: composite
+  steps:
+    - if: inputs.deps-hit != 'true' && github.event_name == 'push'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          target/${{ inputs.profile }}/build
+          !target/${{ inputs.profile }}/build/dine
+          !target/${{ inputs.profile }}/build/dine-proto
+          !target/${{ inputs.profile }}/build/dine-guest
+          !target/${{ inputs.profile }}/build/dine-web
+        key: ${{ inputs.deps-key }}
+    - if: github.event_name == 'push'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      continue-on-error: true
+      with:
+        path: |
+          target/${{ inputs.profile }}/incremental
+          target/${{ inputs.profile }}/build/dine
+          target/${{ inputs.profile }}/build/dine-proto
+          target/${{ inputs.profile }}/build/dine-guest
+          target/${{ inputs.profile }}/build/dine-web
+          target/guest-for-tests
+        key: ${{ inputs.ws-key }}

@@ -1,0 +1,52 @@
+name: target-restore
+description: >-
+  cargo's target dir in two Actions caches: the dependencies' build units,
+  keyed on Cargo.lock and the toolchain and saved only when that key is new,
+  and this workspace's own units with their incremental state, saved for
+  every commit. Each save then carries only what a commit changes, about
+  half of the whole target dir. target-save saves them.
+inputs:
+  name:
+    description: The cache's name (one per job and build)
+    required: true
+  profile:
+    description: The profile folder under target (debug, edge)
+    required: true
+outputs:
+  deps-hit:
+    description: Whether the dependencies' cache matched Cargo.lock exactly
+    value: ${{ steps.deps.outputs.cache-hit }}
+  deps-key:
+    value: ${{ steps.deps.outputs.cache-primary-key }}
+  ws-key:
+    value: ${{ steps.ws.outputs.cache-primary-key }}
+runs:
+  using: composite
+  steps:
+    - id: deps
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          target/${{ inputs.profile }}/build
+          !target/${{ inputs.profile }}/build/dine
+          !target/${{ inputs.profile }}/build/dine-proto
+          !target/${{ inputs.profile }}/build/dine-guest
+          !target/${{ inputs.profile }}/build/dine-web
+        key: deps-${{ inputs.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Cargo.toml') }}
+        restore-keys: deps-${{ inputs.name }}-
+    - id: ws
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          target/${{ inputs.profile }}/incremental
+          target/${{ inputs.profile }}/build/dine
+          target/${{ inputs.profile }}/build/dine-proto
+          target/${{ inputs.profile }}/build/dine-guest
+          target/${{ inputs.profile }}/build/dine-web
+          target/guest-for-tests
+        key: ws-${{ inputs.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Cargo.toml') }}-${{ github.sha }}
+        restore-keys: |
+          ws-${{ inputs.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml', 'Cargo.toml') }}-
+          ws-${{ inputs.name }}-
