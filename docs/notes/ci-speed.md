@@ -198,6 +198,35 @@ Seen, not changed:
 - Every checkout gives the sources new modification times, so cargo rebuilds this workspace's crates in every test build even when nothing changed (sccache and the incremental state make it seconds).
 - test-env's cached Redis packages install in 4 to 24 s: dpkg starts the redis-server service and runs triggers, which the tests do not need (they start their own redis-server).
 
+### e2e-fresh: the base image, the release files and the test binary made once
+
+Before: run 48606016482 (5d55c0a). After: run 48628326262 (a10267c), every cache warm; run 48618691738 is the same workflow with the base image built (its cache had been evicted) and the release files built here (ci had not yet passed on that commit). All green.
+
+| Job | Before | After (warm) | After, base and release files built |
+|---|---|---|---|
+| build (release files) | 520 s | 11 s | 551 s (no passed ci run of the commit yet) |
+| it (new: the `it` test binary, once) | (in each source shard) | 48 s | 69 s |
+| base (new: the base image, once) | (in each shard with setup) | 12 s | 177 s |
+| audit-rollout | 384 s | 186 s | 153 s |
+| lifecycle | 212 s | 172 s | 141 s |
+| harness-2 | 188 s | 166 s | 174 s |
+| harness-1 | 174 s | 159 s | 174 s |
+| harness-3 | 253 s | 154 s | 153 s |
+| agents | 180 s | 120 s | 161 s |
+| signin | 208 s | 108 s | 110 s |
+| relay | 176 s | 70 s | 72 s |
+| sharing | 124 s | 47 s | 37 s |
+| basics | 18 s | 17 s | 20 s |
+| Wall clock | 906 s | 238 s | 909 s |
+
+What changed, each its own commit: the base job builds the base image once (the suite's own install and setup steps, so dined builds it as on any new machine) and keeps the `msb snapshot export --with-image` archive in the Actions cache under its recipe's hash, and the shards import it; guest_rollout sets `DINE_GUEST_ROLLOUT_MS` to 30 s (dined waited 180 s before rolling out; the step took 189 s, now 39 to 47 s); the it job builds the `it` test binary and the debug guest once, and the source steps run it (`E2E_IT`, `DINE_TEST_GUEST_BIN`); the release files are packaged from the dine and dine-guest ci built for the commit (its edge build, the build main publishes; ci now keeps those two artifacts 8 days), with the old release-profile build when no passed ci run has them; the shards no longer run free-disk, whose two minutes of deleting ran during the import.
+
+Not under 2 minutes yet, and why:
+- Every shard with setup: the 2.4 GB archive restores in 16 to 55 s and `msb snapshot import` writes about 7 GB (5.7 GB of snapshot, 1.2 GB of image) in 35 to 77 s, about 36 s on some runners and 61 to 77 s on others. That is 55 to 130 s before the shard's own steps (16 to 70 s). Building the image in the shard took 120 to 200 s.
+- base, when its archive is not cached: building the image is about 2 minutes on the runner (msb create, the recipe in a 2 vCPU, 1 GiB VM, msb snapshot), then the export (47 s) and the save. The repository's caches stand over their 10 GB (11.1 GB on 2026-12-10), so the archive was evicted within the hour once. Kept as a 30-day artifact instead, it downloaded in 91 to 232 s per shard (run 48626275579), so it went back to the cache.
+- build, when no passed ci run of the commit keeps dine and dine-guest: the release-profile build, minutes.
+- net_audit took 229 s once (run 48622671688) against 25 to 27 s in the other runs.
+
 ## Slowest tests
 
 Each test's own time, measured with cargo-nextest (one process per test, so the time is the test's own) on `cargo nextest run --no-fail-fast` over the default members (dine-web left out), in a dine sandbox with 8 CPUs and 6 GB, `CARGO_BUILD_JOBS=4`. CI runs the plain test binaries instead (`scripts/ci/test-shard.sh`); each test does the same work there. The tests on the fixed LAN-open port (`lan_open::*`, `lan_proxy::*`) ran one at a time, as the binary's `common::lan_port` lock keeps them under `cargo test`.
