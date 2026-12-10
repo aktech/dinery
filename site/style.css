@@ -365,3 +365,5 @@ h1,h2,h3,.brand-word{font-family:var(--display);letter-spacing:-.02em}
 .theme svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .theme .sun,:root[data-shown="dark"] .theme .moon{display:none}
 :root[data-shown="dark"] .theme .sun{display:block}
+/* In light mode the footer etching is flipped to a pale print of itself. */
+:root[data-theme="light"] .foot-art img{filter:invert(1) hue-rotate(180deg);opacity:.7}
