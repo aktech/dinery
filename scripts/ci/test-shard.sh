@@ -1,7 +1,8 @@
 #!/bin/bash
 # Runs one shard of the tests that scripts/ci/test-pack.sh packed: every
-# test binary in each tests-*.list, each with its 1-in-SHARDS share of its
-# tests (by position in the binary's sorted list), run by the binary
+# test binary in each tests-*.list, each with its 1-in-SHARDS share of the
+# tests (dealt in turn across all binaries' sorted lists, so shards get
+# the same count), run by the binary
 # itself as `cargo test` runs it (one process, from its package's folder),
 # so tests that share a process-wide lock still share it.
 # Usage: scripts/ci/test-shard.sh SHARD SHARDS LIST...
@@ -12,11 +13,16 @@ shift 2
 root=$PWD
 failed=0
 ran=0
+dealt=0
 for list in "$@"; do
   while IFS=$'\t' read -r exe dir; do
     [ -n "$exe" ] || continue
-    mapfile -t pick < <("$root/$exe" --list --format terse 2>/dev/null |
-      sed -n 's/: test$//p' | awk -v k="$shard" -v n="$shards" '(NR - 1) % n == k - 1')
+    mapfile -t names < <("$root/$exe" --list --format terse | sed -n 's/: test$//p')
+    pick=()
+    for i in "${!names[@]}"; do
+      [ $(((dealt + i) % shards)) -eq $((shard - 1)) ] && pick+=("${names[$i]}")
+    done
+    dealt=$((dealt + ${#names[@]}))
     [ "${#pick[@]}" -gt 0 ] || continue
     ran=$((ran + ${#pick[@]}))
     echo "::group::$exe: ${#pick[@]} tests"
