@@ -67,25 +67,28 @@ The mirror has no run of `macos.yml` (nightly), `release.yml` (on a `v*` tag) or
 
 Measured on aktech/dine (same GitHub-hosted `ubuntu-24.04` runners), warm caches unless noted.
 
-### ci (run 48525338984, commit b672996)
+### ci on aktech/dinery (run 48529241289, commit c037d1c, warm caches)
 
-| Job | Before | After | Note |
+| Job | Before (run 48513724858) | After | Note |
 |---|---|---|---|
-| changes | 3 s | 5 s | |
-| secrets | 7 s | 11 s | |
-| fmt | (in rust) | 17 s | |
-| clippy (workspace) | 125 s step (in rust) | 47 s | incremental target restored from the newest build |
-| clippy (dine-web) | (in rust) | 25 s | |
-| test-build (others: dine-proto, dine-guest) | (in rust) | 66 s | archives, doc tests, debug guest for the tests |
-| test-build (dine) | (in rust) | stopped at its deadline inside the dine crate | split into dine-unit and dine-it (9c00e71), pending |
-| test (8 shards) | (in rust) | pending | needs test-build |
-| guest (release musl) | (in rust and build) | 73 s | |
-| desktop | (in rust) | 14 s | |
-| audit | (in rust) | 25 s, fails | 4 real advisories: curve25519-dalek 5.0.0 (RUSTSEC-2026-0620), serde_json 1.0.154 (RUSTSEC-2026-0649, -0650, -0659) |
-| scripts | (in rust) | 25 s | |
-| web | 483 s | 51 s and 41 s (two shards) | |
-| release-dine | (in build, 1356 s cold) | over 2 min | the release dine crate alone did not finish in 78 s with every dependency cached; 20-minute limit |
+| changes | 3 s | 6 s | |
+| secrets | 7 s | 13 s | |
+| fmt | (in rust) | 11 s | |
+| clippy (workspace) | 125 s step (in rust) | 50 s | incremental target restored from the newest build |
+| clippy (dine-web) | (in rust) | 19 s | |
+| test-build (dine-unit) | (in rust) | 86 s | the lib's unit tests, the bin, doc tests; 190 s from a cold cache |
+| test-build (dine-it) | (in rust) | 78 s | the `it` binary; 192 s from a cold cache |
+| test-build (others) | (in rust) | 49 s | dine-proto, dine-guest, the debug guest the tests start |
+| test (8 shards) | (in rust: 935 s on a later run, failed) | 69 to 120 s | 9 tests fail on the runner (the 8 known ones and control_plane::a_worker_fetches_a_refreshed_access_token_it_was_never_told_of); 10 shards dealt evenly from 1723057, not yet measured |
+| guest (release musl) | (in rust and build) | 43 s | |
+| desktop | (in rust) | 18 s | |
+| audit | (in rust) | 11 s, fails | 4 real advisories: curve25519-dalek 5.0.0 (RUSTSEC-2026-0620), serde_json 1.0.154 (RUSTSEC-2026-0649, -0650, -0659) |
+| scripts | (in rust) | 22 s | |
+| web (2 shards) | 483 s | 32 s and 31 s | |
+| release-dine | (in build: 1412 s cold, 546 s on a later run) | 359 s | over 2 minutes: the release dine crate (opt-level 3, thin LTO) is one compile; limit 20 minutes |
 | rust (joins the results) | 397 s, failed | 4 s | |
+
+Wall clock for the workflow: about 4 minutes (changes, then test-build, then the shards), with release-dine running beside them for 6 minutes.
 
 ### pages (run 48523453727, commit 13e1568)
 
