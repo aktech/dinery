@@ -1,20 +1,28 @@
 # The fresh-machine suite's shards in CI (.github/workflows/e2e-fresh.yml):
-# each runs on a fresh runner of its own, installing dine (and importing the
-# sandbox base image the base job built, for those with setup). Steps that leave state
-# for others share a shard: net_audit turns the audit on, admission runs
-# under it, guest_rollout turns it off. shards.py checks that every step of
-# run.sh is in a shard with the steps it needs.
+# each runs on a fresh runner of its own, installing dine (and, for those
+# with setup, restoring the sandbox base image the base job built). A
+# shard is as slow as its fixed cost (about a minute with the base image)
+# plus its steps, so steps go in shards of their own unless one leaves
+# state another needs: net_audit turns the audit on and admission runs
+# under it. shards.py checks that every step of run.sh is in a shard with
+# the steps it needs.
 #
-# name          minutes  rust  steps (run in run.sh's order)
-basics          2        -     install,fresh_state,device_admit,connectors,connect_zero_config,fleet_join,relay_public
-agents          15       -     install,setup,agent_shell,connector_github,workflows,schedules
-harness-1       40       -     install,setup,harness_claude,harness_codex
-harness-2       40       -     install,setup,harness_gemini,harness_opencode
-harness-3       40       -     install,setup,harness_pi,harness_antigravity
-lifecycle       20       -     install,setup,pause_resume_rm,reinstall,cred_swap
-audit-rollout   20       -     install,setup,net_audit,admission,guest_rollout
+# name               minutes  rust  steps (run in run.sh's order)
+basics               2        -     install,fresh_state,device_admit,connectors,connect_zero_config,fleet_join,relay_public
+agent-shell          15       -     install,setup,agent_shell
+agents               15       -     install,setup,connector_github,workflows,schedules
+harness-claude       40       -     install,setup,harness_claude
+harness-codex        40       -     install,setup,harness_codex
+harness-gemini       40       -     install,setup,harness_gemini
+harness-opencode     40       -     install,setup,harness_opencode
+harness-pi           40       -     install,setup,harness_pi
+harness-antigravity  40       -     install,setup,harness_antigravity
+lifecycle            20       -     install,setup,pause_resume_rm,reinstall
+cred-swap            20       -     install,setup,cred_swap
+audit                20       -     install,setup,net_audit,admission
+rollout              20       -     install,setup,guest_rollout
 # The steps that run this checkout's own tests, apart: each
 # runs the it job's test binary, and only signin_relay needs the base.
-signin          20       rust  install,setup,signin_relay
-relay           15       rust  install,relay_self_hosted
-sharing         15       rust  sharing,voice
+signin               20       rust  install,setup,signin_relay
+relay                15       rust  install,relay_self_hosted
+sharing              15       rust  sharing,voice
