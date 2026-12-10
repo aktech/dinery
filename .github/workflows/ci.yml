@@ -527,13 +527,14 @@ jobs:
     needs: changes
     if: github.event_name == 'push' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.web == 'true')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    # The one job over 2 minutes: the release dine crate (162,000 lines,
-    # opt-level 3, thin LTO) compiles as one unit on one runner. Measured
-    # on the 4-CPU runner with every dependency cached, it had not
-    # finished after 78 s. Only the release profile itself could change
-    # that, which would change what the fleet installs. It runs beside the
-    # checks and gates only the edge publish.
-    timeout-minutes: 20
+    # Built with the edge profile (Cargo.toml: release without cross-crate
+    # LTO, incremental), so a change rebuilds only what it touched. With
+    # the release profile (thin LTO, one 162,000-line crate) it took 302 to
+    # 543 s on the 4-CPU runner even with every dependency cached. Tagged
+    # releases keep the release profile. 10 minutes is for a cold cache;
+    # scripts/ci/in-time.sh is not used because a build stopped part way
+    # through the dine crate keeps none of it.
+    timeout-minutes: 10
     env:
       DINE_BUILD_COMMIT: ${{ github.sha }}
       DINE_BUILD_SERIAL: ${{ needs.changes.outputs.serial }}
@@ -549,12 +550,13 @@ jobs:
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             target
-          key: release-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
+          key: edge-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
           restore-keys: |
+            edge-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
+            edge-
             release-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-            release-
       - name: Build
-        run: cargo build --locked --release -p dine
+        run: cargo build --locked --profile edge -p dine
       - if: always() && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -566,7 +568,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dine
-          path: target/release/dine
+          path: target/edge/dine
           retention-days: 3
 
   # Signs the build and moves the `edge` release to it; every machine with

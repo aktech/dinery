@@ -76,3 +76,12 @@ lto = "thin"
 # wasm-bindgen reads the target_features section, which strip removes.
 [profile.release.package.dine-web]
 strip = false
+
+# The edge build every push to main publishes (ci.yml, release-dine):
+# the release profile without cross-crate LTO and with incremental
+# compilation, so a change rebuilds only what it touched rather than
+# the whole dine crate. Tagged releases (release.yml) keep the release profile.
+[profile.edge]
+inherits = "release"
+lto = false
+incremental = true
