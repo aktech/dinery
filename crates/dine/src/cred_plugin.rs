@@ -977,9 +977,26 @@ impl Instance {
             conns.insert(conn, Conn::default());
         }
         let _forget = Forget(self.clone(), conn);
-        ctl.send(&ToPlugin::Conn { conn }, Some(theirs.as_fd()))
+        if let Err(e) = ctl
+            .send(&ToPlugin::Conn { conn }, Some(theirs.as_fd()))
             .await
-            .map_err(|e| format!("the plug-in did not take the connection: {e}"))?;
+        {
+            // Its end is closed: it has ended, though dined may not have
+            // seen that yet. It sees it at once (`read_loop` reads the
+            // same end), and says how it ended rather than this send.
+            if matches!(
+                e.kind(),
+                std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset
+            ) {
+                let mut state = self.state.subscribe();
+                if let Ok(s) = state.wait_for(|s| matches!(s, State::Dead(_))).await
+                    && let State::Dead(why) = &*s
+                {
+                    return Err(why.clone());
+                }
+            }
+            return Err(format!("the plug-in did not take the connection: {e}"));
+        }
         drop(theirs);
         let std = std::os::unix::net::UnixStream::from(mine);
         std.set_nonblocking(true).map_err(|e| e.to_string())?;

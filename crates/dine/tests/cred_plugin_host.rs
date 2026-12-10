@@ -22,7 +22,9 @@ const SECRET: &str = "real-plugin-secret-5d1c9e77";
 /// credential's field `mode`: `echo` answers each read with `echo:` and
 /// it; `leak` writes its secret to the client; `dial` reads `host port`
 /// from the client, asks dined for that connection and relays one
-/// exchange; `self` writes its own arguments and environment.
+/// exchange; `self` writes its own arguments and environment; `crash`
+/// writes its pid and exits; `stay` writes its pid and runs on until
+/// killed.
 const FAKE: &str = r#"#!/usr/bin/env python3
 import json, os, socket, sys, threading, time
 s = socket.socket(fileno=3)
@@ -96,7 +98,7 @@ def handle(conn, fd):
             u.sendall(b"hi")
             c.sendall(b"up:" + u.recv(100))
             u.close()
-    if mode == "crash":
+    if mode in ("crash", "stay"):
         c.sendall(b"pid:" + str(os.getpid()).encode())
     send({"type": "end", "conn": conn, "reason": "done " + mode})
     c.close()
@@ -211,6 +213,16 @@ async fn wait_dead(pid: u32) {
     let deadline = Instant::now() + Duration::from_secs(5);
     while alive(pid) && Instant::now() < deadline {
         tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(!alive(pid), "plug-in process {pid} still runs");
+}
+
+/// `wait_dead` without yielding: no other task of the test's runtime
+/// (dined's own, here) runs meanwhile.
+fn wait_dead_now(pid: u32) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while alive(pid) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
     }
     assert!(!alive(pid), "plug-in process {pid} still runs");
 }
@@ -657,13 +669,17 @@ async fn a_plugin_that_exits_is_started_again_for_the_next_connection_but_not_in
             &Install::default(),
         )
         .unwrap();
-    r.host.set(vec![grant(&r.store, "fake", "crash")]);
+    r.host.set(vec![grant(&r.store, "fake", "stay")]);
     let first = pid_of(&r.host, "cache").await;
     let mut c = connect(&r.host, 7600);
     let got = String::from_utf8(read_all(&mut c).await).unwrap();
     assert_eq!(got, format!("pid:{first}"));
     next_session(&mut r).await;
-    wait_dead(first).await;
+    // It dies, and the next connection comes before dined has seen that
+    // (none of dined's tasks runs in between), as on a busy machine.
+    let pid = rustix::process::Pid::from_raw(first as i32).unwrap();
+    rustix::process::kill_process(pid, rustix::process::Signal::KILL).unwrap();
+    wait_dead_now(first);
     // Right after it exited: refused, not started again at once.
     let mut c = connect(&r.host, 7600);
     assert!(read_all(&mut c).await.is_empty());
