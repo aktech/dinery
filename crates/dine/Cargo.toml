@@ -55,6 +55,11 @@ hmac.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 libc = "=0.2.191"
 
+# Linux: Landlock and seccomp for credential plug-ins (confine.rs). The same
+# version the build already has.
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "=0.2.191"
+
 [[test]]
 name = "it"
 path = "tests/main.rs"

@@ -50,6 +50,7 @@ mod control_plane;
 mod cookie_jar;
 mod cookie_proxy;
 mod cred_display;
+mod cred_plugin_host;
 mod dangling_secrets;
 mod databases;
 mod db_sandbox;
