@@ -227,6 +227,42 @@ Not under 2 minutes yet, and why:
 - build, when no passed ci run of the commit keeps dine and dine-guest: the release-profile build, minutes.
 - net_audit took 229 s once (run 48622671688) against 25 to 27 s in the other runs.
 
+### e2e-fresh: every job under 2 minutes
+
+The shards over 2 minutes above split, and what each shard repeats got cheaper. Run 48637559907 (6f9adf4), green, with the base image's store taken from an earlier run's artifact (its cache entry deleted first, as eviction does); run 48636284861, green, is the same workflow building the base image for a recipe no run had built.
+
+| Job | 906 s run (before) | 238 s run (above) | Run 48637559907 | Run 48636284861 (base built) |
+|---|---|---|---|---|
+| build | 520 s | 11 s | 12 s | 11 s |
+| it | (in each source shard) | 48 s | 65 s | 43 s |
+| base | (in each shard) | 12 s | 48 s (from the artifact) | 178 s (built) |
+| audit (net_audit, admission) | 384 s (with guest_rollout) | 186 s | 90 s | 93 s |
+| rollout (guest_rollout) | (in audit-rollout) | (in audit-rollout) | 95 s | 87 s |
+| lifecycle (pause_resume_rm) | 212 s (with reinstall, cred_swap) | 172 s | 84 s | 122 s |
+| reinstall | (in lifecycle) | (in lifecycle) | 76 s | 77 s |
+| cred-swap | (in lifecycle) | (in lifecycle) | 110 s | 72 s |
+| harness-claude, -codex | 174 s (harness-1) | 159 s | 83 s, 78 s | 75 s, 106 s |
+| harness-gemini, -opencode | 188 s (harness-2) | 166 s | 97 s, 96 s | 106 s, 118 s |
+| harness-pi, -antigravity | 253 s (harness-3) | 154 s | 79 s, 85 s | 87 s, 118 s |
+| agent-shell | 180 s (agents) | 120 s | 85 s | 126 s |
+| agents (connector_github, workflows, schedules) | (in agents) | (in agents) | 83 s | 102 s |
+| signin | 208 s | 108 s | 57 s | 116 s |
+| relay | 176 s | 70 s | 76 s | 85 s |
+| sharing | 124 s | 47 s | 32 s | 35 s |
+| basics | 18 s | 17 s | 33 s | 18 s |
+| Wall clock | 906 s | 238 s | 179 s | 320 s |
+
+What changed, each its own commit:
+- The shards restore msb's store (`~/.microsandbox`: the snapshot, its image, msb's index) as the base job's setup step left it, instead of an `msb snapshot export` they then imported: the import wrote about 7 GB in 35 to 77 s after the download. The store is packed with `tar -S` and zstd, so its holes stay holes (8.1 GB of snapshot files hold 5.7 GB): download 16 to 49 s, unpack 16 to 32 s.
+- The cache evicts the 2.4 GB store within hours (the repository's caches stand over their 10 GB), so a run that builds it also keeps it 30 days as an artifact, and a base job whose cache misses takes it from there (28 s to download, 15 s to save to the cache) instead of building (131 s plus saving and keeping). Downloading that artifact in every shard instead took 91 to 232 s.
+- Shards of one step each, or two when one needs the other's state (net_audit turns the audit on and admission runs under it): 17 shards for 10. guest_rollout used to run after them with the audit on, only turning it off for later steps; on its own it runs with it off.
+- guest_rollout has dined roll out 10 s after its restart instead of 30 s (it was 180 s).
+- net_audit took 229 s once (run 48622671688): its 50 MB download from speed.cloudflare.com through the audit proxy ran at 0.2 MB/s for 204 s, against 139.8 MB/s without the audit seconds before on the same runner and 73 to 186 MB/s through the proxy in five other runs. dined logged nothing meanwhile and the proxy relays that connection with a plain copy; one sample does not say whether the proxy, msb's network or the far end was slow. The step waited without limit on a download whose speed it only prints: the probe now stops after 15 s and reports what arrived, and the step warns when the audited speed is under a tenth of the plain one.
+
+Still over 2 minutes:
+- base, when no run has built the store for the current recipe yet (a change to base.rs, presets.rs or the installer): 178 s, of which dined's build of the image is 131 s on this runner.
+- In run 48636284861, agent-shell (126 s) and lifecycle (122 s), each with a 47 s download of the store; in run 48637559907 every shard was under 2 minutes. The store's download time varies between runs and runners (16 to 49 s).
+
 ## Slowest tests
 
 Each test's own time, measured with cargo-nextest (one process per test, so the time is the test's own) on `cargo nextest run --no-fail-fast` over the default members (dine-web left out), in a dine sandbox with 8 CPUs and 6 GB, `CARGO_BUILD_JOBS=4`. CI runs the plain test binaries instead (`scripts/ci/test-shard.sh`); each test does the same work there. The tests on the fixed LAN-open port (`lan_open::*`, `lan_proxy::*`) ran one at a time, as the binary's `common::lan_port` lock keeps them under `cargo test`.
