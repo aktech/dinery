@@ -825,6 +825,10 @@ async fn dined_and_the_relay_are_protected_and_sandboxes_are_killed_first() {
         .unwrap()
         .path();
     std::fs::write(scope.join("cgroup.procs"), format!("{}\n", vm.id())).unwrap();
+    // The stand-in VM starts at the kernel's default score, not at the one
+    // it took from the test runner (a CI runner may run its jobs at 500).
+    std::fs::write(format!("/proc/{}/oom_score_adj", vm.id()), "0")
+        .expect("setting the stand-in VM's OOM score to the default 0");
     let score = || {
         std::fs::read_to_string(format!("/proc/{}/oom_score_adj", vm.id()))
             .unwrap()
