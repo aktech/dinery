@@ -442,8 +442,7 @@ mkdir -p /workspace /run/dine
 apt-get clean
 rm -rf /var/lib/apt/lists/*
 npm cache clean --force >/dev/null 2>&1
-took files
-echo \"{TOOK}trim $(fstrim -av 2>&1 | tr '\\n' ' ')\"",
+took files",
         npm = npm_installs(arch),
         archives = archives(arch),
         files = baked_files(arch),
@@ -593,23 +592,6 @@ mod tests {
 
     /// Bare sandboxes share the base, so dine's sandbox instructions are
     /// written at boot into full sandboxes only, never baked in.
-    /// Files the recipe downloads and deletes (archives, apt's and npm's
-    /// caches) leave their blocks in the disk the snapshot keeps unless
-    /// they are trimmed, which only frees them once they are deleted.
-    #[test]
-    fn the_base_trims_its_disk_after_deleting_what_it_downloaded() {
-        let s = script(Arch::X86_64);
-        let trim = s.find("fstrim").expect("the recipe trims its disk");
-        for cleanup in [
-            "apt-get clean",
-            "rm -rf /var/lib/apt/lists/*",
-            "npm cache clean",
-        ] {
-            let at = s.find(cleanup).expect(cleanup);
-            assert!(at < trim, "{cleanup} comes after the trim");
-        }
-    }
-
     #[test]
     fn the_base_holds_no_sandbox_instructions() {
         let s = script(Arch::X86_64);
