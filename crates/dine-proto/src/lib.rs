@@ -11,6 +11,7 @@ pub mod changes;
 pub mod cloud;
 pub mod connectors;
 pub mod control;
+pub mod cred_plugin;
 pub mod db;
 pub mod delegate;
 pub mod files;
