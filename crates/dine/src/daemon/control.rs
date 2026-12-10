@@ -67,6 +67,11 @@ const CP_ANSWER: Duration = Duration::from_secs(90);
 /// for a `Propose`.
 const CP_MARGIN: Duration = Duration::from_secs(20);
 
+/// `CP_CONNECT`, or `DINE_CP_CONNECT_MS` (tests).
+fn cp_connect() -> Duration {
+    super::ms_env("DINE_CP_CONNECT_MS").unwrap_or(CP_CONNECT)
+}
+
 /// The words every "control plane is down" error ends with.
 const DOWN: &str = "agents already running keep running; starting agents and runs and changing \
      the fleet's settings need it";
@@ -1064,9 +1069,10 @@ impl Daemon {
         if let Some(c) = cached.filter(|c| c.close_reason().is_none()) {
             return Ok((cp, c));
         }
-        let c = tokio::time::timeout(CP_CONNECT, self.dial(&cp, net::FLEET_ALPN))
+        let wait = cp_connect();
+        let c = tokio::time::timeout(wait, self.dial(&cp, net::FLEET_ALPN))
             .await
-            .map_err(|_| anyhow::anyhow!("no answer in {}s", CP_CONNECT.as_secs()))??;
+            .map_err(|_| anyhow::anyhow!("no answer in {}s", wait.as_secs()))??;
         *self.cp_conn.lock().unwrap() = Some(c.clone());
         Ok((cp, c))
     }
@@ -1559,7 +1565,7 @@ impl Daemon {
         m: &MachineInfo,
         req: &Request,
     ) -> anyhow::Result<Response> {
-        let conn = tokio::time::timeout(CP_CONNECT, self.dial(m, net::FLEET_ALPN))
+        let conn = tokio::time::timeout(cp_connect(), self.dial(m, net::FLEET_ALPN))
             .await
             .map_err(|_| anyhow::anyhow!("{} did not answer", m.name))??;
         let r = tokio::time::timeout(CP_ANSWER, async {

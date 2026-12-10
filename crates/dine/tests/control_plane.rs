@@ -380,7 +380,9 @@ async fn the_cli_acts_on_another_machine_as_its_own_device() {
 
 #[tokio::test]
 async fn with_the_control_plane_down_new_agents_fail_naming_it_and_running_agents_go_on() {
-    let mut f = fleet_with(|_| {}, |_| {});
+    // Each request gives up on the stopped control plane after 2 s, not 10.
+    let env = vec![("DINE_CP_CONNECT_MS".into(), "2000".into())];
+    let mut f = fleet_env(env, |_| {}, |_| {});
     let add = run(
         &f.worker.d,
         &["cred", "add", "anthropic", "--preset", "anthropic"],

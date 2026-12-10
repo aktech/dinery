@@ -120,11 +120,12 @@ impl Crew {
         Crew::on(Host::Solo(World::start_activated_with(env)), &clouds).await
     }
 
-    /// The agents on the worker of a fleet.
-    async fn start_on_worker() -> Crew {
+    /// The agents on the worker of a fleet, its dined also given `extra`.
+    async fn start_on_worker(extra: Vec<(String, String)>) -> Crew {
         let _ = rustls::crypto::ring::default_provider().install_default();
         let clouds = fake_gcp().await;
         let mut env = env();
+        env.extend(extra);
         env.push(("DINE_GCP_RESOURCE_MANAGER".into(), clouds.clone()));
         // A relay nothing listens on: the machines reach each other only at
         // the addresses in the peers file, so emptying it cuts them off.
@@ -753,7 +754,8 @@ fn ask_control_plane(c: &Crew) -> std::thread::JoinHandle<(bool, Instant)> {
 /// restarts, twice, and comes back: the worker's agents never notice.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn restarts_while_the_control_plane_is_unreachable_leave_every_agent_undisturbed() {
-    let mut c = Crew::start_on_worker().await;
+    // Each request gives up on the unreachable control plane after 2 s, not 10.
+    let mut c = Crew::start_on_worker(vec![("DINE_CP_CONNECT_MS".into(), "2000".into())]).await;
     c.print("before the network drops");
     let before = c.settled().await;
     std::fs::write(&c.fleet().peers, "").unwrap();
@@ -777,7 +779,7 @@ async fn restarts_while_the_control_plane_is_unreachable_leave_every_agent_undis
 /// disturbed.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn restarts_while_the_control_plane_is_slow_leave_every_agent_undisturbed() {
-    let mut c = Crew::start_on_worker().await;
+    let mut c = Crew::start_on_worker(Vec::new()).await;
     c.print("before the control plane slows");
     let before = c.settled().await;
     let cp = c.fleet().cp.d.pid();

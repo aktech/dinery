@@ -766,7 +766,9 @@ fn dined_installs_a_newer_signed_build_and_puts_back_one_that_does_not_come_up()
     let dir = scratch("e2e");
     let (private, public) = keypair(&dir);
     let gh = github::Github::start();
-    let m = Machine::new(&gh.url);
+    // The broken build is given up on after 10 s, not 60.
+    let come_up = vec![("DINE_UPDATE_COME_UP_MS".into(), "10000".into())];
+    let m = Machine::with(&gh.url, come_up, |_| {});
     std::fs::write(m.home.join("data/update-keys.pem"), &public).unwrap();
     let publish = |commit: &str, serial: u64, dine: &[u8]| {
         publish(&gh, &dir, &private, commit, serial, dine);

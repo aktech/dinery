@@ -16,7 +16,7 @@
 //! agent, which would start over, keeps its session until the sandbox
 //! next starts.
 
-use super::Daemon;
+use super::{Daemon, ms_env};
 use crate::model::Workspace;
 use crate::sandbox::{As, GUEST_BIN};
 use dine_proto::{AgentId, AgentStatus, SandboxState};
@@ -32,13 +32,6 @@ const EVERY: Duration = Duration::from_secs(30);
 const QUIET: Duration = Duration::from_secs(60);
 /// How long a moved agent's new session has to say what it does.
 const HANDOVER_MAX: Duration = Duration::from_secs(90);
-
-fn ms_env(var: &str) -> Option<Duration> {
-    std::env::var(var)
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .map(Duration::from_millis)
-}
 
 /// The SHA-256 of the file at `path`, hex: a build of dine-guest, as
 /// `dine-guest health` reports its own (`GuestHealth::guest`).

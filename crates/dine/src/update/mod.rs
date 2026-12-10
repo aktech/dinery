@@ -481,7 +481,8 @@ pub fn spawn_helper(layout: &Layout, staged: &Path, b: &Build) -> Result<(), Str
     Ok(())
 }
 
-/// How long the new dined has to answer after its restart.
+/// How long the new dined has to answer after its restart
+/// (`DINE_UPDATE_COME_UP_MS` in tests).
 const COME_UP: Duration = Duration::from_secs(60);
 /// How long it must keep answering.
 const STAY_UP: Duration = Duration::from_secs(5);
@@ -649,7 +650,8 @@ async fn healthy(socket: &Path, want: &Path) -> Result<(), String> {
             Err(e) => Err(e.to_string()),
         }
     };
-    let deadline = tokio::time::Instant::now() + COME_UP;
+    let come_up = crate::daemon::ms_env("DINE_UPDATE_COME_UP_MS").unwrap_or(COME_UP);
+    let deadline = tokio::time::Instant::now() + come_up;
     loop {
         let last = match answer().await {
             Ok(exe) if exe == want => break,
@@ -659,7 +661,7 @@ async fn healthy(socket: &Path, want: &Path) -> Result<(), String> {
         if tokio::time::Instant::now() > deadline {
             return Err(format!(
                 "dined did not come up within {} s: {last}",
-                COME_UP.as_secs()
+                come_up.as_secs()
             ));
         }
         tokio::time::sleep(Duration::from_millis(300)).await;

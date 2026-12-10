@@ -1862,6 +1862,15 @@ pub fn now() -> u64 {
         .unwrap_or(0)
 }
 
+/// The milliseconds in environment variable `var`: tests shorten a wait
+/// with it.
+pub fn ms_env(var: &str) -> Option<std::time::Duration> {
+    std::env::var(var)
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .map(std::time::Duration::from_millis)
+}
+
 pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(SystemTime::UNIX_EPOCH)

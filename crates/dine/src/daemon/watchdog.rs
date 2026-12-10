@@ -18,8 +18,8 @@
 //!
 //! Judgements live in `crate::watchdog`, so they are tested on their own.
 
-use super::Daemon;
 use super::lifecycle::{Seen, session_seen};
+use super::{Daemon, ms_env};
 use crate::sandbox::{As, VmState};
 use crate::watchdog::{
     Cause, Progress, STALL_DEFAULT, Verdict, grow, judge, new_kills, stall_reason,
@@ -57,14 +57,6 @@ pub(super) struct Watch {
     /// When each sandbox's agents last heard of an OOM kill.
     told_oom: HashMap<WorkspaceId, u64>,
     stats: WatchdogStats,
-}
-
-/// `default`, or the milliseconds in `var` (for tests).
-fn ms_env(var: &str) -> Option<Duration> {
-    std::env::var(var)
-        .ok()
-        .and_then(|v| v.parse().ok())
-        .map(Duration::from_millis)
 }
 
 impl Daemon {
