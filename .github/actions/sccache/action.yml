@@ -1,5 +1,5 @@
 name: sccache
-description: sccache 0.20.1 as rustc's wrapper, caching compiled dependencies in the Actions cache; the binary is checked against a pinned SHA-256
+description: sccache 0.20.1 as rustc's wrapper, caching compiled crates in the Actions cache; the binary is checked against a pinned SHA-256
 runs:
   using: composite
   steps:
@@ -17,7 +17,9 @@ runs:
         set -euo pipefail
         echo "$SCCACHE_SHA256  $SCCACHE_PATH" | sha256sum -c -
         echo "SCCACHE_GHA_ENABLED=true" >> "$GITHUB_ENV"
-        # Jobs that build the workspace incrementally: sccache caches the
-        # dependencies (never incremental) and passes the rest through.
-        echo "SCCACHE_ALLOW_INCREMENTAL=1" >> "$GITHUB_ENV"
+        # This workspace's crates build incrementally. "cache" has sccache
+        # cache them too (without their incremental state), so a job can
+        # take the dine library another job compiled (ci.yml,
+        # test-build-it); "1" only let them through uncached.
+        echo "SCCACHE_ALLOW_INCREMENTAL=cache" >> "$GITHUB_ENV"
         echo "RUSTC_WRAPPER=$SCCACHE_PATH" >> "$GITHUB_ENV"

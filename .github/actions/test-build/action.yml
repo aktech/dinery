@@ -1,0 +1,87 @@
+name: test-build
+description: >-
+  Builds one group of test binaries and packs them for the test shards
+  (scripts/ci/test-pack.sh), with the doc tests; the target dir comes from
+  and goes back to the split caches (target-restore, target-save), and
+  compiled crates from sccache. Run after actions/checkout.
+inputs:
+  group:
+    description: The group's name (the cache's and the packed binaries')
+    required: true
+  pkgs:
+    description: cargo test's package and target selection
+    required: true
+  doc:
+    description: The packages whose doc tests run, if any
+    default: ''
+  deps:
+    description: The dependencies' cache's name, when groups share one (target-restore)
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/rustup
+    - uses: ./.github/actions/sccache
+    - id: cache
+      uses: ./.github/actions/target-restore
+      with:
+        name: test-${{ inputs.group }}
+        deps: ${{ inputs.deps }}
+        profile: debug
+    - id: build
+      shell: bash
+      env:
+        GROUP: ${{ inputs.group }}
+        PKGS: ${{ inputs.pkgs }}
+        DOC: ${{ inputs.doc }}
+        # Every group builds alike, so sccache hands one group's crates
+        # (the dine library) to a later one.
+        CARGO_INCREMENTAL: "1"
+        CARGO_PROFILE_DEV_DEBUG: "0"
+      run: |
+        set -euo pipefail
+        # The test binaries, packed for the shards (scripts/ci/test-pack.sh).
+        # shellcheck disable=SC2086
+        scripts/ci/test-pack.sh "$GROUP" $PKGS
+        # Doc tests, as cargo test runs them.
+        if [ -n "$DOC" ]; then
+          status=0
+          # shellcheck disable=SC2086
+          cargo test --locked --doc --message-format=json-render-diagnostics $DOC > target/ci-messages/doc.json || status=$?
+          grep -v '^{' target/ci-messages/doc.json || true
+          [ "$status" = 0 ]
+        fi
+        if [ "$GROUP" = others ]; then
+          # The dine-guest the tests start, built as guest_bin
+          # (tests/common/mod.rs) builds it, in this target dir; the
+          # shards name it in DINE_TEST_GUEST_BIN.
+          cargo build --locked -p dine-guest --bin dine-guest --message-format=json-render-diagnostics > target/ci-messages/guest.json
+          tar -I 'zstd -T0' -cf guest-for-tests.tar.zst target/debug/dine-guest
+        fi
+        # Only after every build succeeded: units the builds did not use
+        # (old dependency versions after a lockfile change) leave the cache.
+        python3 -I scripts/ci/prune-target.py target/debug target/ci-messages/*.json
+        # What the build left free (85 GB of 145 GB on the hosted runner).
+        df -h /
+    - name: sccache's hits and misses
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: '"$SCCACHE_PATH" --show-stats'
+    # Saved even when the build failed, so the next run carries on.
+    - if: ${{ !cancelled() }}
+      uses: ./.github/actions/target-save
+      with:
+        complete: ${{ steps.build.outcome == 'success' }}
+        profile: debug
+        deps-hit: ${{ steps.cache.outputs.deps-hit }}
+        deps-key: ${{ steps.cache.outputs.deps-key }}
+        ws-key: ${{ steps.cache.outputs.ws-key }}
+    - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: tests-${{ inputs.group }}
+        path: |
+          tests-${{ inputs.group }}.tar.zst
+          guest-for-tests.tar.zst
+        if-no-files-found: ignore
+        retention-days: 1
+        compression-level: 0

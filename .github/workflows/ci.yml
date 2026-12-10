@@ -157,17 +157,18 @@ jobs:
           ws-key: ${{ steps.cache.outputs.ws-key }}
 
   # The test binaries, built once per crate group and packed
-  # (scripts/ci/test-pack.sh); the shards below run them. dine is one big crate (its lib and
-  # its `it` test binary); the others are dine-proto and dine-guest, plus
-  # the debug dine-guest the tests run (tests/common/mod.rs, guest_bin).
+  # (.github/actions/test-build, scripts/ci/test-pack.sh); the shards below
+  # run them. dine is one big crate (95,000 lines, plus 69,000 in its `it`
+  # test binary); the others are dine-proto and dine-guest, plus the debug
+  # dine-guest the tests run (tests/common/mod.rs, guest_bin).
   test-build:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    # dine's unit tests, its bin with the doc tests, and its `it` binary
-    # each compile the 162,000-line dine crate (as a test harness, and as
-    # the library the others link), so they build side by side. The three
-    # share one cache of the dependencies they all build alike.
+    # dine's unit tests and its bin with the doc tests each compile the
+    # dine crate (as a test harness, and as the library the bin links), so
+    # they build side by side. The dine groups share one cache of the
+    # dependencies they all build alike.
     timeout-minutes: 15
     strategy:
       fail-fast: false
@@ -180,77 +181,36 @@ jobs:
             pkgs: -p dine --bins
             doc: -p dine
             deps: test-dine
-          - group: dine-it
-            pkgs: -p dine --test it
-            deps: test-dine
           - group: others
             pkgs: -p dine-proto -p dine-guest
             doc: -p dine-proto -p dine-guest
-    env:
-      CARGO_INCREMENTAL: "1"
-      CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/rustup
-      - uses: ./.github/actions/sccache
-      - id: cache
-        uses: ./.github/actions/target-restore
+      - uses: ./.github/actions/test-build
         with:
-          name: test-${{ matrix.group }}
+          group: ${{ matrix.group }}
+          pkgs: ${{ matrix.pkgs }}
+          doc: ${{ matrix.doc }}
           deps: ${{ matrix.deps }}
-          profile: debug
-      - name: Build the tests
-        id: build
-        env:
-          GROUP: ${{ matrix.group }}
-          PKGS: ${{ matrix.pkgs }}
-          DOC: ${{ matrix.doc }}
-        run: |
-          set -euo pipefail
-          # The test binaries, packed for the shards (scripts/ci/test-pack.sh).
-          # shellcheck disable=SC2086
-          scripts/ci/test-pack.sh "$GROUP" $PKGS
-          # Doc tests, as cargo test runs them.
-          if [ -n "$DOC" ]; then
-            status=0
-            # shellcheck disable=SC2086
-            cargo test --locked --doc --message-format=json-render-diagnostics $DOC > target/ci-messages/doc.json || status=$?
-            grep -v '^{' target/ci-messages/doc.json || true
-            [ "$status" = 0 ]
-          fi
-          if [ "$GROUP" = others ]; then
-            # The dine-guest the tests start, built as guest_bin
-            # (tests/common/mod.rs) builds it, in this target dir; the
-            # shards name it in DINE_TEST_GUEST_BIN.
-            cargo build --locked -p dine-guest --bin dine-guest --message-format=json-render-diagnostics > target/ci-messages/guest.json
-            tar -I 'zstd -T0' -cf guest-for-tests.tar.zst target/debug/dine-guest
-          fi
-          # Only after every build succeeded: units the builds did not use
-          # (old dependency versions after a lockfile change) leave the cache.
-          python3 -I scripts/ci/prune-target.py target/debug target/ci-messages/*.json
-          # The runner starts with about 13 GB free; this job needs a few.
-          df -h /
-      - name: sccache's hits and misses
-        if: ${{ !cancelled() }}
-        run: '"$SCCACHE_PATH" --show-stats'
-      # Saved even when the build failed, so the next run carries on.
-      - if: ${{ !cancelled() }}
-        uses: ./.github/actions/target-save
+
+  # dine's `it` test binary links the dine library, which dine-bins above
+  # has just compiled into sccache: built after it, this job takes the
+  # library from there and compiles only `it`. Side by side, both compiled
+  # the library, and when nothing of dine's could be reused (a lockfile
+  # change starts every dine build from scratch) the library and `it`
+  # one after the other took this job past two minutes (131 s).
+  test-build-it:
+    needs: [changes, test-build]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/test-build
         with:
-          complete: ${{ steps.build.outcome == 'success' }}
-          profile: debug
-          deps-hit: ${{ steps.cache.outputs.deps-hit }}
-          deps-key: ${{ steps.cache.outputs.deps-key }}
-          ws-key: ${{ steps.cache.outputs.ws-key }}
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: tests-${{ matrix.group }}
-          path: |
-            tests-${{ matrix.group }}.tar.zst
-            guest-for-tests.tar.zst
-          if-no-files-found: ignore
-          retention-days: 1
-          compression-level: 0
+          group: dine-it
+          pkgs: -p dine --test it
+          deps: test-dine
 
   # Every test, in shards: each shard runs every test binary with its
   # share of that binary's tests, in one process per binary as cargo test
@@ -258,7 +218,7 @@ jobs:
   # process-wide locks (a fixed port, counters for temp folder names),
   # which a process per test (nextest) breaks.
   test:
-    needs: [changes, test-build]
+    needs: [changes, test-build, test-build-it]
     if: needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -405,7 +365,7 @@ jobs:
         run: python3 -I scripts/ci/prune_target_test.py
 
   rust:
-    needs: [changes, fmt, clippy, test-build, test, guest, desktop, audit, scripts]
+    needs: [changes, fmt, clippy, test-build, test-build-it, test, guest, desktop, audit, scripts]
     if: always() && needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
