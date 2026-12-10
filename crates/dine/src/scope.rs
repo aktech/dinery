@@ -27,6 +27,14 @@ pub fn is_tagged(name: &str) -> bool {
         && b[10] == b'-'
 }
 
+/// A vault name as people know it: a person's prefix left off.
+pub fn untagged(name: &str) -> &str {
+    match is_tagged(name) {
+        true => &name[11..],
+        false => name,
+    }
+}
+
 /// The longest name a person can give a credential: the vault allows 40
 /// characters in all, and their prefix takes 11.
 pub const MAX_OWN_NAME: usize = 29;

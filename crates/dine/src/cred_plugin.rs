@@ -1034,10 +1034,7 @@ impl Drop for Forget {
 /// A credential's name as the plug-in and the sandbox know it: a person's
 /// private prefix left off.
 fn plain(name: &str) -> String {
-    match crate::scope::is_tagged(name) {
-        true => name[11..].to_owned(),
-        false => name.to_owned(),
-    }
+    crate::scope::untagged(name).to_owned()
 }
 
 fn kind(m: &FromPlugin) -> &'static str {
