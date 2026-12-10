@@ -1,3 +1,9 @@
+---
+title: Move work between your computer and dine
+weight: 1
+description: Take a sandbox's code and Claude Code conversation to your laptop, or send your laptop's work into a sandbox, and carry on where it left off.
+---
+
 # Moving work between a sandbox and your computer
 
 An agent's work can leave its sandbox for your own computer, code and conversation together, so you continue it there in your own Claude Code.
