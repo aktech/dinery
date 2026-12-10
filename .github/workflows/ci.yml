@@ -191,7 +191,6 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: "0"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/rustup
       - uses: ./.github/actions/sccache
       - id: cache
@@ -229,6 +228,8 @@ jobs:
           # Only after every build succeeded: units the builds did not use
           # (old dependency versions after a lockfile change) leave the cache.
           python3 -I scripts/ci/prune-target.py target/debug target/ci-messages/*.json
+          # The runner starts with about 13 GB free; this job needs a few.
+          df -h /
       - name: sccache's hits and misses
         if: ${{ !cancelled() }}
         run: '"$SCCACHE_PATH" --show-stats'
@@ -569,7 +570,6 @@ jobs:
       DINE_BUILD_SERIAL: ${{ needs.changes.outputs.serial }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/free-disk
       - uses: ./.github/actions/rustup
       - uses: ./.github/actions/sccache
       - id: cache
@@ -589,6 +589,7 @@ jobs:
           mkdir -p target/ci-messages
           cargo build --locked --profile edge -p dine --message-format=json-render-diagnostics > target/ci-messages/edge.json
           python3 -I scripts/ci/prune-target.py target/edge target/ci-messages/edge.json
+          df -h /
           # The bundle's file names (hashed) are in the binary only if the
           # web app was embedded.
           files=$(cd web/dist && find . -type f -name '*.js' | sed 's#^\./##')
