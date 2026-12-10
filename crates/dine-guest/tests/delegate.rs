@@ -75,6 +75,7 @@ fn agent(id: &str, status: AgentStatus, since: u64) -> AgentInfo {
         started_by: None,
         note: None,
         stalled_since: None,
+        stalled_why: None,
         pid: None,
         unseen_since: None,
         unpushed: None,

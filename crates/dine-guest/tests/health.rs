@@ -363,3 +363,61 @@ fn an_agy_session_with_only_its_mcp_servers_is_not_busy() {
     agy.wait().unwrap();
     let _ = Command::new("pkill").args(["-f", "sleep 304"]).status();
 }
+
+/// What dine counts as a running tool getting somewhere: the CPU its
+/// processes use and what they write. A hung command uses and writes none.
+#[test]
+fn a_sessions_tool_reports_the_cpu_it_uses_and_what_it_writes() {
+    let dir = tempdir();
+    let home = dir.join("home");
+    std::fs::create_dir_all(&home).unwrap();
+    let mut hung = start(&dir, "t1", &["sh", "-c", "sleep 305 & wait"]);
+    let mut spin = start(
+        &dir,
+        "t2",
+        &["sh", "-c", "sh -c 'while :; do :; done' tool-spin & wait"],
+    );
+    let mut writer = start(
+        &dir,
+        "t3",
+        &[
+            "sh",
+            "-c",
+            "sh -c 'while :; do echo x; sleep 0.01; done >/dev/null' tool-write & wait",
+        ],
+    );
+    // Each server answers once it runs its program and the tool started.
+    let ids = ["t1", "t2", "t3"];
+    let ready = |h: &GuestHealth| {
+        ids.iter()
+            .all(|i| h.sessions[*i].busy.as_ref().is_some_and(|b| !b.is_empty()))
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(10);
+    let a = loop {
+        let h = health_home(&dir, &home, &ids);
+        if ready(&h) {
+            break h;
+        }
+        assert!(std::time::Instant::now() < deadline, "{h:?}");
+        std::thread::sleep(Duration::from_millis(50));
+    };
+    std::thread::sleep(Duration::from_millis(700));
+    let b = health_home(&dir, &home, &["t1", "t2", "t3"]);
+    let used = |id: &str| {
+        let s = (&a.sessions[id], &b.sessions[id]);
+        (
+            s.1.busy_cpu_ms.unwrap() - s.0.busy_cpu_ms.unwrap(),
+            s.1.busy_io.unwrap() - s.0.busy_io.unwrap(),
+        )
+    };
+    assert_eq!(used("t1"), (0, 0), "{a:?}\n{b:?}");
+    assert!(used("t2").0 >= 300, "{:?}", used("t2"));
+    assert!(used("t3").1 > 0, "{:?}", used("t3"));
+    for s in [&mut hung, &mut spin, &mut writer] {
+        s.kill().unwrap();
+        s.wait().unwrap();
+    }
+    let _ = Command::new("pkill")
+        .args(["-f", "sleep 305|tool-spin|tool-write"])
+        .status();
+}

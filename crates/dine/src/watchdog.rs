@@ -1,18 +1,16 @@
 //! The watchdog's judgements, apart from the daemon so they can be tested
 //! on their own: whether an agent is alive, gone or stalled from what
-//! `dine-guest health` reports, which OOM kills are new, how much memory an
+//! `dine-guest health` and its screen report, which OOM kills are new, how much memory an
 //! auto-grow gives, and what an agent is told when dine starts it again.
 
 use dine_proto::health::{GuestHealth, OomKill, SessionHealth};
-use std::collections::VecDeque;
 use std::time::Duration;
 
-/// An agent that reports working but has printed nothing, had no hook
-/// event and used less than this share of one CPU for the whole stall
-/// window is stalled.
-pub const STALL_CPU_SHARE: f64 = 0.01;
+/// A tool that uses at least this share of one CPU between two looks
+/// makes progress.
+pub const TOOL_CPU_SHARE: f64 = 0.01;
 /// The stall window when the machine sets none.
-pub const STALL_DEFAULT: Duration = Duration::from_secs(10 * 60);
+pub const STALL_DEFAULT: Duration = Duration::from_secs(3 * 60);
 
 /// What the watchdog makes of one session.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,50 +26,136 @@ pub enum Verdict {
     },
 }
 
-/// The CPU samples of one agent's session, kept long enough to cover one
-/// stall window.
-#[derive(Debug, Default, Clone)]
-pub struct CpuHistory {
-    /// (when, in Unix ms; the program's pid; its session's CPU ms then)
-    samples: VecDeque<(u64, i32, u64)>,
-}
-
-impl CpuHistory {
-    /// Adds a sample and returns the CPU the session used over the last
-    /// `window`, or `None` until the history covers that long for the
-    /// same program.
-    pub fn observe(&mut self, now_ms: u64, pid: i32, cpu_ms: u64, window: Duration) -> Option<u64> {
-        // Another program in the same id: its history starts again.
-        if self.samples.back().is_some_and(|(_, p, _)| *p != pid) {
-            self.samples.clear();
-        }
-        self.samples.push_back((now_ms, pid, cpu_ms));
-        let since = now_ms.checked_sub(window.as_millis() as u64)?;
-        // Keep the newest sample at or before the window's start.
-        while self.samples.len() > 2 && self.samples[1].0 <= since {
-            self.samples.pop_front();
-        }
-        let (t0, _, c0) = *self.samples.front()?;
-        (t0 <= since).then(|| cpu_ms.saturating_sub(c0))
-    }
-}
-
 /// Judges one session. `working`: dine shows the agent working.
-/// `cpu_used`: what `CpuHistory::observe` returned for it.
-pub fn judge(working: bool, h: &SessionHealth, cpu_used: Option<u64>, stall: Duration) -> Verdict {
+/// `quiet_ms`: how long it has made no progress (`Progress::observe`).
+pub fn judge(working: bool, h: &SessionHealth, quiet_ms: u64, stall: Duration) -> Verdict {
     if !h.server {
         return Verdict::Gone;
     }
     if let Some(code) = h.exit {
         return Verdict::Exited(code);
     }
-    let window = stall.as_millis() as u64;
-    let quiet = h.quiet_ms.unwrap_or(0);
-    let idle_cpu = cpu_used.is_some_and(|c| (c as f64) < window as f64 * STALL_CPU_SHARE);
-    if working && quiet >= window && idle_cpu {
-        return Verdict::Stalled { quiet_ms: quiet };
+    if working && quiet_ms >= stall.as_millis() as u64 {
+        return Verdict::Stalled { quiet_ms };
     }
     Verdict::Alive
+}
+
+/// Whether a working agent gets anywhere, from the looks the watchdog
+/// takes at it. Progress is its screen changing in a way that means
+/// something (not its spinner glyph or elapsed time, but a token counter
+/// or a new tool line), or the tool it runs using CPU or writing.
+#[derive(Debug, Default, Clone)]
+pub struct Progress {
+    /// When it last made progress, in Unix ms.
+    at_ms: Option<u64>,
+    screen: Option<String>,
+    tool: Option<Tool>,
+}
+
+/// What the agent's tool did so far, as one look saw it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Tool {
+    procs: Vec<String>,
+    cpu_ms: u64,
+    io: u64,
+}
+
+impl Tool {
+    /// The tool's processes and their use, or, from an older dine-guest
+    /// that does not tell them apart, the whole session's CPU.
+    fn of(h: &SessionHealth) -> Option<Tool> {
+        Some(Tool {
+            procs: h.busy.clone().unwrap_or_default(),
+            cpu_ms: h.busy_cpu_ms.or(h.cpu_ms)?,
+            io: h.busy_io.unwrap_or(0),
+        })
+    }
+}
+
+impl Progress {
+    /// One look at `now_ms`: its screen (`None`: it could not be read) and
+    /// its session's health. Returns how long it has made no progress.
+    pub fn observe(&mut self, now_ms: u64, screen: Option<&str>, h: &SessionHealth) -> u64 {
+        let screen = screen.map(meaningful);
+        let tool = Tool::of(h);
+        let last = self.at_ms.unwrap_or(now_ms);
+        let moved = match (&self.tool, &tool) {
+            (Some(a), Some(b)) if a.procs == b.procs => {
+                let share = now_ms.saturating_sub(last).max(1) as f64 * TOOL_CPU_SHARE;
+                b.io > a.io || b.cpu_ms.saturating_sub(a.cpu_ms) as f64 >= share
+            }
+            // Another tool started or ended.
+            (Some(_), Some(_)) => true,
+            _ => false,
+        };
+        // A screen that cannot be read is no grounds for a stall.
+        let progress = self.at_ms.is_none() || screen.is_none() || screen != self.screen || moved;
+        self.screen = screen;
+        if progress {
+            self.at_ms = Some(now_ms);
+            self.tool = tool;
+        } else if self.tool.is_none() {
+            self.tool = tool;
+        }
+        now_ms.saturating_sub(self.at_ms.unwrap_or(now_ms))
+    }
+}
+
+/// Why an agent is stalled, for people: "no progress for 12 minutes; tool
+/// `sleep 600` running".
+pub fn stall_reason(quiet_ms: u64, h: &SessionHealth) -> String {
+    // The newest process of the tool: the command itself, not its shell.
+    let tool = h
+        .busy
+        .as_ref()
+        .and_then(|b| b.last())
+        .map(|p| p.split_once(' ').map_or(p.as_str(), |(_, cmd)| cmd))
+        .map(|cmd| crate::model::clip(cmd.trim(), 60));
+    let running = match (&h.busy, tool) {
+        (_, Some(cmd)) => format!("; tool `{cmd}` running"),
+        (Some(_), None) => "; no tool running".into(),
+        // An older dine-guest does not say.
+        (None, None) => String::new(),
+    };
+    format!("no progress for {}{running}", span(quiet_ms / 1000))
+}
+
+/// A screen without what changes on its own while nothing happens: spinner
+/// glyphs and elapsed times ("1h 19m", "79s", "0:42").
+fn meaningful(screen: &str) -> String {
+    screen
+        .lines()
+        .map(|line| {
+            line.split_whitespace()
+                .map(|w| w.trim_matches(|c: char| SPINNERS.contains(&c) || frame(c)))
+                .filter(|w| !w.is_empty() && !elapsed(w))
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Glyphs that spin or blink in front of a working agent's status line
+/// (Claude Code's, Codex's bullet, the direction of its token counter).
+const SPINNERS: &[char] = &['·', '✢', '✳', '✶', '✻', '✽', '*', '•', '◦', '↑', '↓'];
+
+/// Braille spinners.
+fn frame(c: char) -> bool {
+    matches!(c, '\u{2800}'..='\u{28ff}')
+}
+
+/// `79s`, `19m`, `1h`, `250ms`, `0:42`, `(12s`: an elapsed time.
+fn elapsed(word: &str) -> bool {
+    let w = word.trim_matches(|c: char| "()[],;".contains(c));
+    let digits = |s: &str| !s.is_empty() && s.chars().all(|c| c.is_ascii_digit() || c == '.');
+    if let Some((m, s)) = w.split_once(':') {
+        return digits(m) && s.split(':').all(|p| p.len() == 2 && digits(p));
+    }
+    ["ms", "s", "m", "h", "d"]
+        .iter()
+        .any(|u| w.strip_suffix(u).is_some_and(digits))
 }
 
 /// The last OOM kill dined has accounted for in a sandbox.
@@ -125,8 +209,6 @@ pub enum Cause {
     Exit { code: i32, oom: Option<String> },
     /// Its terminal session vanished without reporting an exit.
     Gone { oom: Option<String> },
-    /// It made no progress for this many seconds, so dine stopped it.
-    Stalled { secs: u64 },
 }
 
 impl Cause {
@@ -148,10 +230,6 @@ impl Cause {
             Cause::Gone { oom: None } => {
                 "stopped: its terminal session ended without reporting an exit".into()
             }
-            Cause::Stalled { secs } => format!(
-                "made no progress for {} (no output, no hook events, almost no CPU), so dine stopped it",
-                span(*secs)
-            ),
         }
     }
 
@@ -183,9 +261,6 @@ impl Cause {
             }
             s.push_str(" Use less memory from here, for example fewer parallel build jobs (CARGO_BUILD_JOBS=1, make -j1).");
         }
-        if matches!(self, Cause::Stalled { .. }) {
-            s.push_str(" If a command was hanging, do not run it the same way again.");
-        }
         s.push_str(" Your files are intact. Continue where you left off; if you had already finished, say so and wait.");
         s
     }
@@ -203,7 +278,6 @@ impl Cause {
             Cause::Exit { code, oom: None } => format!("exit code {code}"),
             Cause::Gone { oom: Some(_) } => "killed for running out of memory".into(),
             Cause::Gone { oom: None } => "its terminal session vanished".into(),
-            Cause::Stalled { secs } => format!("no progress for {}", span(*secs)),
         }
     }
 }

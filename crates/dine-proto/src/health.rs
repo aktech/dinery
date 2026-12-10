@@ -59,6 +59,14 @@ pub struct SessionHealth {
     /// cut it off. None from an older dine-guest: not known, so busy.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busy: Option<Vec<String>>,
+    /// CPU time the processes of `busy` have used so far. None from an
+    /// older dine-guest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busy_cpu_ms: Option<u64>,
+    /// Bytes the processes of `busy` have written so far, to files, pipes
+    /// or terminals (`wchar`). None from an older dine-guest.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub busy_io: Option<u64>,
 }
 
 /// The `Probed` frame's payload: the session server's own view.

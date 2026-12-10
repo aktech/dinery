@@ -494,6 +494,7 @@ async fn sized_sandbox(h: &Host, state: SandboxState, memory_mib: u32) -> (Works
             crashes: vec![],
             note: None,
             stalled_since: None,
+            stalled_why: None,
             unseen_since: None,
             model: None,
             instructions: None,

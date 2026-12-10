@@ -199,9 +199,13 @@ pub struct Agent {
     /// Why it needs someone, once dine stopped restarting it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// Since when the watchdog has found it stalled, in Unix milliseconds.
+    /// Since when it has made no progress while working, once the
+    /// watchdog found it stalled, in Unix milliseconds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stalled_since: Option<u64>,
+    /// Why, while stalled: "no progress for 12 minutes; tool `sleep 600` running".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stalled_why: Option<String>,
     /// Since when dined cannot see its program, in Unix milliseconds:
     /// "unknown, checking", never a crash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -370,6 +374,7 @@ impl Workspace {
                     started_by: a.started_by.clone(),
                     note: a.note.clone(),
                     stalled_since: a.stalled_since,
+                    stalled_why: a.stalled_since.and(a.stalled_why.clone()),
                     pid: pids.get(&self.agent_id(a)).copied(),
                     unseen_since: a.unseen_since,
                     unpushed: match a.status {

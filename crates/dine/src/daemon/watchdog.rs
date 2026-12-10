@@ -4,11 +4,13 @@
 //!
 //! - its VM runs (`on_vm_down` otherwise), and its monitors (status,
 //!   ports, branches) run;
-//! - every agent that is not exited has a live terminal session, and a
-//!   working one makes progress. A session that vanished without reporting
-//!   an exit, or a stall (no output, no hook event, almost no CPU for the
-//!   stall window), goes through the crash recovery of `recover`: the
-//!   harness starts again on its conversation and is told what happened;
+//! - every agent that is not exited has a live terminal session. A session
+//!   that vanished without reporting an exit goes through the crash
+//!   recovery of `recover`: the harness starts again on its conversation
+//!   and is told what happened;
+//! - a working agent makes progress (`crate::watchdog::Progress`). One that
+//!   made none for the stall window is shown stalled, with why, and its
+//!   owner is told; dine never types into it or stops it for that;
 //! - an out-of-memory kill in the guest is shown on the agent page, grows
 //!   the sandbox under the machine's ceiling, and is told to the agents;
 //! - it runs with the secret rules dine generates now (`rules`);
@@ -19,7 +21,9 @@
 use super::Daemon;
 use super::lifecycle::{Seen, session_seen};
 use crate::sandbox::{As, VmState};
-use crate::watchdog::{Cause, CpuHistory, STALL_DEFAULT, Verdict, grow, judge, new_kills};
+use crate::watchdog::{
+    Cause, Progress, STALL_DEFAULT, Verdict, grow, judge, new_kills, stall_reason,
+};
 use dine_proto::health::{GuestHealth, OomKill};
 use dine_proto::{
     AgentId, AgentStatus, OomEvent, Resize, ResizeHow, SandboxState, WatchdogStats, WorkspaceId,
@@ -45,9 +49,8 @@ const HEALTH_TIMEOUT: Duration = Duration::from_secs(15);
 
 #[derive(Default)]
 pub(super) struct Watch {
-    cpu: HashMap<AgentId, CpuHistory>,
-    /// Why each agent the watchdog stopped exits, for its recovery.
-    causes: HashMap<AgentId, Cause>,
+    /// Each working agent's progress this turn.
+    progress: HashMap<AgentId, Progress>,
     /// Agents whose session was gone on the last pass: gone twice in a
     /// row is gone.
     gone: HashSet<AgentId>,
@@ -217,21 +220,31 @@ impl Daemon {
             let key = agent.to_string();
             let sh = h.sessions.get(&key).cloned().unwrap_or_default();
             self.note_pid(&agent, sh.pid.and_then(|p| u32::try_from(p).ok()));
-            let cpu_used = match (sh.pid, sh.cpu_ms) {
-                (Some(pid), Some(cpu)) => self
-                    .watchdog
-                    .lock()
-                    .unwrap()
-                    .cpu
-                    .entry(agent.clone())
-                    .or_default()
-                    .observe(now, pid, cpu, stall),
-                _ => None,
+            let working = a.status == AgentStatus::Working;
+            // Its screen, only while it works: what it shows is progress.
+            let screen = match working {
+                true => self.terminal_text(&w, &agent).await,
+                false => None,
+            };
+            let quiet = {
+                let mut g = self.watchdog.lock().unwrap();
+                match working {
+                    true => g.progress.entry(agent.clone()).or_default().observe(
+                        now,
+                        screen.as_deref(),
+                        &sh,
+                    ),
+                    // A new turn starts its progress afresh.
+                    false => {
+                        g.progress.remove(&agent);
+                        0
+                    }
+                }
             };
             let starting = a.status == AgentStatus::Starting
                 && a.since
                     .is_some_and(|t| now.saturating_sub(t) < START_GRACE_MS);
-            let mut verdict = judge(a.status == AgentStatus::Working, &sh, cpu_used, stall);
+            let mut verdict = judge(working, &sh, quiet, stall);
             // Health found no server. Only the guest saying nothing of the
             // session is left makes it gone: a server from an older
             // dine-guest drops the probe it does not know but answers, and a
@@ -289,57 +302,22 @@ impl Daemon {
                     self.resume_lost(&agent, cause);
                 }
                 Verdict::Stalled { quiet_ms } => {
-                    problems.push(format!(
-                        "{agent}: stalled for {}",
-                        crate::watchdog::span(quiet_ms / 1000)
-                    ));
-                    let resumable = crate::harness::preset(&a.harness).ok().flatten().is_some();
+                    let why = stall_reason(quiet_ms, &sh);
+                    problems.push(format!("{agent}: stalled: {why}"));
+                    // Shown and told, never acted on: dine types nothing
+                    // into it; its owner may interrupt it.
                     if a.stalled_since.is_none() {
                         self.watchdog.lock().unwrap().stats.stalls += 1;
-                        self.set_stalled(&agent, Some(now));
-                        // A harness is started again on the next pass; a
-                        // plain command has no conversation to resume.
-                        if !resumable {
-                            self.agent_needs_you(
-                                &w,
-                                &agent,
-                                &format!(
-                                    "Stalled: no output, no hook event and almost no CPU for {}. dine cannot resume a plain command; stop or restart it.",
-                                    crate::watchdog::span(quiet_ms / 1000)
-                                ),
-                                "stalled",
-                            );
-                        }
-                    } else if resumable && let Some(why) = self.work_running(&w, Some(&agent)).await
-                    {
-                        // Quiet, but what it started still runs (a build
-                        // waiting on the network): never cut off.
-                        problems.push(format!("{agent}: stalled, left running: {why}"));
-                    } else if resumable {
-                        // Stalled on two passes in a row: stop it; its exit
-                        // goes through crash recovery with this cause.
-                        let cause = Cause::Stalled {
-                            secs: quiet_ms / 1000,
-                        };
-                        self.watchdog
-                            .lock()
-                            .unwrap()
-                            .causes
-                            .insert(agent.clone(), cause);
-                        let (msb, name, session) = (msb.clone(), name.clone(), key.clone());
-                        tokio::spawn(async move {
-                            let killed = msb
-                                .exec(
-                                    &name,
-                                    As::Agent,
-                                    &["dine-guest", "session", "kill", &session],
-                                )
-                                .await;
-                            if let Err(e) = killed {
-                                tracing::warn!("stopping stalled {session}: {e:#}");
-                            }
-                        });
+                        self.agent_needs_you(
+                            &w,
+                            &agent,
+                            &format!(
+                                "Stalled: {why}. Interrupt it (sends Esc) from the app or with `dine interrupt {agent}`."
+                            ),
+                            "stalled",
+                        );
                     }
+                    self.set_stalled(&agent, Some((now.saturating_sub(quiet_ms), why)));
                 }
             }
         }
@@ -456,21 +434,28 @@ impl Daemon {
         }
     }
 
-    fn set_stalled(&self, agent: &AgentId, since: Option<u64>) {
+    /// Since when `agent` made no progress, and why, while it is stalled.
+    fn set_stalled(&self, agent: &AgentId, stall: Option<(u64, String)>) {
         let Some(w) = self.get(&agent.workspace) else {
             return;
         };
-        let had = w
+        let Some(had) = w
             .agents
             .iter()
             .find(|a| a.index == agent.index)
-            .and_then(|a| a.stalled_since);
-        if had.is_some() == since.is_some() {
+            .map(|a| a.stalled_since.zip(a.stalled_why.clone()))
+        else {
+            return;
+        };
+        // Its start stays as first found; the reason follows the clock.
+        let next = stall.map(|(since, why)| (had.as_ref().map_or(since, |h| h.0), why));
+        if had == next {
             return;
         }
         self.update(&agent.workspace, |w| {
             if let Some(a) = w.agents.iter_mut().find(|a| a.index == agent.index) {
-                a.stalled_since = since;
+                a.stalled_since = next.as_ref().map(|n| n.0);
+                a.stalled_why = next.map(|n| n.1);
             }
         });
         self.changed();
@@ -529,12 +514,9 @@ impl Daemon {
         self.changed();
     }
 
-    /// Why `agent` exited with `code`: what the watchdog recorded when it
-    /// stopped it, or the exit itself, put down to an OOM kill just before.
+    /// Why `agent` exited with `code`: the exit itself, put down to an OOM
+    /// kill just before.
     pub(super) fn exit_cause(&self, agent: &AgentId, code: i32) -> Cause {
-        if let Some(c) = self.watchdog.lock().unwrap().causes.remove(agent) {
-            return c;
-        }
         Cause::Exit {
             code,
             oom: (code == 137)

@@ -1,7 +1,7 @@
 //! The watchdog's judgements: alive, gone, exited or stalled; new OOM
 //! kills; auto-grow sizes; and what an agent started again is told.
 
-use dine::watchdog::{Cause, CpuHistory, OomSeen, Verdict, grow, judge, new_kills};
+use dine::watchdog::{Cause, OomSeen, Progress, Verdict, grow, judge, new_kills, stall_reason};
 use dine_proto::health::{GuestHealth, OomKill, SessionHealth};
 use std::time::Duration;
 
@@ -17,17 +17,19 @@ fn live(quiet_ms: u64) -> SessionHealth {
         cpu_ms: Some(0),
         guest: None,
         busy: None,
+        busy_cpu_ms: None,
+        busy_io: None,
     }
 }
 
 #[test]
 fn a_session_whose_server_is_gone_is_gone_whatever_it_said_before() {
     assert_eq!(
-        judge(true, &SessionHealth::default(), Some(0), STALL),
+        judge(true, &SessionHealth::default(), 0, STALL),
         Verdict::Gone
     );
     assert_eq!(
-        judge(false, &SessionHealth::default(), None, STALL),
+        judge(false, &SessionHealth::default(), 0, STALL),
         Verdict::Gone
     );
 }
@@ -39,46 +41,22 @@ fn an_exit_the_monitor_missed_is_an_exit() {
         pid: None,
         ..live(0)
     };
-    assert_eq!(judge(true, &h, None, STALL), Verdict::Exited(137));
+    assert_eq!(judge(true, &h, 0, STALL), Verdict::Exited(137));
 }
 
 #[test]
-fn working_quiet_and_idle_for_the_whole_window_is_stalled() {
+fn working_without_progress_for_the_whole_window_is_stalled() {
     assert_eq!(
-        judge(true, &live(11 * MIN), Some(100), STALL),
+        judge(true, &live(0), 11 * MIN, STALL),
         Verdict::Stalled { quiet_ms: 11 * MIN }
     );
 }
 
 #[test]
-fn output_cpu_or_not_working_is_alive() {
-    // Printed recently: a spinner, a build log.
-    assert_eq!(judge(true, &live(MIN), Some(0), STALL), Verdict::Alive);
-    // Silent, but a compile is using the CPU.
-    assert_eq!(
-        judge(true, &live(20 * MIN), Some(5 * MIN), STALL),
-        Verdict::Alive
-    );
+fn progress_or_not_working_is_alive() {
+    assert_eq!(judge(true, &live(0), MIN, STALL), Verdict::Alive);
     // Waiting for someone is not a stall.
-    assert_eq!(
-        judge(false, &live(20 * MIN), Some(0), STALL),
-        Verdict::Alive
-    );
-    // Not watched for a whole window yet: no grounds.
-    assert_eq!(judge(true, &live(20 * MIN), None, STALL), Verdict::Alive);
-}
-
-#[test]
-fn cpu_history_answers_once_it_covers_the_window_and_restarts_with_a_new_program() {
-    let mut h = CpuHistory::default();
-    assert_eq!(h.observe(0, 7, 1000, STALL), None);
-    assert_eq!(h.observe(5 * MIN, 7, 1500, STALL), None);
-    assert_eq!(h.observe(10 * MIN, 7, 1600, STALL), Some(600));
-    assert_eq!(h.observe(15 * MIN, 7, 9000, STALL), Some(7500));
-    assert_eq!(h.observe(20 * MIN, 7, 9000, STALL), Some(7400));
-    // Started again: its CPU counts from zero, and from now.
-    assert_eq!(h.observe(21 * MIN, 8, 10, STALL), None);
-    assert_eq!(h.observe(31 * MIN, 8, 20, STALL), Some(10));
+    assert_eq!(judge(false, &live(0), 20 * MIN, STALL), Verdict::Alive);
 }
 
 fn kills(boot: &str, seqs: &[u64]) -> GuestHealth {
@@ -137,9 +115,7 @@ fn an_agent_killed_for_memory_is_told_so_and_what_it_has_now() {
 }
 
 #[test]
-fn a_stalled_or_vanished_agent_is_told_what_dine_saw() {
-    let t = Cause::Stalled { secs: 600 }.told(None);
-    assert!(t.contains("no progress for 10 minutes"), "{t}");
+fn a_vanished_or_crashed_agent_is_told_what_dine_saw() {
     let t = Cause::Gone { oom: None }.told(None);
     assert!(
         t.contains("terminal session ended without reporting an exit"),
@@ -148,4 +124,150 @@ fn a_stalled_or_vanished_agent_is_told_what_dine_saw() {
     let t = Cause::Exit { code: 1, oom: None }.told(None);
     assert!(t.contains("exited unexpectedly (exit code 1)"), "{t}");
     assert!(!t.contains("memory"), "{t}");
+}
+
+// Progress: what dine counts as an agent getting somewhere while it says
+// it works. Each test drives a fake terminal and a fake tool on a clock it
+// controls, looking every 15 s as the watchdog does.
+
+const STALL3: Duration = Duration::from_secs(180);
+const LOOK: u64 = 15_000;
+
+/// Claude Code's screen while a tool runs: spinner glyph `g`, elapsed time
+/// `t`, token counter `k`.
+fn claude_screen(g: char, t: &str, k: &str) -> String {
+    format!(
+        "⏺ Bash(python3 - <<'EOF' import time ...)\n  ⎿  Running…\n\n{g} Enchanting… ({t} · ↓ {k} tokens · esc to interrupt)\n\n────────────\n> \n────────────\n  ⏵⏵ auto mode on (shift+tab to cycle)\n"
+    )
+}
+
+/// The elapsed time Claude Code shows `ms` into a turn: `59s`, `1h 19m`.
+fn elapsed(ms: u64) -> String {
+    let s = ms / 1000 + 79 * 60;
+    match s {
+        s if s < 60 => format!("{s}s"),
+        s if s < 3600 => format!("{}m {}s", s / 60, s % 60),
+        s => format!("{}h {}m", s / 3600, (s % 3600) / 60),
+    }
+}
+
+/// A session whose program runs, with tool `busy` using `cpu_ms` of CPU and
+/// having written `io` bytes so far.
+fn tool(busy: &[&str], cpu_ms: u64, io: u64) -> SessionHealth {
+    SessionHealth {
+        busy: Some(busy.iter().map(|s| s.to_string()).collect()),
+        busy_cpu_ms: Some(cpu_ms),
+        busy_io: Some(io),
+        ..live(0)
+    }
+}
+
+/// Looks every 15 s for `mins` minutes; `at` gives the screen and the
+/// session at each look. Returns how long the agent had made no progress
+/// at the last look.
+fn run(mins: u64, at: impl Fn(u64, usize) -> (String, SessionHealth)) -> (u64, SessionHealth) {
+    let mut p = Progress::default();
+    let (mut quiet, mut last) = (0, SessionHealth::default());
+    for (n, now) in (0..=mins * MIN).step_by(LOOK as usize).enumerate() {
+        let (screen, h) = at(now, n);
+        quiet = p.observe(now, Some(&screen), &h);
+        last = h;
+    }
+    (quiet, last)
+}
+
+const GLYPHS: [char; 6] = ['·', '✢', '✳', '✶', '✻', '✽'];
+
+#[test]
+fn a_spinner_and_timer_that_tick_while_the_counter_is_frozen_is_a_stall() {
+    let hang = tool(&["812 /bin/bash -c sleep 600", "813 sleep 600"], 30, 0);
+    let (quiet, h) = run(4, |now, n| {
+        let s = claude_screen(GLYPHS[n % GLYPHS.len()], &elapsed(now), "100.4k");
+        (s, hang.clone())
+    });
+    assert!(quiet >= 3 * MIN, "quiet only {quiet} ms");
+    assert_eq!(
+        judge(true, &h, quiet, STALL3),
+        Verdict::Stalled { quiet_ms: quiet }
+    );
+    assert_eq!(
+        stall_reason(12 * MIN, &h),
+        "no progress for 12 minutes; tool `sleep 600` running"
+    );
+    // Before the window is up it is still working.
+    let (quiet, h) = run(2, |now, n| {
+        let s = claude_screen(GLYPHS[n % GLYPHS.len()], &elapsed(now), "100.4k");
+        (s, hang.clone())
+    });
+    assert_eq!(judge(true, &h, quiet, STALL3), Verdict::Alive);
+}
+
+#[test]
+fn a_token_counter_that_moves_is_progress() {
+    let (quiet, h) = run(10, |now, n| {
+        let k = format!("{:.1}k", 100.0 + n as f64 / 10.0);
+        let s = claude_screen(GLYPHS[n % GLYPHS.len()], &elapsed(now), &k);
+        (s, live(0))
+    });
+    assert!(quiet < MIN, "quiet {quiet} ms");
+    assert_eq!(judge(true, &h, quiet, STALL3), Verdict::Alive);
+}
+
+#[test]
+fn a_new_tool_line_is_progress() {
+    let (quiet, _) = run(10, |now, n| {
+        let mut s = claude_screen('✻', &elapsed(now), "100.4k");
+        // A new line every 2 minutes.
+        for i in 0..=n / 8 {
+            s.push_str(&format!("⏺ Read(src/file{i}.rs)\n"));
+        }
+        (s, live(0))
+    });
+    assert!(quiet < 3 * MIN, "quiet {quiet} ms");
+}
+
+#[test]
+fn a_busy_tool_using_the_cpu_is_progress() {
+    let (quiet, h) = run(10, |now, n| {
+        let s = claude_screen(GLYPHS[n % GLYPHS.len()], &elapsed(now), "100.4k");
+        // A compile: 90% of a core.
+        (s, tool(&["900 cargo build"], now * 9 / 10, 0))
+    });
+    assert!(quiet < MIN, "quiet {quiet} ms");
+    assert_eq!(judge(true, &h, quiet, STALL3), Verdict::Alive);
+}
+
+#[test]
+fn a_tool_writing_output_is_progress() {
+    let (quiet, _) = run(10, |now, _| {
+        let s = claude_screen('✻', &elapsed(now), "100.4k");
+        (s, tool(&["900 curl -o big.tar"], 0, now * 100))
+    });
+    assert!(quiet < MIN, "quiet {quiet} ms");
+}
+
+#[test]
+fn a_codex_timer_alone_is_no_progress() {
+    let (quiet, _) = run(4, |now, _| {
+        let s = format!("• Working ({}s • esc to interrupt)\n› ", now / 1000);
+        (s, live(0))
+    });
+    assert!(quiet >= 3 * MIN, "quiet only {quiet} ms");
+}
+
+#[test]
+fn a_screen_dine_could_not_read_is_no_stall() {
+    let mut p = Progress::default();
+    let h = live(0);
+    for now in (0..=10 * MIN).step_by(LOOK as usize) {
+        assert_eq!(p.observe(now, None, &h), 0);
+    }
+}
+
+#[test]
+fn a_stall_without_a_tool_says_so() {
+    assert_eq!(
+        stall_reason(4 * MIN, &tool(&[], 0, 0)),
+        "no progress for 4 minutes; no tool running"
+    );
 }

@@ -408,11 +408,17 @@ pub struct AgentInfo {
     /// Why it needs someone: it kept crashing, and `Recover` starts it again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub note: Option<String>,
-    /// Since when it has made no progress while reporting it works (no
-    /// output, no hook event, almost no CPU), in Unix milliseconds. Shown as
-    /// stalled; dine starts it again.
+    /// Since when it has made no progress while reporting it works, in
+    /// Unix milliseconds, once that lasted the stall window: shown as
+    /// stalled. Progress is its screen changing beyond its spinner and
+    /// timer, or the tool it runs using CPU or writing. dine types nothing
+    /// into it; its owner may interrupt it (`Interrupt`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stalled_since: Option<u64>,
+    /// Why it is stalled, in a line for people: "no progress for 12
+    /// minutes; tool `sleep 600` running". Set while `stalled_since` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stalled_why: Option<String>,
     /// The process id of the program its terminal session runs, as the
     /// sandbox last reported it. The same pid across a dined restart means
     /// the same program kept running. `None` until the watchdog looked.
@@ -2589,9 +2595,9 @@ pub struct MachineSettings {
     /// it never grows on its own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_grow_max_mib: Option<u32>,
-    /// Minutes a working agent may go with no output, no hook event and
-    /// almost no CPU before it counts as stalled and is started again.
-    /// Unset, 10.
+    /// Minutes a working agent may go without progress (its screen changing
+    /// beyond its spinner and timer, its tool using CPU or writing) before
+    /// it shows as stalled. Unset, 3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stall_minutes: Option<u32>,
     /// CPUs a new sandbox here gets when `dine new` names none. Unset,

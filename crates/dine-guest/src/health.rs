@@ -121,6 +121,8 @@ struct Proc {
     pid: i32,
     ppid: i32,
     cmd: String,
+    /// CPU time used, its reaped children's included, in clock ticks.
+    ticks: u64,
 }
 
 /// Every live process carrying `DINE_SESSION=<id>`: what session `id`
@@ -149,6 +151,12 @@ fn session_procs(proc: &Path, id: &str) -> Vec<Proc> {
                 return None;
             }
             let ppid = f.get(1)?.parse().ok()?;
+            // utime stime cutime cstime
+            let ticks = f
+                .get(11..15)?
+                .iter()
+                .filter_map(|v| v.parse::<u64>().ok())
+                .sum();
             let cmd = std::fs::read(e.path().join("cmdline"))
                 .ok()?
                 .split(|b| *b == 0)
@@ -156,7 +164,12 @@ fn session_procs(proc: &Path, id: &str) -> Vec<Proc> {
                 .map(|a| String::from_utf8_lossy(a).into_owned())
                 .collect::<Vec<_>>()
                 .join(" ");
-            Some(Proc { pid, ppid, cmd })
+            Some(Proc {
+                pid,
+                ppid,
+                cmd,
+                ticks,
+            })
         })
         .collect()
 }
@@ -234,11 +247,20 @@ fn mcp_marks() -> Vec<String> {
     marks
 }
 
-/// The work session `id`'s program `program` left running: every process
-/// of the session but the program and its MCP servers (each child of the
-/// program whose processes run a configured server, with everything
-/// below it), as "pid command line".
-pub fn busy_work(proc: &Path, id: &str, program: i32) -> Vec<String> {
+/// The work session `id`'s program `program` left running (or runs as a
+/// tool): every process of the session but the program and its MCP servers
+/// (each child of the program whose processes run a configured server, with
+/// everything below it).
+pub struct Busy {
+    /// Each process, as "pid command line".
+    pub procs: Vec<String>,
+    /// The CPU time they used so far.
+    pub cpu_ms: u64,
+    /// The bytes they wrote so far (`wchar`: files, pipes, terminals).
+    pub io: u64,
+}
+
+pub fn busy_work(proc: &Path, id: &str, program: i32, ticks_per_sec: u64) -> Busy {
     let procs = session_procs(proc, id);
     let marks = mcp_marks();
     let below = |root: i32| -> Vec<i32> {
@@ -271,11 +293,28 @@ pub fn busy_work(proc: &Path, id: &str, program: i32) -> Vec<String> {
             spared.extend(tree);
         }
     }
-    procs
-        .iter()
-        .filter(|p| !spared.contains(&p.pid))
-        .map(|p| format!("{} {}", p.pid, p.cmd))
-        .collect()
+    let work: Vec<&Proc> = procs.iter().filter(|p| !spared.contains(&p.pid)).collect();
+    let ticks: u64 = work.iter().map(|p| p.ticks).sum();
+    Busy {
+        procs: work
+            .iter()
+            .map(|p| format!("{} {}", p.pid, p.cmd))
+            .collect(),
+        cpu_ms: ticks * 1000 / ticks_per_sec.max(1),
+        io: work.iter().map(|p| written(proc, p.pid)).sum(),
+    }
+}
+
+/// What process `pid` wrote so far, from its `io` (`wchar`); 0 unreadable.
+fn written(proc: &Path, pid: i32) -> u64 {
+    std::fs::read_to_string(proc.join(pid.to_string()).join("io"))
+        .ok()
+        .and_then(|io| {
+            io.lines()
+                .find_map(|l| l.strip_prefix("wchar:"))
+                .and_then(|v| v.trim().parse().ok())
+        })
+        .unwrap_or(0)
 }
 
 /// This program's build: the SHA-256 of the binary it was started from,
@@ -310,17 +349,24 @@ pub fn health(ids: &[&str]) -> GuestHealth {
                     ..SessionHealth::default()
                 },
                 None => SessionHealth::default(),
-                Some(p) => SessionHealth {
-                    server: true,
-                    pid: p.pid,
-                    exit: p.exit,
-                    quiet_ms: Some(p.quiet_ms),
-                    cpu_ms: p
+                Some(p) => {
+                    let busy = p
                         .pid
-                        .map(|pid| session_cpu_ms(Path::new("/proc"), pid, ticks)),
-                    guest: p.guest,
-                    busy: p.pid.map(|pid| busy_work(Path::new("/proc"), id, pid)),
-                },
+                        .map(|pid| busy_work(Path::new("/proc"), id, pid, ticks));
+                    SessionHealth {
+                        server: true,
+                        pid: p.pid,
+                        exit: p.exit,
+                        quiet_ms: Some(p.quiet_ms),
+                        cpu_ms: p
+                            .pid
+                            .map(|pid| session_cpu_ms(Path::new("/proc"), pid, ticks)),
+                        guest: p.guest,
+                        busy_cpu_ms: busy.as_ref().map(|b| b.cpu_ms),
+                        busy_io: busy.as_ref().map(|b| b.io),
+                        busy: busy.map(|b| b.procs),
+                    }
+                }
             };
             (id.to_string(), h)
         })

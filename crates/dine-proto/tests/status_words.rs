@@ -17,6 +17,7 @@ fn agent(status: AgentStatus) -> AgentInfo {
         started_by: None,
         note: None,
         stalled_since: None,
+        stalled_why: None,
         pid: None,
         unseen_since: None,
         unpushed: None,

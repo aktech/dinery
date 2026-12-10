@@ -18,6 +18,7 @@ fn agent(index: u32, harness: Harness, by: Option<&str>) -> Agent {
         crashes: vec![],
         note: None,
         stalled_since: None,
+        stalled_why: None,
         unseen_since: None,
         model: None,
         instructions: None,

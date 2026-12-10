@@ -379,42 +379,65 @@ async fn an_agent_whose_session_vanishes_is_not_left_working_but_started_again()
     );
 }
 
-/// Working by its own account, but no output, no hook and no CPU for the
-/// whole stall window: shown as stalled, then started again and told.
+/// What Claude Code's terminal shows while its tool hangs: only its
+/// spinner and timer would move.
+const HUNG: &str = "⏺ Bash(sleep 600)\n  ⎿  Running…\n\n✻ Enchanting… (1h 19m · ↓ 100.4k tokens · esc to interrupt)\n> \n";
+
+/// Working by its own account, but its screen and its tool show no
+/// progress for the whole stall window: shown as stalled with why, and its
+/// owner's bell rings. dine leaves it running and types nothing into it.
 #[tokio::test]
-async fn a_stalled_agent_shows_as_stalled_then_is_started_again_and_told() {
+async fn a_stalled_agent_shows_as_stalled_and_rings_the_bell_but_is_left_running() {
     let (w, id) = watched().await;
     working(&w, &id).await;
-    std::fs::write(session(&w, &id, ".quiet"), "600000").unwrap();
+    std::fs::write(session(&w, &id, ".screen"), HUNG).unwrap();
+    std::fs::write(
+        session(&w, &id, ".busy"),
+        "812 bash -c sleep 600\n813 sleep 600\n",
+    )
+    .unwrap();
     std::fs::write(session(&w, &id, ".cpu"), "5").unwrap();
-    let deadline = Instant::now() + Duration::from_secs(20);
-    while w.d.agent(&id).await.1.stalled_since.is_none() {
-        assert!(
-            Instant::now() < deadline,
-            "never shown stalled: {:?}",
-            w.events()
-        );
-        tokio::time::sleep(Duration::from_millis(30)).await;
-    }
-    assert_carried_on(&w, &id, 2, "made no progress for").await;
+    until_word(&w, &id, "stalled").await;
+    let why = w.d.agent(&id).await.1.stalled_why.unwrap_or_default();
     assert!(
-        w.events().contains(&format!("kill {id}")),
-        "{:?}",
-        w.events()
+        why.starts_with("no progress for") && why.ends_with("tool `sleep 600` running"),
+        "{why}"
     );
     let deadline = Instant::now() + Duration::from_secs(20);
-    while w.d.agent(&id).await.1.stalled_since.is_some() {
-        assert!(Instant::now() < deadline, "still shown stalled");
-        tokio::time::sleep(Duration::from_millis(50)).await;
+    loop {
+        let items = match w.d.request(Request::Inbox).await {
+            Response::Inbox { items } => items,
+            other => panic!("{other:?}"),
+        };
+        if items.iter().any(|i| {
+            i.notice.kind == dine_proto::notify::EventKind::NeedsInput
+                && i.notice.text.starts_with("Stalled: no progress for")
+                && i.notice.text.contains(&format!("dine interrupt {id}"))
+        }) {
+            break;
+        }
+        assert!(Instant::now() < deadline, "the bell never rang: {items:?}");
+        tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    assert_left_alone(&w, &id, AgentStatus::Working, "stalled").await;
+    assert!(
+        !typed(&w, &id).contains("\"interactive\":true"),
+        "dine typed into it: {:?}",
+        typed(&w, &id)
+    );
+    // Its turn ends (someone interrupted it): no longer stalled.
+    std::fs::write(session(&w, &id, ".status"), "idle").unwrap();
+    until_word(&w, &id, "idle").await;
+    assert_eq!(w.d.agent(&id).await.1.stalled_since, None);
 }
 
-/// Quiet but busy (a long compile) is no stall.
+/// Its screen does not change, but its tool uses the CPU (a long compile):
+/// no stall.
 #[tokio::test]
 async fn a_quiet_agent_using_the_cpu_is_left_alone() {
     let (w, id) = watched().await;
     working(&w, &id).await;
-    std::fs::write(session(&w, &id, ".quiet"), "600000").unwrap();
+    std::fs::write(session(&w, &id, ".screen"), HUNG).unwrap();
     for n in 0..30u64 {
         std::fs::write(session(&w, &id, ".cpu"), (n * 1000).to_string()).unwrap();
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -762,7 +785,7 @@ async fn a_wedged_sandbox_does_not_stop_the_watchdog_for_the_others() {
     std::fs::write(session(&w, &b, ".noprobe"), "").unwrap();
     tokio::time::sleep(Duration::from_secs(1)).await;
     working(&w, &a).await;
-    std::fs::write(session(&w, &a, ".quiet"), "600000").unwrap();
+    std::fs::write(session(&w, &a, ".screen"), HUNG).unwrap();
     std::fs::write(session(&w, &a, ".cpu"), "5").unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
     while w.d.agent(&a).await.1.stalled_since.is_none() {
