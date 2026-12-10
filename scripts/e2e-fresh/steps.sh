@@ -498,8 +498,10 @@ step_guest_rollout() {
 	after=$(sha256sum "$lib/dine-guest" | cut -d' ' -f1)
 	# dined waits 3 minutes after it starts before it rolls a new guest out
 	# (so a deploy's gate sees every agent as it was), then looks every 30 s:
-	# 30 s for both here. The gate below still runs before the rollout.
-	systemctl --user set-environment DINE_GUEST_ROLLOUT_MS=30000
+	# 10 s for both here. The gate below runs within seconds of the restart,
+	# and the rollout leaves this shell agent's session as it is (a command
+	# line keeps its session until its sandbox starts again).
+	systemctl --user set-environment DINE_GUEST_ROLLOUT_MS=10000
 	systemctl --user restart dined.service
 	until_ok 60 dine ls >/dev/null
 	dine deploy-check compare "$snap"
