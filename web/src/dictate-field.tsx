@@ -17,7 +17,8 @@ import "./dictate-field.css";
 type Field = HTMLTextAreaElement | HTMLInputElement;
 
 /** What the field's copy behind it takes of the field's own look, so its text lies exactly under the field's. */
-const LOOK = ["font", "letterSpacing", "wordSpacing", "lineHeight", "textIndent", "textTransform", "tabSize", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] as const;
+// Each font property on its own: the computed `font` shorthand is empty when it cannot say them all.
+const LOOK = ["fontFamily", "fontSize", "fontWeight", "fontStyle", "fontStretch", "fontVariant", "fontKerning", "fontFeatureSettings", "fontVariationSettings", "letterSpacing", "wordSpacing", "lineHeight", "textIndent", "textTransform", "tabSize", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] as const;
 
 /** Marks the dictated words that may still change (`tail`, ending at `end` in the field's text) from behind the
  * field: a copy of its text, laid out as the field lays it out, with those words highlighted. */
