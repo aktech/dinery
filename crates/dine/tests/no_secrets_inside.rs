@@ -40,6 +40,9 @@ fn found_in(dir: &Path, needles: &[String]) -> Vec<String> {
 }
 
 async fn only_placeholders_inside(kind: &str) {
+    if let Some(plugin) = kind.strip_prefix("plugin-") {
+        return plugin_logs_in_with_only_a_placeholder_inside(kind, plugin).await;
+    }
     let (c, secrets) = case(kind);
     let w = World::start();
     w.add_credential();
@@ -99,6 +102,145 @@ async fn only_placeholders_inside(kind: &str) {
     assert!(hits.is_empty(), "{hits:#?}");
 }
 
+/// A plug-in's proof: installed from plugins/`plugin`, its credential
+/// granted, a client in the sandbox logs in to a real Redis as the
+/// credential's user with nothing but the sandbox's placeholder, and the
+/// password is nowhere the sandbox was given.
+async fn plugin_logs_in_with_only_a_placeholder_inside(kind: &str, plugin: &str) {
+    use crate::redis::{self, Reply, Resp};
+    let (mut c, secrets) = case(kind);
+    let r = redis::Redis::start();
+    // The credential's password, made fresh for this test, is the user's.
+    let pass = format!(">{}", secrets[0]);
+    let mut admin = r.admin();
+    assert_eq!(
+        admin.cmd(&["ACL", "SETUSER", redis::AGENT_USER, "resetpass", &pass]),
+        Reply::Simple("OK".into())
+    );
+    let p = c.plugin.as_mut().unwrap();
+    p.fields.insert("port".into(), r.port.to_string());
+    let w = World::start_with(vec![
+        (
+            "DINE_TEST_GUEST".into(),
+            common::guest_bin().display().to_string(),
+        ),
+        ("DINE_SANDBOX_MEMORY".into(), "256M".into()),
+    ]);
+    w.add_credential();
+    let dir = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../plugins")
+        .join(plugin_dir(plugin));
+    let manifest = dine_proto::cred_plugin::Manifest::parse(
+        &std::fs::read(dir.join(dine_proto::cred_plugin::MANIFEST_FILE)).unwrap(),
+    )
+    .unwrap();
+    let mut args = vec![
+        "cred-plugin".to_string(),
+        "install".into(),
+        dir.display().to_string(),
+        "--upstream".into(),
+        format!("127.0.0.1:{}", r.port),
+    ];
+    if plugin == "redis" {
+        args.extend([
+            "--exec".into(),
+            common::redis_plugin_bin().display().to_string(),
+        ]);
+    }
+    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let o = w.d.run(&a, "");
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let name = c.name.clone();
+    dine::vault::Vault::on(common::state_db(&w.d.home))
+        .add(c)
+        .unwrap();
+    let host_port = {
+        let p = std::net::TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        std::fs::write(w.msb.join(format!("port-{}", manifest.port)), p.to_string()).unwrap();
+        p
+    };
+    let id = w.d.new_agent(&[
+        "--agent",
+        "claude",
+        "--cred",
+        "anthropic",
+        "--cred",
+        &name,
+        "hello",
+    ]);
+    w.wait_running(&id).await;
+    let vm = w.msb.join("vms").join(id.workspace.sandbox_name());
+    let env = std::fs::read_to_string(vm.join("fs/etc/profile.d/dine-plugins.sh")).unwrap();
+    let url = env
+        .lines()
+        .find_map(|l| l.strip_prefix("export REDIS_URL_CACHE_SCAN='"))
+        .unwrap_or_else(|| panic!("{env}"))
+        .trim_end_matches('\'');
+    let placeholder = url
+        .strip_prefix("redis://agent:")
+        .and_then(|r| r.split_once('@'))
+        .map(|(p, _)| p.to_owned())
+        .unwrap_or_else(|| panic!("{url}"));
+    assert!(placeholder.starts_with("dine-plugin-"), "{url}");
+    // A real login, through the sandbox's own port, with the placeholder.
+    let seen = tokio::task::spawn_blocking(move || {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let s = loop {
+            match std::net::TcpStream::connect(("127.0.0.1", host_port)) {
+                Ok(s) => break s,
+                Err(_) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(100))
+                }
+                Err(e) => panic!("{e}"),
+            }
+        };
+        let mut cl = Resp::new(s);
+        assert_eq!(
+            cl.cmd(&["AUTH", "agent", &placeholder]),
+            Reply::Simple("OK".into())
+        );
+        assert_eq!(cl.cmd(&["ACL", "WHOAMI"]), Reply::bulk(redis::AGENT_USER));
+        cl.received().to_vec()
+    })
+    .await
+    .unwrap();
+    let mut s = Scanner::default();
+    s.push(&seen, &secrets);
+    assert!(s.found.is_empty(), "the client was sent the password");
+    // The whole stand-in: every VM's variables and files, and every msb
+    // command dine ran, commands inside the sandbox among them.
+    let hits = found_in(&w.msb, &secrets);
+    assert!(hits.is_empty(), "{hits:#?}");
+}
+
+/// The folder in plugins/ of the plug-in named `name`.
+fn plugin_dir(name: &str) -> String {
+    plugin_manifests()
+        .into_iter()
+        .find(|(_, m)| m.name == name)
+        .map(|(d, _)| d)
+        .unwrap_or_else(|| panic!("no plug-in {name} in plugins/"))
+}
+
+/// Every plug-in folder in plugins/, with its manifest.
+fn plugin_manifests() -> Vec<(String, dine_proto::cred_plugin::Manifest)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let mut out = Vec::new();
+    for e in std::fs::read_dir(&root).unwrap().flatten() {
+        let f = e.path().join(dine_proto::cred_plugin::MANIFEST_FILE);
+        if let Ok(b) = std::fs::read(&f) {
+            let m = dine_proto::cred_plugin::Manifest::parse(&b)
+                .unwrap_or_else(|err| panic!("{}: {err}", f.display()));
+            out.push((e.file_name().to_string_lossy().into_owned(), m));
+        }
+    }
+    out
+}
+
 macro_rules! cases {
     ($($test:ident: $kind:literal;)*) => {
         $(
@@ -120,6 +262,18 @@ macro_rules! cases {
                 .chain(dine_proto::connectors::token_providers().into_iter().map(|p| p.id.clone()));
             for k in known {
                 assert!(common::secrets::CASES.contains(&k.as_str()), "no scan case for {k}");
+            }
+            // And every credential plug-in in plugins/: its case logs in to
+            // a real server through it with only a placeholder inside.
+            let plugins = plugin_manifests();
+            assert!(!plugins.is_empty());
+            for (_, m) in plugins {
+                let k = format!("plugin-{}", m.name);
+                assert!(
+                    common::secrets::CASES.contains(&k.as_str()),
+                    "no scan case for credential plug-in {}: add {k} with a real login",
+                    m.name
+                );
             }
         }
     };
@@ -151,4 +305,6 @@ cases! {
     gcp_key_and_token: "gcp";
     azure_secret_and_token: "azure";
     postgres_password: "postgres";
+    plugin_redis_login: "plugin-redis";
+    plugin_redis_python_login: "plugin-redis-py";
 }

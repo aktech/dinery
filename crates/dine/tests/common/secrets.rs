@@ -39,6 +39,9 @@ pub const CASES: &[&str] = &[
     "gcp",
     "azure",
     "postgres",
+    // One per plug-in in plugins/ (`no_secrets_inside` checks each has one).
+    "plugin-redis",
+    "plugin-redis-py",
 ];
 
 fn preset(name: &str, value: String) -> Credential {
@@ -348,6 +351,27 @@ pub fn case(name: &str) -> (Credential, Vec<String>) {
                     ca: None,
                     read_only: true,
                     statement_timeout_ms: None,
+                }),
+                ..Default::default()
+            };
+            (c, vec![password])
+        }
+        // A credential a plug-in serves: only the plug-in gets the
+        // password; the sandbox gets a URL with a placeholder.
+        "plugin-redis" | "plugin-redis-py" => {
+            let password = random("rp-");
+            let c = Credential {
+                name: "cache-scan".into(),
+                env: dine::vault::PLUGIN_ENV.into(),
+                value: serde_json::json!({ "password": password }).to_string(),
+                plugin: Some(dine::vault::PluginCred {
+                    plugin: name["plugin-".len()..].into(),
+                    fields: [
+                        ("host".to_string(), "127.0.0.1".to_string()),
+                        ("port".to_string(), "6379".to_string()),
+                        ("user".to_string(), "agentuser".to_string()),
+                    ]
+                    .into(),
                 }),
                 ..Default::default()
             };
