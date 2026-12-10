@@ -80,9 +80,6 @@ disableKinds = ["taxonomy", "term", "RSS"]
   [[params.navLinks]]
     name = "GitHub"
     url = "https://github.com/aktech/dinery"
-  [params.footer]
-    copyright = "dinery is licensed under Apache-2.0."
-    hidePoweredBy = true
 
 [outputs]
   home = ["HTML", "JSON"]
