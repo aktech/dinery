@@ -1,24 +1,24 @@
 ---
 title: Voice
 weight: 15
-description: Dictate to agents by voice, with nothing installed in Chrome, or through a speech server on your own network everywhere else.
+description: Dictate to agents by voice, with the browser's own speech recognition or a speech server on your own network.
 ---
 
 # Voice
 
 At the end of this guide you can tap the microphone and speak to any agent (Claude Code, Codex, Pi or any other), and your words are typed in for you to send.
 
-Speech stays on your own machines: dinery uses no cloud speech service, refuses a speech server outside your own network, and stores no audio ([voice](concepts/voice.md)).
+With a speech server set up, speech stays on your own machines: dinery refuses a speech server outside your own network and stores no audio. With none, the browser's own speech recognition hears you, and the browser may send the audio to its maker: Chrome to Google, Safari to Apple ([voice](concepts/voice.md)).
 
 ## Where it works with nothing installed
 
 | Where you tap the microphone | With nothing installed |
 | --- | --- |
-| Chrome 139 or later, on a computer | Works. Chrome recognizes your words on the device (it downloads a language pack the first time). |
-| Safari, Firefox | Needs a speech server. |
-| The iPhone app, the Mac app, the Linux desktop app | Needs a speech server. |
+| Chrome, Safari | Works, with the browser's own speech recognition. |
+| Firefox | Needs a speech server. |
+| The iPhone app, the Mac app, the Linux desktop app | Works where the app's web view has speech recognition; otherwise needs a speech server. |
 
-Without a server, the microphone says so and how to add one.
+Where nothing can hear you, the microphone says so and how to add a speech server.
 
 ## Dictate to an agent
 
@@ -26,7 +26,7 @@ Without a server, the microphone says so and how to add one.
 2. Speak.
 3. Tap **Stop** to put the words in, or **Send** to send them at once.
 
-**What you should see:** your words in the message box (on a phone) or at the agent's prompt (on a computer), ready to send.
+**What you should see:** your words appear in the message box (on a phone) or at the agent's prompt (on a computer) while you speak, about a second behind you; in a text field, the last words, which may still change, are highlighted. **Stop** leaves the final words, ready to send.
 
 The same microphone sits in every field where you write a task in plain words: New agent's prompt, New schedule, a workflow's instructions, and the Ctrl K bar. **Stop** puts the words in at the cursor, keeping what you typed.
 

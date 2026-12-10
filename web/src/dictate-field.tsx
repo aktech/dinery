@@ -9,12 +9,50 @@ import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Dine } from "./dine";
 import { useDictation } from "./dictation-view";
-import { insertSaid } from "./dictate-text";
+import { insertSaid, tailAt } from "./dictate-text";
 import { keepFocus, MicRecording, recording as isRecording, useLiveMic, useMicError } from "./mic";
 import { Icon } from "./ui";
 import "./dictate-field.css";
 
 type Field = HTMLTextAreaElement | HTMLInputElement;
+
+/** What the field's copy behind it takes of the field's own look, so its text lies exactly under the field's. */
+const LOOK = ["font", "letterSpacing", "wordSpacing", "lineHeight", "textIndent", "textTransform", "tabSize", "paddingTop", "paddingRight", "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth", "borderLeftWidth"] as const;
+
+/** Marks the dictated words that may still change (`tail`, ending at `end` in the field's text) from behind the
+ * field: a copy of its text, laid out as the field lays it out, with those words highlighted. */
+function TailMark({ field, end, tail }: { field: Field; end: number; tail: string }) {
+	const el = useRef<HTMLDivElement>(null);
+	useLayoutEffect(() => {
+		const d = el.current;
+		if (!d) return;
+		const v = field.value;
+		const at = tailAt(v, end, tail);
+		if (!at) return void d.replaceChildren();
+		const look = getComputedStyle(field);
+		for (const k of LOOK) d.style[k] = look[k];
+		const sides = field.offsetWidth - field.clientWidth;
+		const bar = sides - parseFloat(look.borderLeftWidth) - parseFloat(look.borderRightWidth);
+		Object.assign(d.style, {
+			top: `${field.offsetTop}px`,
+			left: `${field.offsetLeft}px`,
+			width: `${field.offsetWidth - bar}px`,
+			height: `${field.offsetHeight}px`,
+			whiteSpace: field instanceof HTMLTextAreaElement ? "pre-wrap" : "pre",
+		});
+		const mark = document.createElement("mark");
+		mark.textContent = v.slice(at[0], at[1]);
+		d.replaceChildren(v.slice(0, at[0]), mark, v.slice(at[1]));
+		const follow = () => {
+			d.scrollTop = field.scrollTop;
+			d.scrollLeft = field.scrollLeft;
+		};
+		follow();
+		field.addEventListener("scroll", follow);
+		return () => field.removeEventListener("scroll", follow);
+	});
+	return <div ref={el} class="dictate-tail" aria-hidden="true" />;
+}
 
 /** Boxes one text field (the textarea in `children`, with anything that goes under it, such as its attached files).
  * `foot` is the field's own tools, left of the mic in the footer row. `onValue` takes the field's text with the words
@@ -82,6 +120,7 @@ export function Dictate({ dine, onValue, onSend, disabled, foot, children }: { d
 				field()?.focus();
 			}}
 		>
+			{on && mic.state.tail && field() && <TailMark field={field()!} end={cursor.current} tail={mic.state.tail} />}
 			{children}
 			{(!disabled || foot) && (
 				<div class="dictate-foot">

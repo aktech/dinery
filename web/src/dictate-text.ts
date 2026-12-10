@@ -45,3 +45,11 @@ export class LiveWords {
 		this.shown = "";
 	}
 }
+
+/** Where `tail`, the end of the dictated words that may still change, is in `value`, whose dictated words end at
+ * `end`; null when it is not there, or empty. */
+export function tailAt(value: string, end: number, tail: string): [number, number] | null {
+	const start = end - tail.length;
+	if (!tail || start < 0 || value.slice(start, end) !== tail) return null;
+	return [start, end];
+}

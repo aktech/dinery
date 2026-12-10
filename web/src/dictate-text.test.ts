@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { insertSaid, LiveWords, retype } from "./dictate-text.ts";
+import { insertSaid, LiveWords, retype, tailAt } from "./dictate-text.ts";
 
 test("dictated words fill an empty field", () => {
 	assert.deepEqual(insertSaid("", 0, 0, "fix the login page"), { value: "fix the login page", cursor: 18 });
@@ -68,4 +68,12 @@ test("a new recording leaves the words of one that stopped on an error where the
 		["fix the", ""],
 		["run", ""],
 	]);
+});
+
+test("the words that may still change are found just before where the dictated words end", () => {
+	assert.deepEqual(tailAt("Please run the tests now", 20, "tests"), [15, 20]);
+	assert.deepEqual(tailAt("run the tests", 13, "the tests"), [4, 13]);
+	// Not there (the field changed, or nothing is unsure): nothing is marked.
+	assert.equal(tailAt("run the tests", 13, "push"), null);
+	assert.equal(tailAt("run the tests", 13, ""), null);
 });

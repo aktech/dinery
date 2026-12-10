@@ -35,7 +35,8 @@ export function demoVoiceTunnel(): Tunnel {
 				const words = s.split(" ");
 				if (n <= at + words.length) {
 					const heard = words.slice(0, n - at).join(" ");
-					return send(n === at + words.length ? { kind: "turn", text: heard } : { kind: "partial", text: heard });
+					// The newest word is the one that may still change, as a real server's dictation marks it.
+					return send(n === at + words.length ? { kind: "turn", text: heard } : { kind: "partial", text: heard, tail: words[n - at - 1] });
 				}
 				at += words.length;
 			}

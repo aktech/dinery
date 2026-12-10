@@ -136,3 +136,28 @@
 		animation: none;
 	}
 }
+
+/* While it records, the dictated words that may still change are marked from behind the field (dictate-field.tsx's
+   TailMark): a copy of its text in the same place, its own ink hidden, the unsure words on a soft ground. */
+.dictate-tail {
+	position: absolute;
+	box-sizing: border-box;
+	margin: 0;
+	border-style: solid;
+	border-color: transparent;
+	overflow: hidden;
+	overflow-wrap: break-word;
+	color: transparent;
+	pointer-events: none;
+}
+
+.dictate-tail mark {
+	border-radius: 3px;
+	background: color-mix(in srgb, var(--ink) 14%, transparent);
+	color: transparent;
+}
+
+.dictate.recording > textarea,
+.dictate.recording > input {
+	position: relative;
+}
