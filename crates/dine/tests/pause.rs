@@ -354,7 +354,8 @@ async fn memory_near_the_cap_pauses_the_least_recently_active_idle_sandbox() {
 
 /// A sandbox quiet for `DINE_IDLE_RECLAIM` drops its guest's page cache,
 /// once per quiet stretch, so the freed pages go back to the host long
-/// before any pause.
+/// before any pause. An agent still starting is not quiet: on a busy host
+/// its first status comes well after the sandbox runs.
 #[tokio::test]
 async fn a_quiet_sandbox_gives_its_cache_back_once() {
     let w = World::start_with(vec![
@@ -364,9 +365,24 @@ async fn a_quiet_sandbox_gives_its_cache_back_once() {
         ("DINE_MEMORY_RESERVE".into(), "0M".into()),
     ]);
     w.add_credential();
-    let id = idle_agent(&w).await;
+    // Its session's first status is held back: the agent stays starting.
+    w.hold("attach");
+    let id =
+        w.d.new_agent(&[WIDGET, PROMPT, "--agent", "claude", "--cred", "anthropic"]);
+    w.wait_held("attach");
     let want = format!("reclaim {}", id.workspace.sandbox_name());
     let reclaims = || w.events().iter().filter(|e| **e == want).count();
+    until(&w, "running", Duration::from_secs(20), async || {
+        w.d.agent(&id).await.0.state == SandboxState::Running
+    })
+    .await;
+    // Over twice the quiet time, while dined still waits on the status.
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    let (_, a) = w.d.agent(&id).await;
+    assert_eq!(a.status, AgentStatus::Starting);
+    assert_eq!(reclaims(), 0, "dropped while its agent was starting");
+    w.release("attach");
+    w.d.wait_started(&id).await;
     until(&w, "cache dropped", Duration::from_secs(20), async || {
         reclaims() >= 1
     })

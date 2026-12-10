@@ -8,7 +8,8 @@
 #
 # A clone (or msb modify, start, stop, rm) waits while $FAKE_MSB/hold-clone
 # (hold-modify, hold-start, hold-stop, hold-rm) exists, so a test can restart dined
-# in the middle of it.
+# in the middle of it; an attach to a session, before its first frame, while
+# hold-attach does.
 #
 # Secret rules are kept as msb keeps them: `modify` changes the saved ones
 # (vms/<name>/saved), and a VM boots with them (vms/<name>/active) when it
@@ -416,6 +417,7 @@ exec)
 		if [ -n "${DINE_TEST_GUEST:-}" ] && [ -S "$fs/run/dine/$4.sock" ]; then
 			DINE_RUN="$fs/run/dine" exec "$DINE_TEST_GUEST" session attach "$4"
 		fi
+		hold attach
 		# Whatever is typed lands in <session>.typed. The session reports
 		# the status in <session>.status (idle when there is none) while it
 		# runs, and its exit once <session>.exit holds a code: a crash.

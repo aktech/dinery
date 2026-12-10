@@ -445,7 +445,8 @@ impl Daemon {
 
     /// Drops the page cache of each running sandbox quiet for
     /// `DINE_IDLE_RECLAIM` (10 minutes by default), or with no agent
-    /// working while memory is tight, once per quiet stretch. The guest frees those pages and its balloon device reports
+    /// working while memory is tight, once per quiet stretch; never while an
+    /// agent in it is working or starting. The guest frees those pages and its balloon device reports
     /// them, so the host gets them back while the sandbox keeps running;
     /// nothing in it stops, and files it reads again come from its disk.
     pub(super) async fn reclaim_loop(self: Arc<Self>) {
@@ -467,7 +468,13 @@ impl Daemon {
                 .unwrap()
                 .values()
                 .filter(|w| w.state == SandboxState::Running)
-                .filter(|w| !w.agents.iter().any(|a| a.status == AgentStatus::Working))
+                // An agent starting is not quiet either: its first status,
+                // which may come long after the sandbox runs, is activity.
+                .filter(|w| {
+                    !w.agents
+                        .iter()
+                        .any(|a| matches!(a.status, AgentStatus::Working | AgentStatus::Starting))
+                })
                 .cloned()
                 .collect();
             for w in running {
