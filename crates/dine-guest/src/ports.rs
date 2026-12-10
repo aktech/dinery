@@ -233,6 +233,12 @@ fn same_server(location: &str, port: u16) -> Option<String> {
 /// Parses the text of the proc files. Lines that do not parse are skipped,
 /// and so are the ports `dine-guest services` holds for dined.
 pub fn listening_ports(tables: &[&str]) -> Vec<u16> {
+    listening_ports_except(tables, &[])
+}
+
+/// `listening_ports`, without `held`: the ports the services keeper holds
+/// for dined (a credential plug-in's among them), which are dine's.
+pub fn listening_ports_except(tables: &[&str], held: &[u16]) -> Vec<u16> {
     let mut ports: Vec<u16> = tables
         .iter()
         .flat_map(|t| t.lines().skip(1))
@@ -247,9 +253,9 @@ pub fn listening_ports(tables: &[&str]) -> Vec<u16> {
             if port.len() != 4 {
                 return None;
             }
-            u16::from_str_radix(port, 16)
-                .ok()
-                .filter(|p| *p != 0 && !dine_proto::mux::SERVICE_PORTS.contains(p))
+            u16::from_str_radix(port, 16).ok().filter(|p| {
+                *p != 0 && !dine_proto::mux::SERVICE_PORTS.contains(p) && !held.contains(p)
+            })
         })
         .collect();
     ports.sort_unstable();
@@ -443,5 +449,8 @@ pub fn read() -> Vec<u16> {
         .iter()
         .filter_map(|p| std::fs::read_to_string(p).ok())
         .collect();
-    listening_ports(&tables.iter().map(String::as_str).collect::<Vec<_>>())
+    listening_ports_except(
+        &tables.iter().map(String::as_str).collect::<Vec<_>>(),
+        &crate::services::held(),
+    )
 }

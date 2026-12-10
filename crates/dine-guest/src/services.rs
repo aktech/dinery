@@ -200,6 +200,24 @@ fn ports_path() -> PathBuf {
     crate::run_dir().join("services.ports")
 }
 
+/// The ports a keeper holds, from `services.ports` (`port`, or `port=at`
+/// when it listens on `at` for dined's `port`: both), space-separated;
+/// what does not parse is left out.
+pub fn held_ports(text: &str) -> Vec<u16> {
+    text.split_whitespace()
+        .flat_map(|p| p.split('='))
+        .filter_map(|p| p.parse().ok())
+        .collect()
+}
+
+/// The guest ports the running keeper holds, if one runs.
+pub fn held() -> Vec<u16> {
+    match running() {
+        Some(_) => held_ports(&std::fs::read_to_string(ports_path()).unwrap_or_default()),
+        None => Vec::new(),
+    }
+}
+
 /// The keeper's pid, if one runs.
 fn running() -> Option<rustix::process::Pid> {
     let pid: i32 = std::fs::read_to_string(pid_path())

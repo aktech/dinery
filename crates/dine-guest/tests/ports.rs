@@ -434,3 +434,18 @@ fn dines_own_service_ports_are_not_listed() {
     let t = "hdr\n   0: 0100007F:1D38 00000000:0000 0A 0\n   1: 0100007F:1F40 00000000:0000 0A 0\n";
     assert_eq!(listening_ports(&[t]), vec![8000]);
 }
+
+/// The ports the services keeper holds for dined (a credential plug-in's
+/// 6379, say) are dine's, like 7480 to 7489: never listed, never probed.
+#[test]
+fn the_ports_the_services_keeper_holds_are_not_listed() {
+    let held = dine_guest::services::held_ports("6379 7484 443=8443 junk");
+    // `port=at`: the keeper listens on `at` for dined's `port`.
+    assert_eq!(held, vec![6379, 7484, 443, 8443]);
+    let tcp =
+        "hdr\n   0: 0100007F:18EB 00000000:0000 0A 0\n   1: 0100007F:0BB8 00000000:0000 0A 0\n";
+    assert_eq!(
+        dine_guest::ports::listening_ports_except(&[tcp], &held),
+        vec![3000]
+    );
+}
