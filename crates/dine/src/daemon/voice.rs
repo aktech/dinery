@@ -707,26 +707,19 @@ async fn relay(
                     if let Some(a) = next {
                         ask_words(http.clone(), engine.clone(), a.audio, a.seq, a.last, heard_tx.clone());
                     }
-                    if h.last {
-                        finals -= 1;
-                        if finishing && finals == 0 {
-                            finishing = false;
-                            events.push(VoiceEvent::Finished);
-                        }
+                } else {
+                    if !h.last && h.turn == turn {
+                        pace.answered(ms(), h.took_ms);
                     }
-                    continue;
-                }
-                if !h.last && h.turn == turn {
-                    pace.answered(ms(), h.took_ms);
-                }
-                match h.text {
-                    Ok(_) if h.turn != turn => {}
-                    // A partial that arrives after its turn ended says nothing new.
-                    Ok(_) if !h.last && !turns.in_turn() => {}
-                    Ok(text) if h.last => events.push(VoiceEvent::Turn { text }),
-                    Ok(text) if !text.is_empty() => events.push(VoiceEvent::Partial { text, tail: String::new() }),
-                    Ok(_) => {}
-                    Err(e) => events.push(VoiceEvent::Error { message: format!("the speech-to-text server: {e:#}") }),
+                    match h.text {
+                        Ok(_) if h.turn != turn => {}
+                        // A partial that arrives after its turn ended says nothing new.
+                        Ok(_) if !h.last && !turns.in_turn() => {}
+                        Ok(text) if h.last => events.push(VoiceEvent::Turn { text }),
+                        Ok(text) if !text.is_empty() => events.push(VoiceEvent::Partial { text, tail: String::new() }),
+                        Ok(_) => {}
+                        Err(e) => events.push(VoiceEvent::Error { message: format!("the speech-to-text server: {e:#}") }),
+                    }
                 }
                 if h.last {
                     finals -= 1;
