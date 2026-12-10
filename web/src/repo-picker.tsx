@@ -85,7 +85,7 @@ export function RepoPicker({ chosen, draft, onChange, list, recent, lookup }: { 
 					autoCorrect="off"
 					autoComplete="off"
 					spellcheck={false}
-					placeholder={ready ? "Search your repositories or paste an address" : "https://github.com/owner/repo"}
+					placeholder={ready ? "Search repositories or paste a URL" : "https://github.com/owner/repo"}
 					value={draft}
 					aria-invalid={bad ? true : undefined}
 					aria-describedby="repo-hint"
