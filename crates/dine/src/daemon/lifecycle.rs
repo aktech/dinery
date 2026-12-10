@@ -947,18 +947,27 @@ impl Daemon {
         Ok(())
     }
 
-    pub(super) fn start(self: &Arc<Self>, id: &WorkspaceId) -> anyhow::Result<Response> {
+    /// `Start`, and `Recover` of a stopped or failed sandbox: answered once
+    /// dined shows it starting (or being created), under its lock, so what
+    /// a client reads right after is never the state it had before.
+    pub(super) async fn start(self: &Arc<Self>, id: &WorkspaceId) -> anyhow::Result<Response> {
         self.accepting()?;
+        let startable = |w: &Workspace| match w.state {
+            SandboxState::Stopped | SandboxState::Failed => Ok(()),
+            s => Err(anyhow::anyhow!(
+                "{id} is {s:?}; only a stopped or failed sandbox can be started"
+            )),
+        };
+        // Refused at once, without waiting for what holds it now.
+        startable(&self.require(id)?)?;
+        let held = self.lock_for(id).lock_owned().await;
         let w = self.require(id)?;
-        if !matches!(w.state, SandboxState::Stopped | SandboxState::Failed) {
-            anyhow::bail!(
-                "{id} is {:?}; only a stopped or failed sandbox can be started",
-                w.state
-            );
-        }
+        startable(&w)?;
         // Refused now when it cannot fit, and checked again as it boots.
         self.admit(&self.workspaces.lock().unwrap(), id, w.policy.memory_mib)?;
-        tokio::spawn(self.clone().resume(id.clone(), Resume::Start));
+        if let Some(w) = self.begin_boot(id, Resume::Start)? {
+            tokio::spawn(self.clone().bring_up(w, Resume::Start, held));
+        }
         Ok(Response::Ok)
     }
 
@@ -975,9 +984,35 @@ impl Daemon {
     }
 
     pub(super) async fn resume(self: Arc<Self>, id: WorkspaceId, why: Resume) {
-        let lock = self.lock_for(&id);
-        let _held = lock.lock().await;
-        let Some(w) = self.get(&id) else { return };
+        let held = self.lock_for(&id).lock_owned().await;
+        match self.begin_boot(&id, why) {
+            Ok(Some(w)) => self.bring_up(w, why, held).await,
+            Ok(None) => {}
+            Err(e) => {
+                tracing::warn!("{id}: not started: {e:#}");
+                let Some(w) = self.get(&id) else { return };
+                let state = match why {
+                    // Still paused: it starts on the next thing that needs it.
+                    Resume::Start | Resume::Wake | Resume::Unfinished => w.state,
+                    Resume::Reconcile | Resume::Crash | Resume::NewRules => SandboxState::Failed,
+                };
+                self.set_state(&id, state, Some(format!("{e:#}")));
+            }
+        }
+    }
+
+    /// Under the sandbox's lock, the first step of `resume`: the sandbox to
+    /// boot, now shown starting; `None` when it is not to be booted now
+    /// (not in a state to, created again instead, or waiting for memory to
+    /// ease); an error when it may not boot.
+    fn begin_boot(
+        self: &Arc<Self>,
+        id: &WorkspaceId,
+        why: Resume,
+    ) -> anyhow::Result<Option<Workspace>> {
+        let Some(w) = self.get(id) else {
+            return Ok(None);
+        };
         // Checked again under the lock: a second Start, or one that raced a
         // create, must not launch a second copy of every agent.
         let ok = match why {
@@ -991,50 +1026,51 @@ impl Daemon {
             }
         };
         if !ok {
-            return;
+            return Ok(None);
         }
         // Its creation never finished: finish it.
         if w.fresh_vm {
             self.set_state(
-                &id,
+                id,
                 SandboxState::Creating,
                 Some("creating the sandbox".into()),
             );
-            drop(_held);
-            self.spawn_create(id);
-            return;
+            self.spawn_create(id.clone());
+            return Ok(None);
         }
         // Under memory pressure a sandbox that must come back (it crashed,
         // or dined found it down) waits for it to ease instead of failing.
         let comes_back = matches!(why, Resume::Crash | Resume::Reconcile | Resume::NewRules);
         if comes_back && self.pressure() == dine_proto::MemoryPressure::High {
             self.set_state(
-                &id,
+                id,
                 SandboxState::Restarting,
                 Some(
                     "waiting for this machine's memory pressure to ease before starting it again"
                         .into(),
                 ),
             );
-            drop(_held);
-            self.resume_later(id, why, PRESSURE_RETRY);
-            return;
+            self.resume_later(id.clone(), why, PRESSURE_RETRY);
+            return Ok(None);
         }
         let detail = match why {
             Resume::Crash => "the sandbox stopped unexpectedly; starting it again",
             Resume::NewRules => "restarting to pick up new rules",
             _ => "starting the sandbox",
         };
-        if let Err(e) = self.admit_boot(&id, detail) {
-            tracing::warn!("{id}: not started: {e:#}");
-            let state = match why {
-                // Still paused: it starts on the next thing that needs it.
-                Resume::Start | Resume::Wake | Resume::Unfinished => w.state,
-                Resume::Reconcile | Resume::Crash | Resume::NewRules => SandboxState::Failed,
-            };
-            self.set_state(&id, state, Some(format!("{e:#}")));
-            return;
-        }
+        self.admit_boot(id, detail)?;
+        Ok(Some(w))
+    }
+
+    /// The rest of `resume`, holding the sandbox's lock until it is up or
+    /// has failed.
+    async fn bring_up(
+        self: Arc<Self>,
+        w: Workspace,
+        why: Resume,
+        _held: tokio::sync::OwnedMutexGuard<()>,
+    ) {
+        let id = w.id.clone();
         let result = async {
             self.fresh_tokens(&w).await;
             // Every msb call on it needs its credentials. A sandbox found

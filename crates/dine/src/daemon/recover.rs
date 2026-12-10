@@ -382,18 +382,9 @@ impl Daemon {
             }
         });
         match w.state {
-            SandboxState::Stopped | SandboxState::Failed => {
-                if w.fresh_vm {
-                    return self.start(id);
-                }
-                // A VM that will not boot is left as it is, never replaced:
-                // its files stay downloadable from the checkpoints.
-                tokio::spawn(
-                    self.clone()
-                        .resume(id.clone(), super::lifecycle::Resume::Start),
-                );
-                Ok(Response::Ok)
-            }
+            // A VM that will not boot is left as it is, never replaced:
+            // its files stay downloadable from the checkpoints.
+            SandboxState::Stopped | SandboxState::Failed => self.start(id).await,
             SandboxState::Running => {
                 for a in w.agents.iter().filter(|a| {
                     !a.stopped && matches!(a.status, AgentStatus::Exited { code } if code != 0)

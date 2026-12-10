@@ -1176,7 +1176,7 @@ impl Daemon {
                     .await?;
                 Response::Ok
             }
-            Request::Start { workspace } => self.start(&workspace)?,
+            Request::Start { workspace } => self.start(&workspace).await?,
             Request::Remove { workspace } => self.remove(&workspace).await?,
             Request::ResizePlan { workspace, resize } => Response::ResizePlan {
                 plan: self.resize_plan(&workspace, &resize).await?,

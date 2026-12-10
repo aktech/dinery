@@ -415,6 +415,65 @@ async fn a_stopped_sandbox_starts_after_dined_restarts() {
     conversation_intact(&mut sc, &w, &id);
 }
 
+/// `Recover` answers OK once the sandbox is starting, never while dined
+/// still shows it failed: a stop of the failed sandbox holds it, so the
+/// recover waits for that stop to end.
+#[tokio::test]
+async fn a_recover_answers_once_the_sandbox_is_starting() {
+    let (w, id) = up(Vec::new()).await;
+    let workspace = id.workspace.clone();
+    w.d.cli(&["stop", &workspace.to_string()]);
+    std::fs::write(w.msb.join("fail-start"), "").unwrap();
+    let r =
+        w.d.request(Request::Start {
+            workspace: workspace.clone(),
+        })
+        .await;
+    assert!(matches!(r, Response::Ok), "{r:?}");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while w.d.agent(&id).await.0.state != SandboxState::Failed {
+        assert!(Instant::now() < deadline, "never failed\n{}", w.d.log());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    std::fs::remove_file(w.msb.join("fail-start")).unwrap();
+    w.hold("stop");
+    let stop = w.d.request(Request::Stop {
+        workspace: workspace.clone(),
+    });
+    tokio::pin!(stop);
+    tokio::select! {
+        r = &mut stop => panic!("the stop ended while held: {r:?}"),
+        _ = async {
+            while !w.msb.join("stop-started").exists() {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        } => {}
+    }
+    let recover = w.d.request(Request::Recover {
+        workspace: workspace.clone(),
+    });
+    tokio::pin!(recover);
+    // The stop is let go after a while, whether or not the recover answered.
+    let r = tokio::select! {
+        r = &mut recover => r,
+        _ = tokio::time::sleep(Duration::from_secs(2)) => {
+            w.release("stop");
+            recover.await
+        }
+    };
+    assert!(matches!(r, Response::Ok), "{r:?}");
+    let (ws, _) = w.d.agent(&id).await;
+    assert!(
+        matches!(ws.state, SandboxState::Restarting | SandboxState::Running),
+        "recovered, yet {:?} ({:?})",
+        ws.state,
+        ws.detail
+    );
+    w.release("stop");
+    assert!(matches!(stop.await, Response::Ok));
+    w.wait_running(&id).await;
+}
+
 /// Started again on its conversation after a stop: an idle agent is not
 /// told to continue, since it was not cut off mid-turn.
 async fn came_back_idle(sc: &mut Scenario, w: &World, id: &AgentId, launches: usize) {
