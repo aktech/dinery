@@ -747,7 +747,9 @@ async fn a_schedule_is_its_owners_until_shared_to_run_or_edit() {
         Response::Schedules { runs, .. } => assert!(runs.is_empty(), "{runs:?}"),
         other => panic!("{other:?}"),
     }
-    // When his run ends, he is told, not alice.
+    // When his run ends, he is told, not alice. The run is listed with its
+    // agent while its sandbox is still being made: it ends once it runs.
+    w.wait_running(&run).await;
     std::fs::write(w.guest(&run).join(format!("run/sessions/{run}.exit")), "0").unwrap();
     let inbox = |who: &'static str| {
         let w = &w;
