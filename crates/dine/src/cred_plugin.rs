@@ -48,6 +48,9 @@ const MAX_DIALS: u32 = 8;
 const MIN_SCANNED: usize = 8;
 /// How long bytes that may begin a secret wait for the rest.
 const HOLD: Duration = Duration::from_millis(100);
+/// A plug-in that exited is started again for the next connection, but
+/// at most this often.
+pub const RESTART_AFTER: Duration = Duration::from_secs(2);
 /// The most lines of a plug-in's output dined logs.
 const MAX_LOG_LINES: usize = 1000;
 
@@ -465,16 +468,17 @@ impl Host {
     where
         IO: AsyncRead + AsyncWrite + Unpin + Send + 'static,
     {
-        let i = self
-            .slots
-            .lock()
-            .unwrap()
-            .iter()
-            .find(|i| i.grant.port() == Some(port))
-            .cloned();
-        if let Some(i) = i {
-            i.serve(io).await;
-        }
+        let i = {
+            let mut slots = self.slots.lock().unwrap();
+            let Some(slot) = slots.iter_mut().find(|i| i.grant.port() == Some(port)) else {
+                return;
+            };
+            if slot.restartable() {
+                *slot = Instance::start(slot.grant.clone(), self.log.clone());
+            }
+            slot.clone()
+        };
+        i.serve(io).await;
     }
 
     /// Kills plug-in `name`'s processes: it was removed.
@@ -536,9 +540,23 @@ struct Instance {
     /// Every secret value long enough to look for.
     secrets: Vec<Vec<u8>>,
     tasks: Mutex<Vec<tokio::task::AbortHandle>>,
+    started: std::time::Instant,
 }
 
 impl Instance {
+    /// Whether it ended on its own, long enough ago to start it again: not
+    /// when dined cut it off for what it did.
+    fn restartable(&self) -> bool {
+        match &*self.state.borrow() {
+            State::Dead(why) => {
+                self.started.elapsed() >= RESTART_AFTER
+                    && !why.starts_with("cut off")
+                    && !why.contains("broke the protocol")
+            }
+            _ => false,
+        }
+    }
+
     fn start(grant: Grant, log: Arc<Log>) -> Arc<Instance> {
         let secrets = grant
             .secrets
@@ -557,6 +575,7 @@ impl Instance {
             next: AtomicU64::new(1),
             secrets,
             tasks: Mutex::default(),
+            started: std::time::Instant::now(),
         });
         let task = tokio::spawn({
             let i = i.clone();

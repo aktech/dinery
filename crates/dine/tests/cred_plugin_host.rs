@@ -83,8 +83,12 @@ def handle(conn, fd):
             u.sendall(b"hi")
             c.sendall(b"up:" + u.recv(100))
             u.close()
+    if mode == "crash":
+        c.sendall(b"pid:" + str(os.getpid()).encode())
     send({"type": "end", "conn": conn, "reason": "done " + mode})
     c.close()
+    if mode == "crash":
+        os._exit(3)
 while True:
     m, fds = recv()
     if m["type"] == "conn":
@@ -571,4 +575,37 @@ async fn a_plugin_that_will_not_speak_the_protocol_serves_nothing() {
     let mut g = grant(&r.store, "nope", "echo");
     g.credential = "other".into();
     assert!(g.plugin.is_err());
+}
+
+#[tokio::test]
+async fn a_plugin_that_exits_is_started_again_for_the_next_connection_but_not_in_a_loop() {
+    let mut r = rig();
+    r.store
+        .install(
+            &plugin_src("fake", 7600, &["127.0.0.1:1".into()]),
+            &Install::default(),
+        )
+        .unwrap();
+    r.host.set(vec![grant(&r.store, "fake", "crash")]);
+    let first = pid_of(&r.host, "cache").await;
+    let mut c = connect(&r.host, 7600);
+    let got = String::from_utf8(read_all(&mut c).await).unwrap();
+    assert_eq!(got, format!("pid:{first}"));
+    next_session(&mut r).await;
+    wait_dead(first).await;
+    // Right after it exited: refused, not started again at once.
+    let mut c = connect(&r.host, 7600);
+    assert!(read_all(&mut c).await.is_empty());
+    let s = next_session(&mut r).await;
+    assert!(
+        s.end.contains("exited") || s.end.contains("closed its socket"),
+        "{}",
+        s.end
+    );
+    // A moment later the next connection starts it again.
+    tokio::time::sleep(dine::cred_plugin::RESTART_AFTER).await;
+    let mut c = connect(&r.host, 7600);
+    let got = String::from_utf8(read_all(&mut c).await).unwrap();
+    let second: u32 = got.strip_prefix("pid:").unwrap().parse().unwrap();
+    assert_ne!(first, second);
 }
