@@ -210,7 +210,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/free-disk
+      # No free-disk: the runner starts with 88 GB free, more than a shard
+      # uses, and its two minutes of deleting in the background ran during
+      # the base image's import (about 7 GB written).
       - uses: ./.github/actions/fresh-runner
       # The shared base image (the base job), for the shards with setup.
       - if: contains(matrix.steps, 'setup')
