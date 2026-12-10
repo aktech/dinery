@@ -96,3 +96,127 @@ Wall clock for the workflow: about 4 minutes (changes, then test-build, then the
 |---|---|---|
 | wasm | (in build) | 17 s (cache hit); 109 s on a miss |
 | build | 435 s | 31 s |
+
+## Slowest tests
+
+Each test's own time, measured with cargo-nextest (one process per test, so the time is the test's own) on `cargo nextest run --no-fail-fast` over the default members (dine-web left out), in a dine sandbox with 8 CPUs and 6 GB, `CARGO_BUILD_JOBS=4`. CI runs the plain test binaries instead (`scripts/ci/test-shard.sh`); each test does the same work there. The tests on the fixed LAN-open port (`lan_open::*`, `lan_proxy::*`) ran one at a time, as the binary's `common::lan_port` lock keeps them under `cargo test`.
+
+cargo-nextest 0.9.152, prebuilt, for measuring:
+
+- URL: https://github.com/nextest-rs/nextest/releases/download/cargo-nextest-0.9.152/cargo-nextest-0.9.152-x86_64-unknown-linux-gnu.tar.gz
+- SHA-256: `d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a` (matches the release's `.sha256` asset and GitHub's asset digest)
+- OSV (`crates.io`, `cargo-nextest` 0.9.152): no advisories (`{}`); published 2026-11-13 from github.com/nextest-rs/nextest
+
+"(failed)" marks tests that fail in this sandbox for its environment (no PostgreSQL or sshd, TLS interception; see docs/notes/perf.md), so their time is up to the failure. `update::dined_installs...` failed here before (its health check makes a real sandbox) and was measured after with `DINE_DEPLOY_SMOKE=0`. The two `antigravity_session` tests failed now and then in both runs ("no working connection to daily-cloudcode-pa.googleapis.com from the guest" after 60 s) with 8 tests at once, and passed alone.
+
+| | Before (996814a) | After (fef99a1, before 41e70c1) |
+|---|---|---|
+| Tests | 1775 | 1786 |
+| Wall time, 8 at once | 452 s | 323 s |
+| Summed test time | 3032 s | 1983 s |
+| Passing tests over 60 s | 9 | 1 |
+
+### What made them slow, and what changed
+
+| Commit | Cause | Change | Effect |
+|---|---|---|---|
+| 78c99cd | A two-machine test (`common::fleet::Fleet`) dropped its control plane before its worker, so each `dine rm` the worker ran on teardown waited 50 s for the stopped control plane | The worker is dropped first | 20 `control_plane` tests and the other fleet tests: about 52 s each to 1 to 12 s |
+| fef99a1 | A worker dials an unreachable control plane for 10 s, twice, on each request; a broken self-update build is waited for 60 s | `DINE_CP_CONNECT_MS` and `DINE_UPDATE_COME_UP_MS` (defaults unchanged); the tests that cut the control plane off or install a broken build set 2 s and 10 s, with the same assertions | control plane down: 112 s to 48 s; control plane unreachable: 154 s to 34 s alone (47 s with 8 at once); broken build: 60 s less waiting |
+| 41e70c1 | `common::device::send` unwrapped the stream on a connection the worker had just closed with "not a member" (it did not know the new device yet), so `device::add` panicked instead of trying again | That close is an error answer, which `add` waits out | `control_plane::a_worker_fetches_a_refreshed_access_token_it_was_never_told_of` no longer fails when the close wins the race (seen on a GitHub runner) |
+
+### Still long
+
+- `restart_invariants::a_disk_full_for_a_minute_across_restarts_leaves_every_agent_undisturbed`, 69 to 71 s: 60 s of it is the test itself, watching the agents for 20 s after each of three restarts while the disk stays full ("for about a minute"). Shorter windows, or one restart kind per test, would check less, so it stays; it needs a shard to itself, or to start first.
+- `handoff_http::an_agent_approved_without_credentials_is_signed_in_to_its_model` stops at its own 60 s wait here (environment).
+- `control_plane::with_the_control_plane_down_new_agents_fail_naming_it_and_running_agents_go_on`, 48 s: `dine new` on the worker still waits about 15 s for the dead control plane's kept connection to time out (QUIC idle timeout) before dialling again.
+- Seen while measuring, not changed: a worker cut off by an emptied peers file did not reach its control plane again after the file was written back (`restarts_while_the_control_plane_is_unreachable...`: every later request said "no answer"); `dine rm` on a worker whose control plane is down takes 20 s per sandbox.
+
+### After: top 40
+
+| # | Test | Before | After |
+|---|---|---|---|
+| 1 | `antigravity_session::an_antigravity_agent_keeps_its_sign_in_across_renewals_restarts_and_rollouts` | 28.2 s | 72.8 s (failed) |
+| 2 | `restart_invariants::a_disk_full_for_a_minute_across_restarts_leaves_every_agent_undisturbed` | 73.2 s | 70.7 s |
+| 3 | `handoff_http::an_agent_approved_without_credentials_is_signed_in_to_its_model` | 60.2 s (failed) | 60.1 s (failed) |
+| 4 | `restart_invariants::twenty_restarts_of_every_kind_leave_every_agent_undisturbed` | 55.2 s | 55.5 s |
+| 5 | `control_plane::with_the_control_plane_down_new_agents_fail_naming_it_and_running_agents_go_on` | 112.2 s | 48.2 s |
+| 6 | `pause::a_sandbox_paused_for_memory_with_unfinished_work_resumes_once_there_is_room` | 46.9 s | 47.0 s |
+| 7 | `restart_invariants::restarts_while_the_control_plane_is_unreachable_leave_every_agent_undisturbed` | 153.9 s | 46.6 s |
+| 8 | `update::an_update_under_which_an_agents_program_ended_is_put_back_and_the_owner_told` | 48.3 s | 44.8 s |
+| 9 | `restart_model_calls::model_calls_keep_the_real_token_across_restarts_while_the_control_plane_is_away` | 93.0 s | 43.4 s |
+| 10 | `update::dined_installs_a_newer_signed_build_and_puts_back_one_that_does_not_come_up` | 22.5 s (failed) | 38.0 s |
+| 11 | `control_plane::moving_the_control_plane_keeps_every_credential_schedule_workflow_and_profile_file` | 34.8 s | 35.2 s |
+| 12 | `pause::a_memory_spike_in_one_sandbox_takes_down_nothing_else` | 34.9 s | 34.9 s |
+| 13 | `control_plane::a_handover_that_cannot_read_the_old_database_deletes_nothing_and_says_so` | 34.3 s | 33.9 s |
+| 14 | `isolation::a_worker_that_has_not_heard_the_list_of_people_shows_nobody_anything` | 31.2 s | 31.0 s |
+| 15 | `control_plane::with_the_control_plane_down_a_restarted_worker_still_serves_its_sandboxes` | 30.2 s | 30.5 s |
+| 16 | `restart_invariants::restarts_while_the_control_plane_is_slow_leave_every_agent_undisturbed` | 134.2 s | 27.0 s |
+| 17 | `github_usage_daemon::a_session_in_the_app_asks_github_once_for_each_thing_and_says_so` | 25.5 s | 25.5 s |
+| 18 | `isolation::a_removed_persons_schedule_starts_nothing_as_them` | 20.6 s | 20.5 s |
+| 19 | `device_pairing::an_idle_pair_connection_is_closed` | 20.2 s | 20.2 s |
+| 20 | `pause::work_left_in_a_quiet_sandbox_no_longer_keeps_it_from_pausing` | 20.0 s | 20.1 s |
+| 21 | `pause::memory_near_the_cap_pauses_the_least_recently_active_idle_sandbox` | 17.9 s | 17.8 s |
+| 22 | `units::memory_pressure_warns_then_refuses_new_sandboxes_until_it_eases` | 16.3 s | 16.3 s |
+| 23 | `pause::memory_pressure_never_pauses_an_agent_that_has_not_answered_its_message` | 15.6 s | 15.7 s |
+| 24 | `isolation::the_watchdog_tells_only_the_sandboxs_owner_what_is_wrong_with_it` | 13.5 s | 13.5 s |
+| 25 | `people::a_schedule_is_its_owners_until_shared_to_run_or_edit` | 13.2 s | 13.3 s |
+| 26 | `control_plane::a_worker_sandboxs_cluster_calls_never_fail_while_the_workers_dined_restarts` | 63.4 s | 13.0 s |
+| 27 | `antigravity_session::an_agent_whose_call_google_refused_refreshes_through_dine_and_carries_on` | 77.9 s (failed) | 12.8 s |
+| 28 | `aws_access_key::an_access_key_account_reaches_iam_from_a_sandbox_on_a_worker` | 67.6 s | 12.7 s |
+| 29 | `gcp_connect_daemon::one_consent_connects_a_project_that_a_sandbox_then_reaches_with_only_placeholders` | 12.6 s | 12.2 s |
+| 30 | `api_guard_sandbox::a_sandboxs_cloudflare_calls_go_through_dines_guard` | 17.3 s | 12.1 s |
+| 31 | `control_plane::a_worker_fetches_a_refreshed_access_token_it_was_never_told_of` | 61.7 s | 11.7 s |
+| 32 | `aws_access_key::an_access_key_account_reaches_iam_from_a_sandbox_on_the_control_plane` | 16.2 s | 11.4 s |
+| 33 | `update::a_build_marked_bad_on_another_machine_is_not_installed` | 14.9 s | 10.8 s |
+| 34 | `aws_connect_daemon::a_report_made_while_dined_is_down_connects_once_dined_is_back` | 10.4 s | 10.6 s |
+| 35 | `pause::a_working_or_waiting_agent_or_an_attached_terminal_is_never_paused` | 10.5 s | 10.5 s |
+| 36 | `control_plane::the_control_plane_imports_both_machines_old_state_and_keeps_both_sides_of_a_conflict` | 15.5 s | 10.4 s |
+| 37 | `pause::tight_memory_takes_idle_sandboxes_cache_back_at_once` | 10.2 s | 10.2 s |
+| 38 | `finish_work::unpushed_work_is_a_notice_and_nothing_is_typed_into_a_waiting_agent` | 10.1 s | 10.1 s |
+| 39 | `recovery::a_stalled_agent_shows_as_stalled_and_rings_the_bell_but_is_left_running` | (new test) | 10.0 s |
+| 40 | `recovery::an_agent_dined_cannot_see_is_unknown_never_a_crash` | 9.7 s | 9.9 s |
+
+### Before: top 40
+
+| # | Test | Time |
+|---|---|---|
+| 1 | `restart_invariants::restarts_while_the_control_plane_is_unreachable_leave_every_agent_undisturbed` | 153.9 s |
+| 2 | `restart_invariants::restarts_while_the_control_plane_is_slow_leave_every_agent_undisturbed` | 134.2 s |
+| 3 | `control_plane::with_the_control_plane_down_new_agents_fail_naming_it_and_running_agents_go_on` | 112.2 s |
+| 4 | `restart_model_calls::model_calls_keep_the_real_token_across_restarts_while_the_control_plane_is_away` | 93.0 s |
+| 5 | `antigravity_session::an_agent_whose_call_google_refused_refreshes_through_dine_and_carries_on` | 77.9 s (failed) |
+| 6 | `restart_invariants::a_disk_full_for_a_minute_across_restarts_leaves_every_agent_undisturbed` | 73.2 s |
+| 7 | `aws_access_key::an_access_key_account_reaches_iam_from_a_sandbox_on_a_worker` | 67.6 s |
+| 8 | `preview_fleet::a_preview_of_a_sandbox_on_another_machine_opens_through_the_proxys_machine` | 66.4 s |
+| 9 | `control_plane::a_worker_sandboxs_cluster_calls_never_fail_while_the_workers_dined_restarts` | 63.4 s |
+| 10 | `control_plane::a_worker_fetches_a_refreshed_access_token_it_was_never_told_of` | 61.7 s |
+| 11 | `handoff_http::an_agent_approved_without_credentials_is_signed_in_to_its_model` | 60.2 s (failed) |
+| 12 | `control_plane::the_cli_acts_on_another_machine_as_its_own_device` | 56.1 s |
+| 13 | `restart_invariants::twenty_restarts_of_every_kind_leave_every_agent_undisturbed` | 55.2 s |
+| 14 | `control_plane::a_persons_own_credential_is_refused_for_a_device_started_sandbox_which_keeps_starting` | 55.2 s |
+| 15 | `preview_fleet::the_signed_in_owner_opens_a_cli_started_sandbox_on_the_worker_by_its_plain_address` | 53.6 s |
+| 16 | `dangling_secrets::a_sandbox_whose_credential_was_removed_while_it_was_stopped_starts_without_it` | 53.0 s |
+| 17 | `control_plane::a_refused_proof_does_not_withhold_what_the_sandbox_already_holds` | 52.6 s |
+| 18 | `control_plane::a_credential_added_on_a_worker_is_kept_on_the_control_plane_and_reaches_its_sandbox` | 52.5 s |
+| 19 | `control_plane::a_worker_cannot_fetch_a_credential_no_sandbox_on_it_holds` | 52.5 s |
+| 20 | `control_plane::a_signed_start_with_only_the_sign_in_gets_it_on_a_worker` | 52.3 s |
+| 21 | `control_plane::a_worker_starts_chrome_on_a_profile_from_the_control_plane_and_hands_it_back` | 52.2 s |
+| 22 | `control_plane::a_run_started_on_a_worker_holds_its_credentials_and_the_worker_cannot_import_grants` | 50.9 s |
+| 23 | `update::an_update_under_which_an_agents_program_ended_is_put_back_and_the_owner_told` | 48.3 s |
+| 24 | `pause::a_sandbox_paused_for_memory_with_unfinished_work_resumes_once_there_is_room` | 46.9 s |
+| 25 | `pause::a_memory_spike_in_one_sandbox_takes_down_nothing_else` | 34.9 s |
+| 26 | `control_plane::moving_the_control_plane_keeps_every_credential_schedule_workflow_and_profile_file` | 34.8 s |
+| 27 | `control_plane::a_handover_that_cannot_read_the_old_database_deletes_nothing_and_says_so` | 34.3 s |
+| 28 | `isolation::a_worker_that_has_not_heard_the_list_of_people_shows_nobody_anything` | 31.2 s |
+| 29 | `control_plane::with_the_control_plane_down_a_restarted_worker_still_serves_its_sandboxes` | 30.2 s |
+| 30 | `antigravity_session::an_antigravity_agent_keeps_its_sign_in_across_renewals_restarts_and_rollouts` | 28.2 s |
+| 31 | `github_usage_daemon::a_session_in_the_app_asks_github_once_for_each_thing_and_says_so` | 25.5 s |
+| 32 | `update::dined_installs_a_newer_signed_build_and_puts_back_one_that_does_not_come_up` | 22.5 s (failed) |
+| 33 | `isolation::a_removed_persons_schedule_starts_nothing_as_them` | 20.6 s |
+| 34 | `device_pairing::an_idle_pair_connection_is_closed` | 20.2 s |
+| 35 | `pause::work_left_in_a_quiet_sandbox_no_longer_keeps_it_from_pausing` | 20.0 s |
+| 36 | `pause::memory_near_the_cap_pauses_the_least_recently_active_idle_sandbox` | 17.9 s |
+| 37 | `api_guard_sandbox::a_sandboxs_cloudflare_calls_go_through_dines_guard` | 17.3 s |
+| 38 | `units::memory_pressure_warns_then_refuses_new_sandboxes_until_it_eases` | 16.3 s |
+| 39 | `aws_access_key::an_access_key_account_reaches_iam_from_a_sandbox_on_the_control_plane` | 16.2 s |
+| 40 | `pause::memory_pressure_never_pauses_an_agent_that_has_not_answered_its_message` | 15.6 s |
