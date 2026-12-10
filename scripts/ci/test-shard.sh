@@ -43,9 +43,13 @@ for list in "$@"; do
     [ "${#pick[@]}" -gt 0 ] || continue
     ran=$((ran + ${#pick[@]}))
     echo "::group::$exe: ${#pick[@]} tests"
-    (cd "$root/$dir" && "$root/$exe" --exact "${pick[@]}") || failed=1
+    status=0
+    (cd "$root/$dir" && "$root/$exe" --exact "${pick[@]}") || status=$?
     echo "::endgroup::"
-    [ "$failed" = 0 ] || echo "::error::$exe: a test failed (the group above)"
+    if [ "$status" != 0 ]; then
+      failed=1
+      echo "::error::$exe: a test failed (the group above)"
+    fi
   done < "$list"
 done
 for name in "${!slow[@]}"; do

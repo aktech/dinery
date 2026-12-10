@@ -365,6 +365,8 @@ jobs:
         run: python3 -I scripts/agy_pin_test.py
       - name: CI target pruning tests
         run: python3 -I scripts/ci/prune_target_test.py
+      - name: CI test shard tests
+        run: python3 -I scripts/ci/test_shard_test.py
 
   rust:
     needs: [changes, fmt, clippy, test-build, test-build-it, test, guest, desktop, audit, scripts]
