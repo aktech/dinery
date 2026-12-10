@@ -602,7 +602,10 @@ step_net_audit() {
 	wait_agent "$cloned"
 	remove_ws "$cloned"
 	echo "with the audit: $(net_timing "$id")"
-	# Ways out that are closed: ping, DNS to a resolver of the sandbox's own choosing.
+	# Ways out that are closed: ping, DNS to a resolver of the sandbox's own
+	# choosing. msb takes every DNS query in, whatever resolver it is sent
+	# to, and answers one its rules deny itself, with NXDOMAIN and no
+	# records; a resolver out there knows example.com.
 	out=$(in_sandbox "$id" 'python3 - <<"PY"
 import socket, struct
 def ping(host):
@@ -623,10 +626,13 @@ def dns(server):
     q = b"\x12\x34\x01\x00\x00\x01\x00\x00\x00\x00\x00\x00\x07example\x03com\x00\x00\x01\x00\x01"
     s.sendto(q, (server, 53))
     try:
-        s.recvfrom(1024)
-        return "answered"
+        a = s.recvfrom(1024)[0]
     except socket.timeout:
         return "closed"
+    rcode, records = a[3] & 0x0F, struct.unpack("!H", a[6:8])[0]
+    if records == 0 and rcode in (3, 5):
+        return "refused (rcode %d, no records)" % rcode
+    return "answered (rcode %d, %d records)" % (rcode, records)
 def udp(host, port):
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     s.sendto(b"dine-udp", (host, port))
@@ -641,7 +647,7 @@ PY')
 	log=$(dine audit net --sandbox "$ws" --since 15m)
 	echo "$log"
 	grep -qx 'ping closed' <<<"$out" || die "ping left the sandbox"
-	grep -qx 'dns8 closed' <<<"$out" || die "DNS to 8.8.8.8 left the sandbox"
+	grep -qE '^dns8 (closed|refused)' <<<"$out" || die "DNS to 8.8.8.8 left the sandbox"
 	grep -E ' dns +example\.com ' <<<"$log" >/dev/null || die "the DNS question is not in the log"
 	grep -E ' tcp-close +example\.com .*:443 ' <<<"$log" >/dev/null || die "the HTTPS connection is not in the log"
 	grep -E ' udp-open +.*1\.1\.1\.1:443' <<<"$log" >/dev/null || die "the UDP flow is not in the log"
