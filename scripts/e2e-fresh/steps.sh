@@ -635,13 +635,16 @@ print("dns8", dns("8.8.8.8"))
 udp("1.1.1.1", 443)
 PY')
 	echo "$out"
+	# The sandbox's log before the checks, so a way out that is open shows
+	# whether the egress proxy saw it.
+	local log
+	log=$(dine audit net --sandbox "$ws" --since 15m)
+	echo "$log"
 	grep -qx 'ping closed' <<<"$out" || die "ping left the sandbox"
 	grep -qx 'dns8 closed' <<<"$out" || die "DNS to 8.8.8.8 left the sandbox"
-	out=$(dine audit net --sandbox "$ws" --since 15m)
-	echo "$out"
-	grep -E ' dns +example\.com ' <<<"$out" >/dev/null || die "the DNS question is not in the log"
-	grep -E ' tcp-close +example\.com .*:443 ' <<<"$out" >/dev/null || die "the HTTPS connection is not in the log"
-	grep -E ' udp-open +.*1\.1\.1\.1:443' <<<"$out" >/dev/null || die "the UDP flow is not in the log"
+	grep -E ' dns +example\.com ' <<<"$log" >/dev/null || die "the DNS question is not in the log"
+	grep -E ' tcp-close +example\.com .*:443 ' <<<"$log" >/dev/null || die "the HTTPS connection is not in the log"
+	grep -E ' udp-open +.*1\.1\.1\.1:443' <<<"$log" >/dev/null || die "the UDP flow is not in the log"
 	dine audit net --summary --since 1h
 	dine audit verify || die "the log's chains do not verify"
 	remove_ws "$id"
