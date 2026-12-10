@@ -67,26 +67,41 @@ The mirror has no run of `macos.yml` (nightly), `release.yml` (on a `v*` tag) or
 
 Measured on aktech/dine (same GitHub-hosted `ubuntu-24.04` runners), warm caches unless noted.
 
-### ci on aktech/dinery: green run 48552808809 (commit c2c4d64), split caches
+### ci on aktech/dinery: a dependency bump, every job under 2 minutes
 
-Each test-build and release-dine keeps two caches (.github/actions/target-restore, target-save): the dependencies' build units and the registry, keyed on Cargo.lock, the toolchain and Cargo.toml and saved only when that key is new; and this workspace's units with their incremental state, saved per commit. Restore plus save went from 35 to 40 s per test-build to 15 to 21 s. This commit did not change the Rust crates. Wall clock from the first job starting to the last ending: about 3 min 30 s.
+Three green runs. The http bump (run 48574512174, commit b235e76) came before the last two changes; the hashbrown bump (run 48578963130, commit 0558190) after them. Both bumps change Cargo.lock only, and each recompiles the bumped crate and everything above it (http: 15 crates, hashbrown: 16, among them hyper, h2 and iroh), and dine from scratch in every job that builds it. The middle run (48577598885, commit b7b6542) is an ordinary commit with every unit fresh (it changed Cargo.toml, so each dependency cache was saved again under its new key).
 
-| Job | Before (run 48513724858) | Now | Commit that changes the dine crate | Limit |
-|---|---|---|---|---|
-| changes / secrets / fmt | 3 s / 7 s / (in rust) | 5 s / 14 s / 12 s | same | 2 min |
-| clippy (workspace / dine-web) | 125 s step | 40 s / 21 s | 56 s (run 48543862386) | 2 min |
-| test-build (dine-unit) | (in rust) | 64 s: restore 13, build 27, save 8 | build 41 s in run 48543862386, so about 80 s; not yet measured with split caches | 10 min |
-| test-build (dine-it) | (in rust) | 46 s: restore 11, build 14, save 4 | build 60 s in run 48543862386, so about 95 s; not yet measured | 10 min |
-| test-build (others) | (in rust) | 52 s | | 2 min |
-| test (12 shards) | test step 667 s, 8 failures | 46 to 81 s | same | 2 min |
-| guest | (in rust and build) | 57 s | | 2 min |
-| desktop / scripts / audit | (in rust) | 10 s / 25 s / 15 s | | 2 min |
-| wasm | (in web) | 7 s from the cache | 81 s when web sources change | 2 min |
-| web (2 shards) | 483 s | 34 s / 75 s | | 2 min |
-| release-dine | build: 1412 s | 77 s: restore 3, bundle 7, build 37, save 2 | edge build 61 s in run 48543862386, so about 100 s; not yet measured | 10 min |
-| rust / publish | 397 s failed / skipped | 3 s / 4 s | | 2 min |
+| Job | http bump, before | ordinary commit | hashbrown bump, after |
+|---|---|---|---|
+| wasm | 187 s (target cache evicted: every crate built) | 79 s | 74 s |
+| test-build (dine-it) | 131 s | 47 s | 82 s |
+| release-dine | 122 s | 69 s | 104 s |
+| test-build (dine-bins) | 103 s | 55 s | 90 s |
+| test-build (dine-lib) | 102 s | 44 s | 96 s |
+| test (12 shards) | 43 to 95 s | 49 to 87 s | 47 to 92 s |
+| web (2 shards) | 35 s / 75 s | 30 s / 82 s | 28 s / 87 s |
+| clippy (workspace / dine-web) | 74 s / 39 s | 40 s / 35 s | 64 s / 26 s |
+| test-build (others) | 56 s | 71 s | 48 s |
+| guest | 41 s | 34 s | 56 s |
+| scripts / bundle / desktop | 21 s / 26 s / 26 s | 20 s / 27 s / 26 s | 37 s / 28 s / 13 s |
+| audit / fmt / secrets / changes | 17 / 10 / 11 / 8 s | 16 / 15 / 12 / 9 s | 15 / 14 / 7 / 7 s |
+| rust / publish | 3 s / 5 s | 3 s / 4 s | 6 s / 5 s |
+| Wall clock (first job start to last job end) | 358 s | 234 s | 302 s |
 
-Over 2 minutes only when Cargo.lock, the toolchain or Cargo.toml change: every job that compiles then rebuilds the dependencies once (run 48551656194: dine-unit 143 s, dine-it 184 s, release-dine 376 s). Those three jobs keep a 10-minute limit so that rebuild finishes and is saved; with a 2-minute limit the dine crate, which cannot be saved part way, would never finish after such a change.
+What it took, in order (each its own commit):
+
+- Pruning: after a dependency changes, rustc starts a new incremental folder for every workspace crate above it and leaves the old one, so the saved caches doubled (dine's unit tests 550 MB to 1 GB). target-restore records what it restored and `scripts/ci/prune-target.py` drops a recorded folder whose crate got a new one and the build did not write to.
+- dine's unit tests (`--lib`) and its bin with the doc tests build in two jobs (dine-lib, dine-bins); the dine jobs share one dependencies' cache.
+- Cache quota: the repository's caches stood at 14 GB against GitHub's 10 GB, so whatever a run did not read was evicted (each push saved about 3.7 GB). clippy now uses the split caches (it saved its whole 1 GB target dir per commit); the debug guest the tests start builds in target/debug instead of a target dir of its own (400 of the others job's 440 MB). A push now saves about 2 GB.
+- wasm: its target cache was only read when web/pkg missed, so it was evicted by the next lockfile change, which then compiled every crate (187 s). Every run now looks it up, and a miss builds under sccache.
+- The web bundle builds once, in a job of its own (bundle), for release-dine and publish; web (1) keeps the audit.
+- free-disk no longer runs in the test builds and release-dine: its background `rm -rf` of the SDKs ran during the restore and the compile, and these jobs leave about 85 GB of the runner's 145 GB free.
+- sccache caches this workspace's incremental crates too (`SCCACHE_ALLOW_INCREMENTAL=cache`; `1` passed them through uncached), and test-build-it runs after test-build: dine-bins compiles the dine library into sccache, and dine-it takes it from there (3 hits, 0 misses) and compiles only the `it` binary. Before, dine-it compiled the library and `it` one after the other, 92 s of compiling after a lockfile change.
+- The edge profile is not incremental and release-dine keeps only its dependencies' cache: kept incremental state made an edge build no faster than one from scratch (37 to 61 s against 48 to 53 s). dine compiles its own commit into itself (DINE_BUILD_COMMIT), so its crates never go to sccache there (the sccache action's `dependencies-only`, which release.yml uses too).
+
+The cost: test-build-it waits for test-build, so the test shards start later (75 s after the first job on a warm run before, 135 s on the ordinary commit above). A warm run went from about 178 s to about 234 s of wall clock. Without the wait, dine-it is over 2 minutes whenever nothing of dine's can be reused (a lockfile, toolchain or Cargo.toml change, or an evicted cache), as dine's library and `it` take about 90 s of compiling one after the other on the 4-CPU runner.
+
+Not yet seen: a run that hits the wasm package cache since the wasm target cache exists, to confirm the lookup keeps it from eviction.
 
 ### pages (run 48523453727, commit 13e1568)
 
