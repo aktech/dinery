@@ -651,8 +651,13 @@ pub fn udp_ports(pid: u32) -> Vec<u16> {
 }
 
 /// The real dine-guest, built once into a target directory of its own (the
-/// tests' cargo holds the workspace's).
+/// tests' cargo holds the workspace's). CI builds it the same way beside the
+/// test binaries and names it in DINE_TEST_GUEST_BIN, so the machines that
+/// only run the tests need no Rust toolchain.
 pub fn guest_bin() -> std::path::PathBuf {
+    if let Some(bin) = std::env::var_os("DINE_TEST_GUEST_BIN") {
+        return bin.into();
+    }
     let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let target = root.join("target/guest-for-tests");
     let ok = std::process::Command::new(env!("CARGO"))

@@ -230,10 +230,11 @@ jobs:
           # shellcheck disable=SC2086
           [ -z "$DOC" ] || scripts/ci/in-time.sh cargo test --locked --doc $DOC
           if [ "$GROUP" = others ]; then
-            # Built as guest_bin does, without the wrapper, so the shards'
-            # cargo finds it up to date.
-            RUSTC_WRAPPER= scripts/ci/in-time.sh cargo build -q --locked -p dine-guest --bin dine-guest --target-dir target/guest-for-tests
-            tar -I 'zstd -T0' --exclude=target/guest-for-tests/debug/incremental -cf guest-for-tests.tar.zst target/guest-for-tests
+            # The dine-guest the tests start, built as guest_bin
+            # (tests/common/mod.rs) builds it; the shards name it in
+            # DINE_TEST_GUEST_BIN.
+            scripts/ci/in-time.sh cargo build -q --locked -p dine-guest --bin dine-guest --target-dir target/guest-for-tests
+            tar -I 'zstd -T0' -cf guest-for-tests.tar.zst target/guest-for-tests/debug/dine-guest
           fi
       - if: always() && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -243,14 +244,6 @@ jobs:
             ~/.cargo/registry/cache
             target
           key: ${{ steps.cache.outputs.cache-primary-key }}
-      - if: matrix.group == 'others' && github.event_name == 'push'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        continue-on-error: true
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-          key: registry-${{ hashFiles('Cargo.lock') }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tests-${{ matrix.group }}
@@ -274,22 +267,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    env:
-      CARGO_INCREMENTAL: "1"
-      CARGO_PROFILE_DEV_DEBUG: "0"
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/rustup
       - uses: ./.github/actions/test-env
-      # The crates the tests' own build of dine-guest reads (guest_bin).
-      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-          key: registry-${{ hashFiles('Cargo.lock') }}
-          restore-keys: registry-
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: tests-*
@@ -297,14 +278,13 @@ jobs:
       - name: Test
         env:
           SHARD: ${{ matrix.shard }}
-          SHARDS: "10"
+          SHARDS: "12"
+          # The last three run only scripts/ci/slow-tests.txt.
+          SLOW_SHARDS: "3"
         run: |
           set -euo pipefail
           for f in tests-*.tar.zst guest-for-tests.tar.zst; do tar -I zstd -xf "$f"; done
-          # The binaries were built from this commit; files fresh from the
-          # checkout are older than them, so the tests' own cargo build of
-          # dine-guest (guest_bin) finds it up to date instead of rebuilding.
-          git ls-files -z | xargs -0 touch -d '2000-01-01T00:00:00Z'
+          export DINE_TEST_GUEST_BIN=$PWD/target/guest-for-tests/debug/dine-guest
           scripts/ci/test-shard.sh "$SHARD" "$SHARDS" tests-dine-unit.list tests-dine-it.list tests-others.list
 
   guest:

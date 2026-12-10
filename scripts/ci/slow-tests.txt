@@ -1,0 +1,14 @@
+# Tests that take 40 s or more on a GitHub runner, each a minute of real
+# waiting it checks (docs/notes/ci-speed.md, "Slowest tests"). The last
+# shards (SLOW_SHARDS in ci.yml) run only these, all at once, so none of
+# them starts late behind a shard's other tests. Every name must exist.
+control_plane::with_the_control_plane_down_new_agents_fail_naming_it_and_running_agents_go_on
+handoff_http::an_agent_approved_without_credentials_is_signed_in_to_its_model
+pause::a_sandbox_paused_for_memory_with_unfinished_work_resumes_once_there_is_room
+restart_invariants::a_disk_full_for_a_minute_across_restarts_leaves_every_agent_undisturbed
+restart_invariants::restarts_while_the_control_plane_is_slow_leave_every_agent_undisturbed
+restart_invariants::restarts_while_the_control_plane_is_unreachable_leave_every_agent_undisturbed
+restart_invariants::twenty_restarts_of_every_kind_leave_every_agent_undisturbed
+restart_model_calls::model_calls_keep_the_real_token_across_restarts_while_the_control_plane_is_away
+update::an_update_under_which_an_agents_program_ended_is_put_back_and_the_owner_told
+update::dined_installs_a_newer_signed_build_and_puts_back_one_that_does_not_come_up
