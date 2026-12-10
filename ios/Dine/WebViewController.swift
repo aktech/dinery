@@ -46,7 +46,20 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
     override func viewDidLoad() {
         super.viewDidLoad()
         push.onOpen = { [weak self] path in self?.open(path: path) }
-        web.load(URLRequest(url: appURL))
+        web.load(URLRequest(url: startURL()))
+    }
+
+    /// The app, or in the Simulator with `-demo <scenario>` (simctl launch ... -demo agents) the app on its built-in
+    /// demo data, for recordings and screenshots of the real app on a real iOS screen.
+    private func startURL() -> URL {
+        #if targetEnvironment(simulator)
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "-demo"), i + 1 < args.count,
+           let url = URL(string: "?demo=\(args[i + 1])", relativeTo: appURL) {
+            return url.absoluteURL
+        }
+        #endif
+        return appURL
     }
 
     /// Opens a `dinery://pair` link (`pairPage`); false when it is not one.
