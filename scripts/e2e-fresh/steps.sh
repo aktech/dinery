@@ -160,6 +160,7 @@ step_setup() {
 		msb snapshot import --group "${ref%%:*}" "$E2E_BASE"
 		msb snapshot inspect "$ref" >/dev/null || die "importing $E2E_BASE gave no $ref"
 		echo "base image $ref imported in $((SECONDS - start)) s"
+		du -sh "$HOME/.microsandbox"/* "$HOME/.microsandbox/snapshots"/*/* 2>/dev/null || true
 		start=$SECONDS
 	fi
 	dine setup
