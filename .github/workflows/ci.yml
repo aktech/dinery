@@ -133,27 +133,28 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rustup
+      # The dependencies' checked units, saved when Cargo.lock changes, and
+      # this workspace's, saved for every commit (target-restore).
       - id: cache
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/target-restore
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: clippy-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: |
-            clippy-${{ matrix.name }}-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-            clippy-${{ matrix.name }}-
+          name: clippy-${{ matrix.name }}
+          profile: debug
       - name: Lint
-        run: cargo clippy ${{ matrix.args }} --locked -- -D warnings
-      - if: always() && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        id: build
+        run: |
+          set -euo pipefail
+          mkdir -p target/ci-messages
+          cargo clippy ${{ matrix.args }} --locked --message-format=json-render-diagnostics -- -D warnings > target/ci-messages/clippy.json
+          python3 -I scripts/ci/prune-target.py target/debug target/ci-messages/clippy.json
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/target-save
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: ${{ steps.cache.outputs.cache-primary-key }}
+          complete: ${{ steps.build.outcome == 'success' }}
+          profile: debug
+          deps-hit: ${{ steps.cache.outputs.deps-hit }}
+          deps-key: ${{ steps.cache.outputs.deps-key }}
+          ws-key: ${{ steps.cache.outputs.ws-key }}
 
   # The test binaries, built once per crate group and packed
   # (scripts/ci/test-pack.sh); the shards below run them. dine is one big crate (its lib and
