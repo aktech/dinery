@@ -865,71 +865,64 @@ fn dine_ls_over_a_range_shows_the_peak_memory_and_average_cores() {
     assert_eq!(summary_cells(&[]), ("-".into(), "-".into()));
 }
 
-/// While one sandbox's files are compacted and read over and over, the
-/// current readings that `list` shows, and the sampler's writes for
-/// another sandbox, never wait for them.
+/// While one sandbox's files are held by a compaction that cannot finish
+/// (its disk stuck), the current readings that `list` shows, and the
+/// sampler's writes for another sandbox, never wait for them.
 #[test]
 fn the_current_reading_never_waits_for_a_sandboxs_files() {
-    use dine::vitals_file::{FULL, Full, MINUTES, Minute, append};
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use dine::vitals_file::FULL;
+    use std::os::unix::fs::OpenOptionsExt;
     let busy = sandbox_id("aaaa0001");
     let quiet = sandbox_id("bbbb0002");
     let s = std::sync::Arc::new(Store::new(tree("vitals-busy")));
-    // 90 days of minutes and 25 hours of readings.
-    let now_s = (T0 / 1000) as u32;
-    let dir = s.dir(&busy);
-    std::fs::create_dir_all(&dir).unwrap();
-    let minute = |at_s| Minute {
-        at_s,
-        memory_avg_mib: Some(1000),
-        memory_max_mib: Some(2000),
-        cpu_avg_centi: Some(10),
-        cpu_max_centi: Some(20),
-    };
-    let first = now_s - 90 * 86_400 - (now_s % 60);
-    let minutes: Vec<Minute> = (0..90 * 1440 - 1500)
-        .map(|i| minute(first + i * 60))
-        .collect();
-    append(&dir.join(MINUTES), &minutes).unwrap();
-    let readings: Vec<Full> = (0..30_000)
-        .map(|i| Full {
-            at_s: now_s - 90_000 + i * 3,
-            memory_mib: Some(700),
-            cpu_centi: Some(5),
-        })
-        .collect();
-    append(&dir.join(FULL), &readings).unwrap();
     for id in [&busy, &quiet] {
         s.observe(id, true, 4096, Some(reading(T0, 700)), T0)
             .unwrap();
     }
-    let stop = std::sync::Arc::new(AtomicBool::new(false));
+    // Its readings file gives up no bytes until the test lets it.
+    let full = s.dir(&busy).join(FULL);
+    std::fs::remove_file(&full).unwrap();
+    let made = std::process::Command::new("mkfifo")
+        .arg(&full)
+        .status()
+        .unwrap();
+    assert!(made.success());
     let worker = std::thread::spawn({
-        let (s, stop, busy) = (s.clone(), stop.clone(), busy.clone());
-        move || {
-            let mut n = 0;
-            while !stop.load(Ordering::Relaxed) {
-                n += 1;
-                s.compact(&busy, now_s + n * 60).unwrap();
-                s.query(&busy, Some(0), None, Some(1000), T0).unwrap();
+        let (s, busy) = (s.clone(), busy.clone());
+        move || s.compact(&busy, (T0 / 1000) as u32)
+    });
+    // It opens for writing once the compaction reads it, holding the files.
+    let nonblock = rustix::fs::OFlags::NONBLOCK.bits() as i32;
+    let held = loop {
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(nonblock)
+            .open(&full)
+        {
+            Ok(f) => break f,
+            Err(e) if e.raw_os_error() == Some(rustix::io::Errno::NXIO.raw_os_error()) => {
+                std::thread::sleep(Duration::from_millis(5));
             }
-            n
+            Err(e) => panic!("{e}"),
+        }
+    };
+    let (done, finished) = std::sync::mpsc::channel();
+    let checks = std::thread::spawn({
+        let (s, busy, quiet) = (s.clone(), busy.clone(), quiet.clone());
+        move || {
+            assert!(s.latest(&busy, T0).is_some());
+            assert!(s.latest(&quiet, T0).is_some());
+            s.observe(&quiet, true, 4096, Some(reading(T0, 700)), T0)
+                .unwrap();
+            done.send(()).unwrap();
         }
     });
-    let mut worst = Duration::ZERO;
-    let end = Instant::now() + Duration::from_millis(600);
-    while Instant::now() < end {
-        let t = Instant::now();
-        assert!(s.latest(&busy, T0).is_some());
-        assert!(s.latest(&quiet, T0).is_some());
-        s.observe(&quiet, true, 4096, Some(reading(T0, 700)), T0)
-            .unwrap();
-        worst = worst.max(t.elapsed());
-    }
-    stop.store(true, Ordering::Relaxed);
-    let rounds = worker.join().unwrap();
-    assert!(rounds > 0, "the files were busy meanwhile");
-    assert!(worst < Duration::from_millis(50), "waited {worst:?}");
+    // Waiting for the files at all would be waiting forever.
+    let answered = finished.recv_timeout(Duration::from_secs(30));
+    drop(held);
+    worker.join().unwrap().unwrap();
+    checks.join().unwrap();
+    assert!(answered.is_ok(), "waited for the busy sandbox's files");
 }
 
 #[test]
