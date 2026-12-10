@@ -209,7 +209,7 @@ dine cred add github < token.txt
 
 [connectors.md](../connectors.md) explains each.
 
-### Clouds, clusters, databases and SSH
+### Clouds, clusters, databases, plug-ins and SSH
 
 | Command | What it does |
 | --- | --- |
@@ -221,6 +221,9 @@ dine cred add github < token.txt
 | `dine kube ls`, `dine kube limits NAME`, `dine kube rm NAME` | List clusters, replace a cluster's limits (`--namespace`, `--read-only`), or delete one. [kubernetes.md](../kubernetes.md) |
 | `dine db add NAME --host H --database D --user U --network N` | Store a Postgres database; the password is read from stdin. `--engine postgres`, `--port` (default 5432), `--sslmode verify-full|require|disable`, `--tls-name`, `--ca FILE|rds`, `--read-write`, `--statement-timeout SECONDS`, `--tag`. |
 | `dine db ls`, `dine db guard NAME`, `dine db test NAME`, `dine db rm NAME` | List databases, replace a guard (`--read-write`, `--statement-timeout`), log in from this machine to check what its role may do, or delete one. [databases.md](../databases.md) |
+| `dine cred-plugin install DIR` | Install a credential plug-in from its folder (the owner at the machine only). `--exec FILE`, `--upstream HOST:PORT` (repeat), `--name`, `--port`. |
+| `dine cred-plugin add NAME --plugin P` | Store a credential a plug-in serves: `--field name=value` (repeat), secret fields on stdin, `--tag`. |
+| `dine cred-plugin ls`, `dine cred-plugin rm NAME` | List installed plug-ins, or remove one (its processes and sessions end). [credential-plugins.md](../credential-plugins.md) |
 | `dine ssh-key gen NAME --host HOST` | Make an Ed25519 key and print its public key. `--label`. |
 | `dine ssh-key add NAME --host HOST` | Store an existing OpenSSH Ed25519 key. `--file FILE` (else stdin), `--label`. |
 | `dine ssh-key ls`, `dine ssh-key rm NAME` | List keys, or delete one. |

@@ -6,7 +6,7 @@ description: Let agents query a Postgres database, read-only by default, without
 
 # Databases
 
-At the end of this guide an agent can run `psql "$DATABASE_URL"` against your Postgres database, read-only unless you allow more, while its sandbox holds neither the password nor a route to the database's network. Postgres is supported; MySQL is not yet.
+At the end of this guide an agent can run `psql "$DATABASE_URL"` against your Postgres database, read-only unless you allow more, while its sandbox holds neither the password nor a route to the database's network. Postgres is built in; for MySQL, Redis and other protocols, the owner can install a [credential plug-in](credential-plugins.md).
 
 `dined` connects to the database itself, on the machine, and checks every statement first ([API guard](concepts/api-guard.md)).
 

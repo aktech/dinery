@@ -29,7 +29,7 @@ sequenceDiagram
 
 Each credential names its hosts: `github` goes to GitHub, `claude` to Anthropic. For any other API key, you say where it may go: `dine cred add NAME --env VAR --host api.example.com` puts it in the `Authorization` header of requests to that host only (`--header` names another header).
 
-Some services go through dinery's own proxies instead, so they can refuse calls that would hand the sandbox a new real key: AWS, Azure, Microsoft Graph, Cloudflare, Kubernetes, PostgreSQL ([the API guard](api-guard.md) is one of them). SSH keys and browser sign-ins never enter the sandbox either: your machine makes each SSH login itself, and a sandbox's Chrome is signed in through a proxy that holds the cookies.
+Some services go through dinery's own proxies instead, so they can refuse calls that would hand the sandbox a new real key: AWS, Azure, Microsoft Graph, Cloudflare, Kubernetes, PostgreSQL ([the API guard](api-guard.md) is one of them). For protocols that log in inside their own session (Redis, MySQL, LDAP), the owner can install a [credential plug-in](../credential-plugins.md) that logs in on the host for the sandbox. SSH keys and browser sign-ins never enter the sandbox either: your machine makes each SSH login itself, and a sandbox's Chrome is signed in through a proxy that holds the cookies.
 
 ## What it does not stop
 

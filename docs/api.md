@@ -286,6 +286,10 @@ Credential values never leave the machine and never enter a sandbox; sandboxes g
 | `db_add` | `name`, `engine?` (default `postgres`), `host`, `port`, `database`, `user`, `password`, `network`, `sslmode?`, `tls_name?`, `ca?`, `read_only`, `statement_timeout_ms?`, `tags?` | `credentials` | edit | `dine db add` |
 | `db_guard` | `name`, `read_only`, `statement_timeout_ms?` | `ok` | edit | `dine db guard` |
 | `db_test` | `name`. Signed. | `db_tested {report}` | edit | `dine db test` |
+| `cred_plugin_install` | `dir` (a folder on this machine), `name?`, `port?`, `upstreams?`, `exec?` | `cred_plugins {plugins}` | local | `dine cred-plugin install` ([credential-plugins.md](credential-plugins.md)) |
+| `cred_plugin_remove` | `name` | `ok` | local | `dine cred-plugin rm` |
+| `cred_plugin_list` | none | `cred_plugins {plugins}` | all | `dine cred-plugin ls` |
+| `cred_plugin_add` | `name`, `plugin`, `fields?`, `secrets`, `tags?`. Checked against the plug-in on the machine asked. | `credentials` | edit | `dine cred-plugin add` |
 
 ### 5.6 GitHub
 

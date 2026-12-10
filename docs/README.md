@@ -25,7 +25,7 @@ The same pages as the docs site, in the same sections.
 
 - [Phone app](ios.md), [Mac](macos.md), [Desktop app](desktop.md)
 - [Previews](previews.md), [Schedules](schedules.md), [Workflows](workflows.md)
-- [Credentials and connectors](connectors.md), [Cloud accounts](cloud.md), [Kubernetes](kubernetes.md), [SSH keys](ssh-keys.md), [Chrome profiles](browser-profiles.md), [Databases](databases.md)
+- [Credentials and connectors](connectors.md), [Cloud accounts](cloud.md), [Kubernetes](kubernetes.md), [SSH keys](ssh-keys.md), [Chrome profiles](browser-profiles.md), [Databases](databases.md), [Credential plug-ins](credential-plugins.md)
 - [Add a second machine](second-machine.md), [Self-host a relay](relay.md), [Self-hosting](self-hosting.md), [Share with other people](users.md)
 - [Voice](voice.md), [Speech services](speech-services.md)
 - [Agents that start agents](delegation.md), [Bare agents](bare.md)

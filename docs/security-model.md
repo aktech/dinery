@@ -25,6 +25,7 @@ For the attacks this defends against, one by one, see [Security](security.md). T
 | **The control plane** | The fleet's credentials, sealed in its database. | |
 | **Worker machines** | The credentials of the sandboxes they run, in memory. | Any credential no sandbox of theirs is granted ([control-plane.md](control-plane.md#the-grant-ledger)). |
 | **Your devices** (phone, browser, desktop app, the CLI with `dine device key`) | Controlling agents, within a device's rights. | Lasting access: adding machines, joining fleets, mounting host folders, changing the relay or update settings. Those need the owner at the machine. |
+| **Credential plug-ins** the owner installs | The secrets of the one credential each serves, for one sandbox, and that sandbox's sessions with it. | Anything else: they run confined, with no file of yours, no socket of their own and no way out but their manifest's upstreams through `dined` ([credential-plugins.md](credential-plugins.md#security-model)). |
 | **Agents and everything in a sandbox** | Nothing. | Any secret, any route to the host, any say over their own permissions. Their output is untrusted data. |
 | **Relays and the network** | Carrying packets. | Reading or changing them: every connection is end to end encrypted and authenticated by key. |
 | **A web app host you do not control** | | It could serve code that steals a device key. Serve the app yourself (`dine app`, or your own host). |
@@ -45,13 +46,14 @@ For the attacks this defends against, one by one, see [Security](security.md). T
 | --- | --- | --- |
 | Credential values (API keys, tokens, cloud keys, database passwords) | The control plane's database, each sealed on its own with XChaCha20-Poly1305. The worker running a sandbox granted one holds it in memory. | Inside a sandbox: the sandbox sees a placeholder. |
 | OAuth refresh tokens and client secrets | The control plane only. It refreshes access tokens itself. | Workers and sandboxes. |
+| Plug-in credentials' secrets | The control plane, sealed; the worker running a sandbox granted one holds it in memory and hands it to that sandbox's plug-in process only. | Sandboxes, the plug-in's arguments or environment, logs. |
 | SSH private keys | The control plane. `dined` makes each login itself, to pinned host keys only ([ssh-keys.md](ssh-keys.md)). | Sandboxes. |
 | Browser sign-ins (cookies) | The control plane, sealed. A sandbox's Chrome is signed in through a proxy on the host ([browser-profiles.md](browser-profiles.md)). | Sandboxes. |
 | The database key | `~/.config/dine/db.key` (mode 0600), handed to `dined` by systemd. Never in the data directory. | Backups of the data directory, if you keep it apart. |
 | Each machine's own key | Its data directory, sealed. | Other machines. |
 | Each device's key | The device: the Keychain in the iPhone and desktop apps, local storage in a browser. | Anywhere else. Machines know only its public half. |
 
-**How a placeholder works.** The sandbox sees `GH_TOKEN=<placeholder>`. When the agent sends a request with it, a proxy on the host swaps in the real value, but only for the hosts the credential is granted for and only in the header named for it. Sent anywhere else, the placeholder is refused. Most credentials go through microsandbox's TLS proxy; AWS, Azure, Microsoft Graph, Cloudflare, Kubernetes, PostgreSQL and SSH go through dinery's own proxies, which also refuse calls that would mint a new real credential. `crates/dine/tests/no_secrets_inside.rs` checks every kind of credential, and `e2e_no_secrets.rs` searches a real microVM's processes, memory and files for the real values. [internals.md](internals.md#credentials) has the mechanism.
+**How a placeholder works.** The sandbox sees `GH_TOKEN=<placeholder>`. When the agent sends a request with it, a proxy on the host swaps in the real value, but only for the hosts the credential is granted for and only in the header named for it. Sent anywhere else, the placeholder is refused. Most credentials go through microsandbox's TLS proxy; AWS, Azure, Microsoft Graph, Cloudflare, Kubernetes, PostgreSQL and SSH go through dinery's own proxies, and protocols like Redis through [credential plug-ins](credential-plugins.md) the owner installs, which also refuse calls that would mint a new real credential. `crates/dine/tests/no_secrets_inside.rs` checks every kind of credential, and `e2e_no_secrets.rs` searches a real microVM's processes, memory and files for the real values. [internals.md](internals.md#credentials) has the mechanism.
 
 **What an agent can still do** is use every credential granted to its sandbox, through the placeholder, against that credential's hosts. Grant narrow credentials: fine-grained tokens on the repositories the agent needs, with an expiry.
 
