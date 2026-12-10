@@ -35,6 +35,7 @@ jobs:
     outputs:
       rust: ${{ steps.paths.outputs.rust }}
       web: ${{ steps.paths.outputs.web }}
+      deps: ${{ steps.paths.outputs.deps }}
       serial: ${{ steps.serial.outputs.serial }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -46,7 +47,7 @@ jobs:
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          all() { echo "rust=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"; echo "$1"; exit 0; }
+          all() { printf 'rust=true\nweb=true\ndeps=true\n' >> "$GITHUB_OUTPUT"; echo "$1"; exit 0; }
           # On main, compare with the newest commit whose run passed, not the
           # previous push: a run a newer push cancelled tested nothing.
           if [ "${{ github.event_name }}" = push ]; then
@@ -62,9 +63,15 @@ jobs:
             python3 -I -c 'import json, sys; [print(f["filename"]) for f in json.load(sys.stdin).get("files", [])]') ||
             all "compare failed: running everything"
           [ "$(printf '%s\n' "$files" | grep -c .)" -lt 300 ] || all "300 or more files: running everything"
-          rust=false web=false
+          rust=false web=false deps=false
           while read -r f; do
             [ -n "$f" ] || continue
+            # What the build caches are keyed on, or what changes how
+            # dependencies build: dine's tests then build in order
+            # (test-build-it-deps below).
+            case "$f" in
+              Cargo.lock|*Cargo.toml|rust-toolchain.toml|.cargo/*) deps=true ;;
+            esac
             case "$f" in
               docs/*|*.md) ;;
               # The Rust tests read these web files too.
@@ -74,9 +81,8 @@ jobs:
               *) rust=true ;;
             esac
           done <<< "$files"
-          echo "rust=$rust web=$web"
-          echo "rust=$rust" >> "$GITHUB_OUTPUT"
-          echo "web=$web" >> "$GITHUB_OUTPUT"
+          echo "rust=$rust web=$web deps=$deps"
+          printf 'rust=%s\nweb=%s\ndeps=%s\n' "$rust" "$web" "$deps" >> "$GITHUB_OUTPUT"
       - name: Serial
         id: serial
         if: github.event_name == 'push'
@@ -195,15 +201,32 @@ jobs:
           doc: ${{ matrix.doc }}
           deps: ${{ matrix.deps }}
 
-  # dine's `it` test binary links the dine library, which dine-bins above
-  # has just compiled into sccache: built after it, this job takes the
-  # library from there and compiles only `it`. Side by side, both compiled
-  # the library, and when nothing of dine's could be reused (a lockfile
-  # change starts every dine build from scratch) the library and `it`
-  # one after the other took this job past two minutes (131 s).
+  # dine's `it` test binary, side by side with the other test builds: with
+  # its own target cache (dine's library and `it`, incremental) it rebuilds
+  # only what the commit changed, and the shards start as soon as the
+  # slowest build is done.
   test-build-it:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.deps != 'true'
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/test-build
+        with:
+          group: dine-it
+          pkgs: -p dine --test it
+          deps: test-dine
+
+  # The same build when the dependencies changed (changes' `deps`: the
+  # lockfile, a Cargo.toml, the toolchain), after test-build: then nothing
+  # of dine's can be reused, and dine's library and `it` one after the
+  # other took this job past two minutes (131 s). dine-bins has just
+  # compiled the library into sccache, so this job takes it from there and
+  # compiles only `it`.
+  test-build-it-deps:
     needs: [changes, test-build]
-    if: needs.changes.outputs.rust == 'true'
+    if: needs.changes.outputs.rust == 'true' && needs.changes.outputs.deps == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     steps:
@@ -220,8 +243,11 @@ jobs:
   # process-wide locks (a fixed port, counters for temp folder names),
   # which a process per test (nextest) breaks.
   test:
-    needs: [changes, test-build, test-build-it]
-    if: needs.changes.outputs.rust == 'true'
+    needs: [changes, test-build, test-build-it, test-build-it-deps]
+    # One of the two `it` builds runs, the other is skipped.
+    if: >-
+      !cancelled() && needs.changes.outputs.rust == 'true' && needs.test-build.result == 'success'
+      && (needs.test-build-it.result == 'success' || needs.test-build-it-deps.result == 'success')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
     strategy:
@@ -369,7 +395,7 @@ jobs:
         run: python3 -I scripts/ci/test_shard_test.py
 
   rust:
-    needs: [changes, fmt, clippy, test-build, test-build-it, test, guest, desktop, audit, scripts]
+    needs: [changes, fmt, clippy, test-build, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts]
     if: always() && needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -380,7 +406,10 @@ jobs:
         run: |
           echo "$RESULTS" | python3 -I -c '
           import json, sys
-          bad = {k: v["result"] for k, v in json.load(sys.stdin).items() if v["result"] != "success"}
+          # Of the two `it` builds one is skipped; test needs one of them.
+          either = {"test-build-it", "test-build-it-deps"}
+          bad = {k: v["result"] for k, v in json.load(sys.stdin).items()
+                 if v["result"] != "success" and not (k in either and v["result"] == "skipped")}
           print("\n".join(f"{k}: {v}" for k, v in bad.items()) or "all passed")
           sys.exit(1 if bad else 0)'
 
