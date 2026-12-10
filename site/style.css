@@ -150,7 +150,10 @@ h1 span{color:var(--ink3)}
 .pn.from-l{animation:pn-l .38s var(--out)}
 @keyframes pn-r{from{opacity:0;transform:translateX(28px)}}
 @keyframes pn-l{from{opacity:0;transform:translateX(-28px)}}
-@media (prefers-reduced-motion:reduce){.tabs .pill,.tabs button{transition:none}.pn.from-r,.pn.from-l{animation:none}}
+.pn.morph{animation:none}
+.pn.morph .tx{animation:pn-tx .35s var(--out)}
+@keyframes pn-tx{from{opacity:0;transform:translateY(6px)}}
+@media (prefers-reduced-motion:reduce){.tabs .pill,.tabs button{transition:none}.pn.from-r,.pn.from-l,.pn.morph .tx{animation:none}}
 .tabs .i{width:15px;height:15px}
 .pns{margin-top:20px}
 .pn{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);border:1px solid var(--line);border-radius:18px;overflow:hidden;background:linear-gradient(180deg,#121418,#0d0f12);animation:fade .35s var(--out)}

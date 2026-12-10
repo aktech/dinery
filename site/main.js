@@ -318,16 +318,57 @@ for (const el of document.querySelectorAll(".pn")) {
 
 // Shows a panel and plays it from the start: re-showing it restarts the CSS animations of its fixed parts.
 // It slides in from the side of the tab that was picked (dir 1: from the right, -1: from the left).
+// A node of a diagram is its name (text.nm): its own group when the group holds just it, else its icon and name.
+const nodeParts = (t) => {
+	const g = t.parentElement;
+	if (g.querySelectorAll(":scope > text.nm, :scope .nm").length === 1 && g.tagName === "g") return [g];
+	const icon = t.previousElementSibling?.tagName === "svg" ? t.previousElementSibling : null;
+	return icon ? [icon, t] : [t];
+};
+const nodes = (el) => new Map([...el.querySelectorAll(".dg text.nm")].map((t) => [t.textContent.trim(), nodeParts(t)]));
+const box = (parts) => {
+	const rs = parts.map((e) => e.getBoundingClientRect());
+	const l = Math.min(...rs.map((r) => r.left)), t = Math.min(...rs.map((r) => r.top));
+	return { l, t, w: Math.max(...rs.map((r) => r.right)) - l, h: Math.max(...rs.map((r) => r.bottom)) - t };
+};
+// Shows a panel and plays it. Moving between panels, the nodes both diagrams have (Claude Code, GitHub, ...) glide and
+// scale from where they were to where they are now, and the rest fades in; with no node in common it slides in from
+// the side of the tab that was picked (dir 1: from the right, -1: from the left).
 const open = (p, dir = 0) => {
+	const old = [...panels.values()].find((q) => q !== p && !q.el.hidden);
+	const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+	const was = new Map();
+	if (old && !still) for (const [name, parts] of nodes(old.el)) was.set(name, box(parts));
 	for (const q of panels.values()) {
 		cancel(q);
 		q.el.hidden = true;
 	}
-	p.el.classList.remove("from-l", "from-r");
+	p.el.classList.remove("from-l", "from-r", "morph");
 	void p.el.offsetWidth;
-	if (dir) p.el.classList.add(dir > 0 ? "from-r" : "from-l");
 	p.el.hidden = false;
 	p.tour.start(p);
+	const svg = p.el.querySelector(".dg");
+	const shared = [...nodes(p.el)].filter(([name]) => was.has(name));
+	if (!shared.length || !svg) {
+		if (dir) p.el.classList.add(dir > 0 ? "from-r" : "from-l");
+		return;
+	}
+	p.el.classList.add("morph");
+	// Screen pixels to the diagram's own units, which CSS transforms on SVG use.
+	const k = svg.viewBox.baseVal.width / svg.getBoundingClientRect().width;
+	for (const [name, parts] of shared) {
+		const a = was.get(name), b = box(parts);
+		if (!b.w || !b.h) continue;
+		for (const e of parts) {
+			const r = e.getBoundingClientRect();
+			const sx = a.w / b.w, sy = a.h / b.h;
+			// Each part keeps its place within the node while the node moves and scales as one.
+			const x = (a.l + (r.left - b.l) * sx - r.left) * k, y = (a.t + (r.top - b.t) * sy - r.top) * k;
+			Object.assign(e.style, { animation: "none", transition: "none", transformBox: "fill-box", transformOrigin: "0 0", transform: `translate(${x}px, ${y}px) scale(${sx}, ${sy})` });
+			requestAnimationFrame(() => requestAnimationFrame(() => Object.assign(e.style, { transition: "transform .55s var(--out)", transform: "" })));
+			e.addEventListener("transitionend", () => Object.assign(e.style, { transition: "", transformBox: "", transformOrigin: "" }), { once: true });
+		}
+	}
 };
 
 const tabs = [...document.querySelectorAll('.tabs [role="tab"]')];
