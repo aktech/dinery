@@ -100,11 +100,16 @@ async fn a_new_dine_guest_reaches_running_sandboxes_and_their_idle_agents_on_the
         || installed(&w, &idle) == new && installed(&w, &busy) == new,
     )
     .await;
+    // The fake sandbox writes the session's build and then logs its launch:
+    // both, so the launches read below include this one.
     until(
         &w,
         "the idle agent's session on the new build",
         Duration::from_secs(30),
-        || std::fs::read_to_string(session(&w, &idle, ".guest")).is_ok_and(|g| g.trim() == new),
+        || {
+            std::fs::read_to_string(session(&w, &idle, ".guest")).is_ok_and(|g| g.trim() == new)
+                && launches_of(&w, &idle).len() > before.0
+        },
     )
     .await;
     let relaunched = launches_of(&w, &idle);
@@ -189,7 +194,10 @@ async fn an_agent_with_background_work_or_an_attached_terminal_is_not_moved() {
         &w,
         "moved once nothing runs and no one is attached",
         Duration::from_secs(30),
-        || std::fs::read_to_string(session(&w, &id, ".guest")).is_ok_and(|g| g.trim() == new),
+        || {
+            std::fs::read_to_string(session(&w, &id, ".guest")).is_ok_and(|g| g.trim() == new)
+                && launches_of(&w, &id).len() > before
+        },
     )
     .await;
     assert_eq!(launches_of(&w, &id).len(), before + 1);
