@@ -71,16 +71,11 @@ jobs:
       # The ci workflow's test build of dine (same profile and wrapper), the
       # nearest warm target/: only what changed since compiles (ci saves it).
       - if: steps.cached.outputs.cache-hit != 'true'
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: ./.github/actions/target-restore
         with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            target
-          key: test-dine-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ github.sha }}
-          restore-keys: |
-            test-dine-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
-            test-dine-
+          name: test-dine-it
+          deps: test-dine
+          profile: debug
       - name: Test binary
         if: steps.cached.outputs.cache-hit != 'true'
         run: |
