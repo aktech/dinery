@@ -205,7 +205,7 @@ async fn attaching_to_a_paused_sandbox_starts_it_and_the_agent_resumes_its_sessi
 
     let mut term = w.d.attach(&id).await;
     term.type_str("hello\r").await;
-    let (ws, a) = w.d.agent(&id).await;
+    let (ws, _) = w.d.agent(&id).await;
     assert_eq!(ws.state, SandboxState::Running, "{ws:?}");
     assert_eq!(ws.paused, None);
     assert_eq!(vm_status(&w, &id), "running");
@@ -215,7 +215,11 @@ async fn attaching_to_a_paused_sandbox_starts_it_and_the_agent_resumes_its_sessi
         launches[1].contains("--resume"),
         "its own conversation, not a new one: {launches:?}"
     );
-    assert_eq!(a.status, AgentStatus::Idle, "{a:?}");
+    // Started again, it is starting until its program first says idle.
+    until(&w, "idle again", Duration::from_secs(10), async || {
+        w.d.agent(&id).await.1.status == AgentStatus::Idle
+    })
+    .await;
     // Nothing typed into it but what the person typed.
     tokio::time::sleep(Duration::from_secs(2)).await;
     let typed =
