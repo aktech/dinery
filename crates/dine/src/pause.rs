@@ -201,8 +201,10 @@ pub fn wakes(r: &Request) -> Option<&WorkspaceId> {
         | Checkpoints { .. }
         | SandboxAudit { .. }
         | FilesArchive { .. }
-        // Reading a screen is no reason to boot a sandbox.
-        | Screen { .. } => None,
+        // Reading a screen is no reason to boot a sandbox, and a paused
+        // sandbox's agent has nothing to interrupt.
+        | Screen { .. }
+        | Interrupt { .. } => None,
         r => crate::authz::named_workspace(r),
     }
 }

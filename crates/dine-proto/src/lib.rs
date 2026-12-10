@@ -469,6 +469,15 @@ impl AgentStatus {
     }
 }
 
+/// The status line `dine screen` prints for a `Response::Screen`: why it
+/// is stalled, while it is, or its harness's own word.
+pub fn screen_status(status: AgentStatus, stalled: Option<&str>) -> String {
+    match stalled {
+        Some(why) => format!("stalled: {why}"),
+        None => status.word(),
+    }
+}
+
 impl AgentInfo {
     /// The agent's state as dine sees it, for `dine ls` and `dine wait`, in
     /// a sandbox that is `sandbox`: stalled, lost (its session vanished) or
@@ -2288,6 +2297,12 @@ pub enum Request {
     Messages {
         agent: AgentId,
     },
+    /// Sends Esc to an agent's terminal, as its owner would press it to
+    /// stop what the agent does (a stalled agent's hung tool): nothing else
+    /// is typed. Only on request; dine never does it on its own. Replies `Ok`.
+    Interrupt {
+        agent: AgentId,
+    },
     /// Brings back a sandbox that failed or stopped, or the agents in it
     /// that crashed, with their files and conversations: starts it again,
     /// or, when its disk is gone, builds it again from its last checkpoint.
@@ -2999,6 +3014,9 @@ pub enum Response {
     Screen {
         status: AgentStatus,
         text: String,
+        /// Why it is stalled (`AgentInfo::stalled_why`), while it is.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        stalled: Option<String>,
     },
     /// Where `FilePlace` wrote each file in the sandbox.
     Placed {

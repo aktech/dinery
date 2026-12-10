@@ -77,3 +77,16 @@ fn a_stopped_or_failed_sandbox_has_no_working_idle_or_waiting_agent() {
         "exited (code 0)"
     );
 }
+
+#[test]
+fn dine_screen_says_why_an_agent_is_stalled() {
+    let why = "no progress for 12 minutes; tool `sleep 600` running";
+    assert_eq!(
+        dine_proto::screen_status(AgentStatus::Working, Some(why)),
+        format!("stalled: {why}")
+    );
+    assert_eq!(
+        dine_proto::screen_status(AgentStatus::Working, None),
+        "working"
+    );
+}

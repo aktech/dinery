@@ -431,6 +431,43 @@ async fn a_stalled_agent_shows_as_stalled_and_rings_the_bell_but_is_left_running
     assert_eq!(w.d.agent(&id).await.1.stalled_since, None);
 }
 
+/// A stalled agent's owner reads why with `dine screen`, and interrupts it
+/// with one request: Esc into its terminal, nothing else typed.
+#[tokio::test]
+async fn the_owner_reads_why_it_stalled_and_interrupts_it_with_esc() {
+    let (w, id) = watched().await;
+    working(&w, &id).await;
+    std::fs::write(session(&w, &id, ".screen"), HUNG).unwrap();
+    std::fs::write(session(&w, &id, ".busy"), "813 sleep 600\n").unwrap();
+    std::fs::write(session(&w, &id, ".cpu"), "5").unwrap();
+    until_word(&w, &id, "stalled").await;
+    match w
+        .d
+        .request(Request::Screen {
+            agent: id.clone(),
+            lines: 5,
+        })
+        .await
+    {
+        Response::Screen {
+            stalled: Some(why), ..
+        } => {
+            assert!(why.ends_with("tool `sleep 600` running"), "{why}")
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(
+        w.d.request(Request::Interrupt { agent: id.clone() }).await,
+        Response::Ok
+    );
+    until("Esc never reached its terminal", &w, || {
+        let t = typed(&w, &id);
+        t.contains("\"interactive\":true") && t.ends_with('\x1b')
+    })
+    .await;
+    assert!(!typed(&w, &id).contains("\x1b[200~"), "a prompt was typed");
+}
+
 /// Its screen does not change, but its tool uses the CPU (a long compile):
 /// no stall.
 #[tokio::test]

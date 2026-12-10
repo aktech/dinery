@@ -1111,6 +1111,19 @@ impl Daemon {
         agent: &AgentId,
         prompt: &str,
     ) -> anyhow::Result<()> {
+        let text: String = prompt.chars().filter(|c| *c != '\x1b').collect();
+        let paste = format!("\x1b[200~{text}\x1b[201~");
+        self.press(w, agent, &[paste.as_bytes(), b"\r"]).await
+    }
+
+    /// Attaches to `agent`'s terminal as a typist and sends each of `keys`
+    /// in turn, half a second apart, as a person at it would.
+    pub(super) async fn press(
+        &self,
+        w: &crate::model::Workspace,
+        agent: &AgentId,
+        keys: &[&[u8]],
+    ) -> anyhow::Result<()> {
         let id = agent.to_string();
         let mut child = self
             .msb_for(w)?
@@ -1135,18 +1148,13 @@ impl Daemon {
         };
         let result = async {
             stdin.write_all(&TermFrame::Hello(hello).encode()).await?;
-            let text: String = prompt.chars().filter(|c| *c != '\x1b').collect();
-            let paste = format!("\x1b[200~{text}\x1b[201~");
-            for f in TermFrame::data_frames(paste.as_bytes()) {
-                stdin.write_all(&f.encode()).await?;
+            for k in keys {
+                for f in TermFrame::data_frames(k) {
+                    stdin.write_all(&f.encode()).await?;
+                }
+                stdin.flush().await?;
+                tokio::time::sleep(Duration::from_millis(500)).await;
             }
-            stdin.flush().await?;
-            tokio::time::sleep(Duration::from_millis(500)).await;
-            stdin
-                .write_all(&TermFrame::Data(b"\r".to_vec()).encode())
-                .await?;
-            stdin.flush().await?;
-            tokio::time::sleep(Duration::from_millis(500)).await;
             anyhow::Ok(())
         }
         .await;

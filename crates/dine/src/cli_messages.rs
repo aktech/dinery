@@ -1,6 +1,7 @@
 //! `dine send AGENT "message"` and `dine messages AGENT`: messages kept on
 //! the agent's machine until it is ready for them (`daemon::messages`).
 //! `dine screen AGENT`: what the agent's terminal shows now.
+//! `dine interrupt AGENT`: Esc into its terminal.
 
 use dine::client::Client;
 use dine::paths::Paths;
@@ -95,7 +96,30 @@ pub async fn messages(paths: &Paths, agent: AgentId) -> anyhow::Result<()> {
 /// `dine screen AGENT`: the agent's status and the end of its terminal.
 pub async fn screen(paths: &Paths, agent: AgentId, lines: u32) -> anyhow::Result<()> {
     match ask(paths, Request::Screen { agent, lines }).await? {
-        Response::Screen { status, text } => println!("status: {}\n---\n{text}", status.word()),
+        Response::Screen {
+            status,
+            text,
+            stalled,
+        } => println!(
+            "status: {}\n---\n{text}",
+            dine_proto::screen_status(status, stalled.as_deref())
+        ),
+        other => anyhow::bail!("unexpected reply {other:?}"),
+    }
+    Ok(())
+}
+
+/// Sends Esc to the agent's terminal, as its owner would press it.
+pub async fn interrupt(paths: &Paths, agent: AgentId) -> anyhow::Result<()> {
+    match ask(
+        paths,
+        Request::Interrupt {
+            agent: agent.clone(),
+        },
+    )
+    .await?
+    {
+        Response::Ok => println!("sent Esc to {agent}"),
         other => anyhow::bail!("unexpected reply {other:?}"),
     }
     Ok(())

@@ -66,7 +66,7 @@ dinery recovers most crashes by itself; [recovery.md](recovery.md) says how for 
 | --- | --- | --- |
 | The agent shows **Cut short** | Its turn ended early: an API error, a crash, a restart or a stall. dinery never types into an agent on its own. | Read why on the agent, then press **Ask it to continue**. |
 | The agent shows **Needs you** | dinery restarted it three times within 30 minutes, or could not start it again. | Read the note, fix the cause (often memory: **Give it more memory**), then press **Recover**. |
-| The agent shows **Stalled** | It reported working but printed nothing and used almost no CPU for the stall window (10 minutes). | Wait: dinery starts it again on its conversation at the next check. Change the window in Settings > Machines. |
+| The agent shows **Stalled** | It reported working but made no progress for the stall window (3 minutes): its screen changed only in its spinner and timer, and the tool it runs used no CPU and wrote nothing. Its reason names the tool. | Look at its terminal (`dine screen AGENT` prints why). If the tool hangs, press **Interrupt** in the app or run `dine interrupt AGENT`: it sends Esc, as you would. Change the window in Settings > Machines. |
 | The terminal says the session does not answer | The agent's terminal session is gone. | Wait for the watchdog to start it again, or press **Recover**. **Show full log** has the detail. |
 | A sandbox shows **failed** | Its VM would not boot. | **Show full log** (or `dine logs WS`), then **Recover**. Its files stay downloadable with **Download files**. |
 | Files seem lost after a crash | Files and conversations live on the sandbox's disk, and checkpoints are copied to the host. | **Restore checkpoint** lists every checkpoint, newest first. |

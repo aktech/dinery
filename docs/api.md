@@ -191,7 +191,8 @@ Fields: `name: type`. `?` marks a field that may be left out (it has a default o
 | `list` | none | `workspaces {workspaces, memory?}` | all | `dine ls` |
 | `watch` | `usage?: bool` | `ok`, then events | all | (the app) |
 | `attach` | `agent: AgentId` | `ok`, then terminal frames | edit | `dine attach AGENT` |
-| `screen` | `agent: AgentId`, `lines?: u32` (default 40) | `screen {status, text}` | edit (anyone who may attach) | `dine screen AGENT [--lines N]` |
+| `screen` | `agent: AgentId`, `lines?: u32` (default 40) | `screen {status, text, stalled?}`: `stalled` says why while the agent is stalled | edit (anyone who may attach) | `dine screen AGENT [--lines N]` |
+| `interrupt` | `agent` | `ok`: one Esc sent into its terminal, nothing else typed. Refused for an exited agent or a sandbox not running. dine never sends it on its own | edit (anyone who may attach) | `dine interrupt AGENT` |
 | `stop` | `workspace` | `ok` | edit | `dine stop WS` |
 | `start` | `workspace` | `ok` | edit | `dine start WS` |
 | `remove` | `workspace` | `ok` | edit | `dine rm WS` |
@@ -487,7 +488,10 @@ Requests are shown as the JSON inside one frame. Ids, keys and emails are placeh
 {"result":"workspaces","workspaces":[
   {"id":"k3x9ab2q","name":"app","state":"running","detail":null,"projects":["app"],
    "agents":[{"id":"k3x9ab2q","harness":{"kind":"claude"},"prompt":"Fix the failing test in src/parse.rs",
-              "status":{"state":"working"},"activity":"Running cargo test","since":1764331200000,"stopped":false}],
+              "status":{"state":"working"},"activity":"Running cargo test","since":1764331200000,"stopped":false},
+             {"id":"k3x9ab2q.1","harness":{"kind":"claude"},"prompt":"Record the demo",
+              "status":{"state":"working"},"activity":"Enchanting…","since":1764330000000,"stopped":false,
+              "stalled_since":1764330480000,"stalled_why":"no progress for 12 minutes; tool `python3 -` running"}],
    "ports":[3000],"port_info":[],
    "policy":{"network":{"allowlist":false,"allow":[],"deny":[]},"credentials":["github"],"mounts":[],
              "cpus":2,"memory_mib":1024,"disk_mib":20480},
@@ -506,6 +510,8 @@ then, now and after every change:
 ```json
 {"event":"workspaces","workspaces":[...],"build":{"...":"..."}}
 ```
+
+An agent that says it works but made no progress for the machine's stall window (`stall_minutes`, default 3) carries `stalled_since` (Unix ms since its last progress) and `stalled_why`, and `dine ls` shows it as `stalled`. Progress is its screen changing beyond its spinner glyph and elapsed timer (Claude Code's token counter or a new tool line counts), or the tool it runs using CPU or writing. Both fields go when it makes progress or its turn ends. Its owner's bell rings once per stall (a `needs_input` notification); send `interrupt` to press Esc in its terminal.
 
 **attach**
 

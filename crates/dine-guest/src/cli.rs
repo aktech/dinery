@@ -100,8 +100,13 @@ fn run(args: &[&str]) -> Result<ExitCode, String> {
             };
             let agent = one_agent(&a.rest, "dine show AGENT [--lines N]")?;
             match ask(&SandboxRequest::Show { agent, lines })? {
-                Response::Screen { status, text } => {
-                    println!("status: {}\n---\n{text}", status.word());
+                Response::Screen {
+                    status,
+                    text,
+                    stalled,
+                } => {
+                    let state = dine_proto::screen_status(status, stalled.as_deref());
+                    println!("status: {state}\n---\n{text}");
                     Ok(ExitCode::SUCCESS)
                 }
                 other => unexpected(other),

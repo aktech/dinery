@@ -1179,6 +1179,7 @@ impl Daemon {
                 plan: self.resize(&workspace, &resize).await?,
             },
             Request::Screen { agent, lines } => self.show(&agent, lines).await?,
+            Request::Interrupt { agent } => self.interrupt(&agent).await?,
             Request::StopAgent { agent } => self.stop_agent(&agent).await?,
             Request::RemoveAgent { agent } => self.remove_agent(&agent).await?,
             Request::UpdatePolicy { workspace, change } => {

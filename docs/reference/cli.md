@@ -76,7 +76,8 @@ dine --on box-2 ls
 | `dine agent WS --agent A [PROMPT]` | Start another agent in a running sandbox. |
 | `dine ls` | List workspaces and their agents, with status. |
 | `dine attach AGENT` | Open an agent's terminal. `Ctrl-]` detaches; the agent keeps running. |
-| `dine screen AGENT` | What the agent's terminal shows now, as plain text. Types nothing. |
+| `dine screen AGENT` | What the agent's terminal shows now, as plain text, and why it is stalled when it is. Types nothing. |
+| `dine interrupt AGENT` | Sends Esc to the agent's terminal, as you would press it: stops a hung tool. Types nothing else. |
 | `dine send AGENT "text"` | Send the agent a message. It is typed in once the agent is ready (also across `dined` restarts), and the command prints when it is delivered and read. |
 | `dine messages AGENT` | The agent's messages, and whether each was delivered and read. |
 | `dine kill AGENT` | Stop one agent. Its sandbox and other agents keep running. |

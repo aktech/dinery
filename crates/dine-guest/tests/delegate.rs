@@ -206,6 +206,7 @@ fn show_prints_the_status_and_the_end_of_the_terminal() {
         vec![Response::Screen {
             status: AgentStatus::NeedsInput,
             text: "Should I push to main?".into(),
+            stalled: None,
         }],
     );
     let out = dine(&dir, &["show", "child001", "--lines", "40"]);

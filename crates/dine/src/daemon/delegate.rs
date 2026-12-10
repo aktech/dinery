@@ -631,6 +631,7 @@ impl Daemon {
             .find(|a| a.index == agent.index)
             .ok_or_else(|| anyhow::anyhow!("no agent {agent}"))?;
         let status = a.status;
+        let stalled = a.stalled_since.and(a.stalled_why.clone());
         let text = match self.running(&agent.workspace) {
             Ok(w) => self.terminal_text(&w, agent).await.unwrap_or_default(),
             Err(_) => String::new(),
@@ -638,7 +639,25 @@ impl Daemon {
         Ok(Response::Screen {
             status,
             text: tail(&text, lines.clamp(1, MAX_SHOW_LINES), MAX_SHOW_BYTES),
+            stalled,
         })
+    }
+
+    /// Esc into `agent`'s terminal, on its owner's request: what they would
+    /// press to stop a hung tool. Nothing else is typed.
+    pub(super) async fn interrupt(&self, agent: &AgentId) -> anyhow::Result<Response> {
+        let w = self.running(&agent.workspace).map_err(anyhow::Error::msg)?;
+        let a = w
+            .agents
+            .iter()
+            .find(|a| a.index == agent.index)
+            .ok_or_else(|| anyhow::anyhow!("no agent {agent}"))?;
+        if a.stopped || matches!(a.status, dine_proto::AgentStatus::Exited { .. }) {
+            anyhow::bail!("{agent} has exited: there is nothing to interrupt");
+        }
+        tracing::info!("{agent}: interrupted (Esc) on request");
+        self.press(&w, agent, &[b"\x1b"]).await?;
+        Ok(Response::Ok)
     }
 
     /// Queues a follow-up prompt for an agent (`daemon::messages`): it is

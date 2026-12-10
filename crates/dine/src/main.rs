@@ -190,6 +190,9 @@ enum Cmd {
         #[arg(long, default_value_t = dine_proto::SCREEN_LINES)]
         lines: u32,
     },
+    /// Send Esc to an agent's terminal, as you would press it: stops what it
+    /// does now (a hung tool), and types nothing else.
+    Interrupt { agent: AgentId },
     /// Stop a workspace's sandbox. Agents resume on `dine start`.
     Stop { workspace: WorkspaceId },
     /// Start a stopped workspace and resume its agents.
@@ -815,6 +818,7 @@ fn reaches_another_machine(cmd: &Cmd) -> bool {
         | Cmd::Messages { .. }
         | Cmd::Api { .. }
         | Cmd::Screen { .. }
+        | Cmd::Interrupt { .. }
         | Cmd::Stop { .. }
         | Cmd::Start { .. }
         | Cmd::Pause { .. }
@@ -1034,6 +1038,7 @@ async fn run(cli: Cli) -> anyhow::Result<ExitCode> {
         Cmd::Messages { agent } => cli_messages::messages(&paths, agent).await?,
         Cmd::Api { request } => return cli_api::run(&paths, request).await,
         Cmd::Screen { agent, lines } => cli_messages::screen(&paths, agent, lines).await?,
+        Cmd::Interrupt { agent } => cli_messages::interrupt(&paths, agent).await?,
         Cmd::Kill { agent } => ok(connect()
             .await?
             .request(&Request::StopAgent { agent })

@@ -203,6 +203,7 @@ pub fn named_workspace(r: &Request) -> Option<&WorkspaceId> {
         | StopAgent { agent }
         | RemoveAgent { agent }
         | SendMessage { agent, .. }
+        | Interrupt { agent }
         | AgentAnswer { agent, .. }
         | Messages { agent } => &agent.workspace,
         Stop { workspace }
@@ -425,6 +426,8 @@ pub fn authorize(p: &Principal, r: &Request, now: u64) -> bool {
             | RemoveAgent { .. }
             // Like typing into its terminal, but kept until it is ready.
             | SendMessage { .. }
+            // One Esc into its terminal, as an attached person would press.
+            | Interrupt { .. }
             | Messages { .. }
             | Watch { .. }
             | Fleet
