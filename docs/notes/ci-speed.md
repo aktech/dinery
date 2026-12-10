@@ -61,7 +61,7 @@ The mirror has no run of `macos.yml` (nightly), `release.yml` (on a `v*` tag) or
 | macos | `build` splits into `dine` (build, then the dined check) and `guest`, side by side on `macos-15`, and a Linux `package` job that makes the same tarball, `install.sh` and `SHA256SUMS` from their binaries. New `.github/actions/rustup-macos`: checksummed rustup, the pinned toolchain from the Actions cache. New `.github/actions/cargo-deps`: target dir and registry keyed on the toolchain, then the lockfile (a miss restores the newest entry for the same toolchain), saved right after the build with this repository's crates (`dine*`) removed, so only compiled third-party crates are cached and dine is built every run. `app` does the same for `desktop/`'s Tauri dependencies; `web` uses web-pkg and npm's cache. Same builds, same checks, same three artifacts | pending measurement. `package`, `web`: `timeout-minutes: 2`. `dine`: 30, a release build of the dine crate (162,000 lines, thin LTO) is not expected under 2 minutes: on Linux, ci's `build` step compiled the release `dine` and guest with every dependency already compiled (plus the wasm client and web bundle) in 359 s. `guest`: 15, `app`: 30, because a cache miss (new toolchain or lockfile, or an evicted entry) compiles every dependency again, and a job that times out before its save never warms the cache |
 | release | Provenance: every crate of this repository and the web app compile from the tag in the run, never from a cache (web-pkg's cached `web/pkg` is not used). Compiled third-party crates may come from caches written on main: `macos` and `macos-app` restore (never save) macos.yml's cargo-deps caches; the Linux binaries use sccache through a wrapper that sends only non-`dine*` crates (and their C compiles) to it, warm from ci's `release-dine` and `guest` jobs. `web`: wasm-bindgen 0.2.130's release binary (pinned SHA-256) instead of `cargo install`, npm's cache, `npm ci` while cargo compiles. Mac jobs share rustup-macos and get a read-only token | pending measurement. `publish`: `timeout-minutes: 2`. `web` 10, `release` 60 (was the 6 h default), `macos` 60, `macos-app` 45: these compile first-party code from scratch by design, and the release dine crate alone is minutes |
 | ios | `timeout-minutes: 2` (was 20); nothing to cache: a Debug Simulator build of 402 lines of Swift with no dependencies | pending measurement |
-| e2e-fresh shards | `e2e-fresh.yml`: a `build` job (the runner self-test, the shard check, `.github/actions/dist`), then the steps in 8 shards at once (`scripts/e2e-fresh/shards`), each on a fresh runner that installs dine and builds the base image itself; steps sharing state (net_audit, admission, guest_rollout) share a shard. `shards.py` fails the run when a step is in no shard or lacks a step it needs. The source steps' cargo restores ci's `test-dine` target with sccache | one job of about an hour (build 1021 s, suite 997 s on the origin's run 47855776082) to: a build job, shards of base image (about 250 s) plus their own steps |
+| e2e-fresh shards | `e2e-fresh.yml`: a `build` job (the runner self-test, the shard check, `.github/actions/dist`), then the steps in 10 shards at once (`scripts/e2e-fresh/shards`), each on a fresh runner that installs dine and builds the base image itself; steps sharing state (net_audit, admission, guest_rollout) share a shard. `shards.py` fails the run when a step is in no shard or lacks a step it needs. The source steps' cargo restores ci's `test-dine` target with sccache | one job of about an hour (build 1021 s, suite 997 s on the origin's run 47855776082) to: a build job, shards of base image (about 250 s) plus their own steps |
 
 ## After
 
@@ -96,6 +96,37 @@ Wall clock for the workflow: about 4 minutes (changes, then test-build, then the
 |---|---|---|
 | wasm | (in build) | 17 s (cache hit); 109 s on a miss |
 | build | 435 s | 31 s |
+
+### chaos (run 48528079579 on aktech/dinery, and 48527009743 on aktech/dine)
+
+| Job | Before | After | Note |
+|---|---|---|---|
+| chaos (one job) | not run on GitHub's runners before (the 2026-11-25 report: 45 scenario runs in three rounds) | split | |
+| build | (in chaos) | 60 s (dinery), 147 s (dine) | the `it` binary compiles from ci's `test-dine` target and sccache: 13 s with ci's build of the same commit, 147 s from an older commit's; seconds when the binary itself is cached. Timeout 10 min |
+| round (3 at once) | (in chaos) | 41 to 49 s | 14 tests plus the deploy test each, 15 of 15 passed per round. Timeout 2 min |
+| report | (in chaos) | 9 to 14 s | Timeout 2 min |
+
+### quickstart (run 48528057905 on aktech/dinery, commit 084b0a5)
+
+| Job | Before | After | Note |
+|---|---|---|---|
+| build | (in quickstart) | 6 s (cache hit); 493 s on a miss with a cold `dist-target` (1103 s on aktech/dine, cold) | a miss compiles release dine, which alone takes minutes; timeout 30 min |
+| quickstart | 1755 s | 184 s | the guide check 159 s, of which dined's base image 123 s (msb create 10 s, the recipe in a 2 vCPU, 1 GiB VM about 80 s, msb snapshot about 30 s). Over 2 minutes: the base image is built by dined on every fresh machine, which is what the check checks. Timeout 10 min |
+
+### e2e-fresh (run 48529449140 on aktech/dinery, commit c037d1c)
+
+| Job | Before | After | Note |
+|---|---|---|---|
+| fresh (one job) | about 36 min on aktech/dine run 47855776082 (build 1021 s, suite 997 s) | split | |
+| build | (in fresh) | 465 s (dist cache miss), seconds on a hit | timeout 30 min |
+| basics | (in fresh) | 20 s | no base image; timeout 2 min |
+| agents | (in fresh) | 184 s | base image 123 s |
+| harness-1, -2, -3 | (in fresh) | 162, 187, 164 s | base image 115 to 125 s; without API keys each harness only starts |
+| lifecycle | (in fresh) | 210 s | base image 152 s |
+| audit-rollout | (in fresh) | 360 s | base image 122 s, guest_rollout 189 s (waits for dined to roll the new guest out); net_audit failed: "DNS to 8.8.8.8 left the sandbox", as on the one-job run of 2026-12-07 |
+| source | (in fresh) | 375 s | base image 160 s, signin_relay 48 s, relay_self_hosted 76 s, sharing 51 s (failed: `people::a_documents_images_are_served_to_whom_may_see_it_as_images_that_run_nothing`, a test failure, as sharing also failed on the 2026-12-07 run). Now three shards: signin, relay, sharing |
+
+Every shard that needs the base image is over 2 minutes: dined builds it on the fresh runner (115 to 160 s) before the shard's own steps start, and building it there is what `setup` checks.
 
 ## Slowest tests
 
