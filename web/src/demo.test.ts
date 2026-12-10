@@ -38,12 +38,18 @@ test("a tab never opened with ?demo is not a demo, and storage that throws only 
 	assert.equal(demoScenario("", blocked), null);
 });
 
-/** Everything the demo terminal prints until it waits for typing. */
+/** Everything the demo terminal prints until it waits for typing. A read still waiting when drain stops is kept for
+ * the next drain, as a terminal's reader would keep it, so what typing echoes is never lost. */
+const pending = new WeakMap<DemoTerm, ReturnType<DemoTerm["next"]>>();
 async function drain(t: DemoTerm): Promise<string> {
 	let out = "";
 	for (;;) {
-		const next = await Promise.race([t.next(), new Promise<"waiting">((r) => setTimeout(() => r("waiting"), 300))]);
-		if (next === "waiting" || next === undefined) return out;
+		const read = pending.get(t) ?? t.next();
+		pending.set(t, read);
+		const next = await Promise.race([read, new Promise<"waiting">((r) => setTimeout(() => r("waiting"), 300))]);
+		if (next === "waiting") return out;
+		pending.delete(t);
+		if (next === undefined) return out;
 		out += new TextDecoder().decode(next.data);
 	}
 }
@@ -57,6 +63,20 @@ test("the demo agent waits at Claude Code's input bar, and is back at it after t
 	const after = plain(await drain(t));
 	assert.match(after, /> yes/);
 	assert.match(after, /❯ [^]*\? for shortcuts/);
+	await t.close();
+});
+
+test("a long reply wraps inside the input bar, which grows instead of running over its bottom rule", async () => {
+	const cols = 40;
+	const t = new DemoTerm(cols);
+	await drain(t);
+	await t.write(new TextEncoder().encode("x".repeat(100)));
+	const redraw = plain(await drain(t)).replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").replace(/\r(?!\n)/g, "");
+	const lines = redraw.split("\r\n");
+	for (const l of lines) assert.ok([...l].length <= cols, `wider than ${cols}: ${l}`);
+	assert.equal(lines.filter((l) => /^─+$/.test(l)).length, 2, "one rule above and one below");
+	assert.equal(lines.join("").replace(/[^x]/g, "").length, 100, "every typed character is shown");
+	assert.match(lines.at(-1) ?? "", /\? for shortcuts/);
 	await t.close();
 });
 
@@ -123,7 +143,7 @@ test("dictated words corrected with backspaces at the demo agent's input bar sen
 	await drain(t);
 	await t.write(new TextEncoder().encode("run the tets"));
 	await t.write(new TextEncoder().encode("\x7f\x7fsts"));
-	assert.match(plain(await drain(t)), /\x08 \x08\x08 \x08sts/);
+	assert.match(plain(await drain(t)), /❯ run the tests\r\n/);
 	await t.write(new TextEncoder().encode("\r"));
 	assert.match(plain(await drain(t)), /> run the tests\r\n/);
 	await t.close();

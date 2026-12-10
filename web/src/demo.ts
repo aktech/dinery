@@ -379,10 +379,23 @@ export function dialogBox(cols: number, choices: string[]): string {
 	return `${dim(`╭${rule}╮`)}\r\n${choices.map(row).join("")}${dim(`╰${rule}╯`)}\r\n`;
 }
 
-/** Claude Code's input bar: a rule, the ❯ prompt (where the cursor waits), a rule and the shortcuts hint. */
-export function promptBar(cols: number): string {
+/** What was typed, cut to the input bar's width: the first line after "❯ ", the rest indented to match. */
+function wrapInput(cols: number, input: string): string[] {
+	const w = Math.max(cols - 2, 1);
+	const chars = [...input];
+	const rows: string[] = [];
+	for (let i = 0; i < chars.length; i += w) rows.push(chars.slice(i, i + w).join(""));
+	return rows.length ? rows : [""];
+}
+
+/** Claude Code's input bar: a rule, the ❯ prompt with what was typed (wrapping, so the bar grows), a rule and the
+ * shortcuts hint. The cursor ends after the last typed character. It moves only relatively, so it stays right
+ * when drawing the bar scrolls the terminal. */
+export function promptBar(cols: number, input = ""): string {
 	const rule = dim("─".repeat(Math.max(cols, 1)));
-	return `${rule}\r\n${bold("❯")} \x1b7\r\n${rule}\r\n${dim("  ? for shortcuts")}\x1b8`;
+	const rows = wrapInput(cols, input);
+	const text = rows.map((r, i) => (i ? "  " : `${bold("❯")} `) + r).join("\r\n");
+	return `${rule}\r\n${text}\r\n${rule}\r\n${dim("  ? for shortcuts")}\x1b[2A\r\x1b[${2 + [...rows.at(-1)!].length}C`;
 }
 
 /** A command that fails its tests and exits, for the terminal's exited state. */
@@ -447,7 +460,7 @@ export class DemoTerm {
 			// Enter sends what was typed: the input bar gives way to the message, the run goes on, and the bar comes back.
 			this.answered = true;
 			const said = (this.input + t.slice(0, -1)).trim() || "1";
-			this.lines.push(`\x1b[1A\r\x1b[J${dim(">")} ${said}\r\n\r\n`, ...AFTER_ANSWER, `\r\n`, promptBar(this.cols));
+			this.lines.push(`${this.toBarTop()}${dim(">")} ${said}\r\n\r\n`, ...AFTER_ANSWER, `\r\n`, promptBar(this.cols));
 			this.onAnswer();
 			const w = this.wake;
 			this.wake = null;
@@ -455,15 +468,20 @@ export class DemoTerm {
 			if (w) w("");
 			return;
 		}
+		// At the question, typing goes into the input bar, redrawn whole so long text wraps inside it.
 		// Backspace (dictation corrects its words with it) takes back the last character typed.
-		let shown = "";
-		for (const c of t) {
-			if (c !== "\x7f") shown += c;
-			else if (this.input) shown += "\b \b";
-			if (this.exit !== null || this.answered || this.i < this.lines.length) continue;
-			this.input = c === "\x7f" ? this.input.slice(0, -1) : this.input + c;
+		if (this.exit === null && !this.answered && this.i >= this.lines.length) {
+			const top = this.toBarTop();
+			for (const c of t) this.input = c === "\x7f" ? this.input.slice(0, -1) : this.input + c;
+			return this.reply(top + promptBar(this.cols, this.input));
 		}
+		let shown = "";
+		for (const c of t) shown += c === "\x7f" ? "\b \b" : c;
 		this.reply(shown.replace(/\r/g, "\r\n"));
+	}
+	/** From the cursor at the end of the typed text, back to the input bar's top rule, with the bar cleared. */
+	private toBarTop() {
+		return `\r\x1b[${wrapInput(this.cols, this.input).length}A\x1b[J`;
 	}
 	private reply(t: string) {
 		const w = this.wake;
