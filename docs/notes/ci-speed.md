@@ -158,19 +158,45 @@ Each idea of the article, mapped to dinery's ci. Measured on run 48597189747 (co
 | Audit first: waiting, setup, running per job | Yes | Done, above and in the table at the end of this section |
 | Waiting under 5 s; cancel a superseded run | Already | Jobs wait 2 to 3 s for a runner. Pull requests cancel superseded runs; main finishes each run on purpose (ci.yml, concurrency) |
 | Setup under 15 s: toolchain baked into the runner image | No | Needs a custom runner image (larger runners, a paid plan): for the owner to decide. The toolchain already comes from the Actions cache in 5 to 9 s |
+| Setup under 15 s: no package installs per job | Yes | Since the credential plug-in tests need Redis (commit ecfbc97), every test shard ran apt-get update and install, 20 to 40 s (a shard took 125 s). test-env now installs the image's missing packages from .deb files kept in the Actions cache under the image's version, with apt-get only when they do not install |
 | Setup: caches seeded from main, above 95 % hits | Already | Caches are saved on pushes to main only and read everywhere |
 | Setup: cache node_modules itself | No | `npm ci` from npm's cache takes 5 s, in jobs off the critical path; that is the most it could save |
 | Setup: blobless clone | No | Checkout already fetches one commit (depth 1, about 1 s); a blobless clone needs the same blobs |
-| No job waits on another | Yes | test-build-it runs side by side with the other test builds unless the dependencies changed (then it still waits, as dine's library and `it` built together take over 2 minutes) |
+| No job waits on another | Yes | test-build-it runs side by side with the other test builds unless the dependencies changed (then it still waits, as dine's library and `it` built together take over 2 minutes, but for dine's bin build alone, test-build-bins, not for every test build); publish needs the Rust checks themselves instead of the `rust` job that sums them up |
 | One fast tool instead of four (Bun for format, lint, type check, tests) | No | It is JavaScript tooling. dinery's web checks are tsc and node's test runner; Bun's test runner and linter are pre-release builds, a new runtime dependency, and the web jobs are not on the critical path |
 | Find what the tests spend CPU on (jsdom styles, an app built per test, a slow TRUNCATE, telemetry at exit) | Checked, nothing to cut here | Not profiled again: dine's test binaries exit within 0.1 s of their last test (no wait at exit), and the longest shard is one test's own minute of waiting (see "Slowest tests") |
-| Shards balanced by recorded time; split the slowest file | Partly | The Rust shards end with their slowest test (67 s, `a_disk_full_for_a_minute...`, kept whole: shorter would check less). The web tests were split by file index: shard 2 ran 56 s of tests, shard 1 13 s |
+| Shards balanced by recorded time; split the slowest file | No gain here | The Rust shards end with their slowest test (67 to 70 s, `a_disk_full_for_a_minute...`, kept whole: shorter would check less); balancing the others by time would not end the shards sooner. The web tests: `src/demo.test.ts` is 53 s of the suite's 66 s (23 tests that wait on the demo's real typing delays), so web (2), the shard that holds it, cannot end sooner by balancing. Splitting it would need its last tests' count of model downloads, kept since the file's start, repeated in each part; web (2) ends before the test shards, so it was left whole |
 | Buy cores before shards | No | Larger runners are paid: for the owner to decide |
 | Fewer tests, on evidence | No | Needs two weeks of logged failures, and must not check less |
-| Fold the small checks into one job | To measure | Small jobs each take a runner for 15 to 30 s, mostly setup |
+| Fold the small checks into one job | No | It frees runners, which helps only when jobs wait for one: they waited 1 to 3 s in the runs below. fmt, audit, desktop and scripts end long before the test shards |
 | Run only the tests the diff can reach | Already, coarsely | The changes job picks the Rust or web suites by path. Every Rust test is in one crate that any change rebuilds; there are no pull requests here to narrow |
 | Pre-push hook running the checks | No | Speeds no CI run |
-| Keep it fast: fail a job over its budget; audit for drift | Partly | Jobs do not fail for running long (commit e0284c7: cold caches run long by design) |
+| Keep it fast: fail a job over its budget; audit for drift | Partly | Jobs do not fail for running long (commit e0284c7: cold caches run long by design). The rust job writes every finished job's time to the run's summary and warns for each over 2 minutes (`scripts/ci/job-times.py`) |
+
+### ci after these changes
+
+Every job and the wall clock (first job's start to last job's end), from GitHub's job timings. Ordinary commit: before run 48597189747 (e66fa30, a test change), after run 48609512629 (74d2cfd, a web and dined change). Dependency change: before run 48578963130 (0558190, a Cargo.lock bump), after run 48606330090 (68a1341: Cargo.toml changes since the last green run, so `deps` was set; not a lockfile bump, and the dependencies' caches were warm). All four green. Between the before and after runs other commits added tests (the shards' range grew) and Redis to the shards' setup.
+
+| Job | Ordinary, before | Ordinary, after | Dependency change, before | Dependency change, after |
+|---|---|---|---|---|
+| changes / secrets / fmt / audit / desktop | 3 / 13 / 24 / 19 / 18 s | 6 / 11 / 11 / 19 / 15 s | 7 / 7 / 14 / 15 / 13 s | 5 / 12 / 10 / 24 / 13 s |
+| clippy (workspace / dine-web) | 37 / 27 s | 53 / 18 s | 64 / 26 s | 51 / 36 s |
+| test-build (dine-lib / others) | 43 / 48 s | 44 / 34 s | 96 / 48 s | 85 / 65 s |
+| test-build dine-bins (test-build-bins after) | 64 s | 61 s | 90 s | 96 s |
+| test-build-it (test-build-it-deps on a dependency change) | 66 s, started at 73 s | 47 s, started at 9 s | 82 s, started at 108 s | 58 s, started at 106 s |
+| test (12 shards) | 47 to 81 s, from 141 s | 54 to 96 s, from 73 s | 47 to 92 s, from 193 s | 47 to 87 s, from 166 s |
+| guest / scripts | 44 / 27 s | 66 / 42 s | 56 / 37 s | 62 / 59 s |
+| wasm / bundle / web (1) / web (2) | 10 / 26 / 31 / 87 s | 8 / 30 / 36 / 70 s | 74 / 28 / 28 / 87 s | 8 / 21 / 42 / 90 s |
+| release-dine | 80 s | 60 s | 104 s | 60 s |
+| rust / publish | 4 / 4 s, publish after rust | 5 / 4 s, side by side | 6 / 5 s, publish after rust | 6 / 4 s, side by side |
+| Wall clock | 235 s | 176 s | 302 s | 263 s |
+
+The commit that made test-build-it parallel alone, on an ordinary commit (run 48600730474, 07d02ee): 164 s, test-build-it 64 s started at 6 s, the shards from 72 s.
+
+Seen, not changed:
+- A cache upload can stall: the wasm job's target save sat at 69 % for 70 s (run 48602039236), and the job's 152 s held back web, bundle and release-dine.
+- Every checkout gives the sources new modification times, so cargo rebuilds this workspace's crates in every test build even when nothing changed (sccache and the incremental state make it seconds).
+- test-env's cached Redis packages install in 4 to 24 s: dpkg starts the redis-server service and runs triggers, which the tests do not need (they start their own redis-server).
 
 ## Slowest tests
 
