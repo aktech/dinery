@@ -398,6 +398,9 @@ export function promptBar(cols: number, input = ""): string {
 	return `${rule}\r\n${text}\r\n${rule}\r\n${dim("  ? for shortcuts")}\x1b[2A\r\x1b[${2 + [...rows.at(-1)!].length}C`;
 }
 
+/** What the demo agent says to a message after its run: the demo has no model behind it. */
+const DEMO_REPLY = `${coral("●")} This is dinery's demo, so my replies here are scripted. On your own machine this is a real Claude Code session in its sandbox, and it would answer you.\r\n`;
+
 /** A command that fails its tests and exits, for the terminal's exited state. */
 const FAILED_RUN = [
 	`${dim("$")} cargo test\r\n`,
@@ -455,25 +458,29 @@ export class DemoTerm {
 		const t = new TextDecoder().decode(b);
 		if (OSC52 === "select" && /^\x1b\[<\d+;\d+;\d+m$/.test(t)) return this.reply(`\x1b]52;c;${btoa("selected by the agent")}\x07`);
 		if (!/^[\x20-\x7f\r]+$/.test(t)) return;
-		// Once the question is up, 1 or Enter picks "Yes" and the run goes on.
-		if (this.exit === null && !this.answered && this.i >= this.lines.length && t.endsWith("\r")) {
-			// Enter sends what was typed: the input bar gives way to the message, the run goes on, and the bar comes back.
-			this.answered = true;
-			const said = (this.input + t.slice(0, -1)).trim() || "1";
-			this.lines.push(`${this.toBarTop()}${dim(">")} ${said}\r\n\r\n`, ...AFTER_ANSWER, `\r\n`, promptBar(this.cols));
-			this.onAnswer();
+		// At the input bar (the question, and every turn after it), typing goes into the bar, redrawn whole so long
+		// text wraps inside it; Backspace (dictation corrects its words with it) takes back the last character; Enter
+		// sends: the bar gives way to the message, the agent answers, and the bar comes back.
+		if (this.exit === null && this.i >= this.lines.length) {
+			const top = this.toBarTop();
+			const enter = t.indexOf("\r");
+			for (const c of enter < 0 ? t : t.slice(0, enter)) this.input = c === "\x7f" ? this.input.slice(0, -1) : this.input + c;
+			if (enter < 0) return this.reply(top + promptBar(this.cols, this.input));
+			const said = this.input.trim() || (this.answered ? "" : "1");
+			this.input = "";
+			if (!said) return this.reply(top + promptBar(this.cols));
+			// The first answer runs the migration; later ones get the demo's reply.
+			const answer = this.answered ? [DEMO_REPLY] : AFTER_ANSWER;
+			if (!this.answered) {
+				this.answered = true;
+				this.onAnswer();
+			}
+			this.lines.push(`${top}${dim(">")} ${said}\r\n\r\n`, ...answer, `\r\n`, promptBar(this.cols));
 			const w = this.wake;
 			this.wake = null;
 			// Wakes the reader waiting for typing, so the lines above play.
 			if (w) w("");
 			return;
-		}
-		// At the question, typing goes into the input bar, redrawn whole so long text wraps inside it.
-		// Backspace (dictation corrects its words with it) takes back the last character typed.
-		if (this.exit === null && !this.answered && this.i >= this.lines.length) {
-			const top = this.toBarTop();
-			for (const c of t) this.input = c === "\x7f" ? this.input.slice(0, -1) : this.input + c;
-			return this.reply(top + promptBar(this.cols, this.input));
 		}
 		let shown = "";
 		for (const c of t) shown += c === "\x7f" ? "\b \b" : c;

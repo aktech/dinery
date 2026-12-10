@@ -80,6 +80,21 @@ test("a long reply wraps inside the input bar, which grows instead of running ov
 	await t.close();
 });
 
+test("after the run, each message sent at the input bar gets a reply and the bar comes back", async () => {
+	const t = new DemoTerm(80);
+	await drain(t);
+	await t.write(new TextEncoder().encode("yes\r"));
+	await drain(t);
+	for (const said of ["do you know if you can do this", "and this too"]) {
+		await t.write(new TextEncoder().encode(said + "\r"));
+		const out = plain(await drain(t));
+		assert.match(out, new RegExp(`> ${said}\\r\\n`));
+		assert.match(out, /● /, "the agent answers");
+		assert.match(out, /❯ [^]*\? for shortcuts/, "the input bar is back");
+	}
+	await t.close();
+});
+
 test("answering the demo agent's question goes on with the run, as Claude Code would", async () => {
 	const t = new DemoTerm(80);
 	assert.match(plain(await drain(t)), /Yes, run it on staging/);
