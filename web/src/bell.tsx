@@ -9,7 +9,8 @@ import type { Dine } from "./dine";
 import { badge, fresh, headline, merge, rows, type BellEntry, type BellRow } from "./inbox";
 import { goToPath } from "./link";
 import { elapsed } from "./model";
-import { Icon, useEscape, useMedia } from "./ui";
+import { Icon, useEscape, useMedia, usePresence } from "./ui";
+import { useChanges } from "./motion";
 import { useOnRouteChange } from "./route-change";
 import { askPushOnce } from "./push-ask";
 import { ios } from "./shell";
@@ -97,11 +98,15 @@ export function Bell({ dine, class: cls, opener }: { dine: Dine; class?: string;
 	const [open, setOpen] = useState(false);
 	const box = useRef<HTMLDivElement>(null);
 	const panel = useRef<HTMLDivElement>(null);
-	const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+	const [at, setAt] = useState<{ top: number; left: number; from: number } | null>(null);
+	// The panel grows out of the bell and shrinks back into it (motion.css).
+	const shown = usePresence(open, 150);
 	// On a desk the bell sits in the sidebar, which scrolls: the panel is placed by the button, over everything.
 	const desk = useMedia("(min-width: 761px)");
 	const lines = rows(list);
 	const n = badge(lines);
+	// A count that changes while the bell is on screen pops, so a new notice is seen arriving.
+	const bumped = useChanges(n);
 	const [unfolded, setUnfolded] = useState<string | null>(null);
 	useEffect(() => tellUnread(n), [n]);
 	useEffect(() => {
@@ -173,17 +178,22 @@ export function Bell({ dine, class: cls, opener }: { dine: Dine; class?: string;
 					if (!open) {
 						refresh();
 						const r = e.currentTarget.getBoundingClientRect();
-						setAt({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left, innerWidth - 368)) });
+						const left = Math.max(8, Math.min(r.left, innerWidth - 368));
+						setAt({ top: r.bottom + 6, left, from: r.left + r.width / 2 - left });
 					}
 					setOpen(!open);
 				}}
 			>
 				<Icon.bell size={18} />
-				{n > 0 && <span class="bell-count" aria-hidden="true">{n > 99 ? "99+" : n}</span>}
+				{n > 0 && (
+					<span key={bumped} class={`bell-count${bumped ? " bumped" : ""}`} aria-hidden="true">
+						{n > 99 ? "99+" : n}
+					</span>
+				)}
 			</button>
-			{open &&
+			{shown.mounted &&
 				createPortal(
-					<div ref={panel} class="bell-panel" role="dialog" aria-label="Notifications" style={desk && at ? { position: "fixed", top: at.top, left: at.left } : undefined}>
+					<div ref={panel} class={`bell-panel${shown.closing ? " closing" : ""}`} role="dialog" aria-label="Notifications" style={desk && at ? { position: "fixed", top: at.top, left: at.left, transformOrigin: `${at.from}px 0` } : undefined}>
 						<div class="bell-head">
 							<strong>Notifications</strong>
 							<button class="quiet-link" disabled={n === 0} onClick={() => void markRead(list)}>

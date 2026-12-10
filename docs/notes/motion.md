@@ -19,6 +19,7 @@ All motion lives in `web/src/motion.css` (tokens and every surface) and `web/src
 | Confirm buttons | The question pops in when armed |
 | Dialogs | Scale up from 0.96 (250 ms) |
 | Toasts | Rise 16 px, 0.97 scale, 2 px blur (350 ms); leave in 250 ms; the others glide to their new places (250 ms) |
+| Notifications | The panel grows out of the bell (0.97 to 1, 250 ms) and shrinks back (150 ms); the unread count pops when it changes (350 ms); a read line's dot fades; a group's lines drop in 30 ms apart |
 | Starting an agent | The setup screen rises in as the form gives way; the live line's words rise in as each step begins (150 ms) |
 | New agent tiles | Hover lifts 2 px; selecting pops with a spring |
 | Toggles | Thumb travels with one small overshoot (350 ms) |

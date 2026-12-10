@@ -88,6 +88,16 @@ for (const [w, h] of [
 	await p.waitForFunction(() => document.querySelectorAll(".toast").length === 1, null, { timeout: 8000 });
 	check((await played(p)).some((c) => /\btoast\b/.test(c)), `${at}: when a toast goes, the next one glides to its place`);
 
+	// The bell's panel grows in and shrinks away.
+	await p.locator(".bell-btn:visible").first().click();
+	const panel = p.locator(".bell-panel");
+	await panel.waitFor();
+	check((await panel.evaluate((e) => e.getAnimations().length)) > 0, `${at}: the notifications panel opens with motion`);
+	await p.keyboard.press("Escape");
+	check((await p.locator(".bell-panel.closing").count()) === 1, `${at}: closed, the panel shrinks away before it goes`);
+	await p.waitForTimeout(400);
+	check((await panel.count()) === 0, `${at}: then it is gone`);
+
 	await p.close();
 }
 
