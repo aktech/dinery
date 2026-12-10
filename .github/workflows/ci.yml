@@ -428,10 +428,31 @@ jobs:
           print("\n".join(f"{k}: {v}" for k, v in bad.items()) or "all passed")
           sys.exit(1 if bad else 0)'
 
+  # The wasm client (web/pkg), once for both web shards: from the cache
+  # when its sources are unchanged, else built (dine-proto and dine-web
+  # alone take about 80 s on the 4-CPU runner) and saved before the limit.
+  wasm:
+    needs: changes
+    if: needs.changes.outputs.web == 'true' || (github.event_name == 'push' && needs.changes.outputs.rust == 'true')
+    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
+    timeout-minutes: 2
+    steps:
+      # The build stops here, leaving time to save the cache before the
+      # job's 2-minute limit (scripts/ci/in-time.sh).
+      - name: Deadline
+        run: echo "JOB_DEADLINE=$(( $(date +%s) + 105 ))" >> "$GITHUB_ENV"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/web-pkg
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-pkg
+          path: web/pkg
+          retention-days: 1
+
   # The web app's tests and bundle. On a push it also runs for a Rust-only
   # change, since the edge release ships the bundle.
   web:
-    needs: changes
+    needs: [changes, wasm]
     if: needs.changes.outputs.web == 'true' || (github.event_name == 'push' && needs.changes.outputs.rust == 'true')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 2
@@ -442,12 +463,11 @@ jobs:
       matrix:
         shard: [1, 2]
     steps:
-      # The build steps stop here, leaving time to save the cache before
-      # the job's 2-minute limit (scripts/ci/in-time.sh).
-      - name: Deadline
-        run: echo "JOB_DEADLINE=$(( $(date +%s) + 95 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/web-pkg
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web-pkg
+          path: web/pkg
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24

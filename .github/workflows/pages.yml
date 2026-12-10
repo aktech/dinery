@@ -49,7 +49,7 @@ jobs:
       # The build steps stop here, leaving time to save the cache before
       # the job's 2-minute limit (scripts/ci/in-time.sh).
       - name: Deadline
-        run: echo "JOB_DEADLINE=$(( $(date +%s) + 95 ))" >> "$GITHUB_ENV"
+        run: echo "JOB_DEADLINE=$(( $(date +%s) + 105 ))" >> "$GITHUB_ENV"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
