@@ -49,8 +49,10 @@ final class WebViewController: UIViewController, WKNavigationDelegate, WKUIDeleg
         web.load(URLRequest(url: startURL()))
     }
 
-    /// The app, or in the Simulator with `-demo <scenario>` (simctl launch ... -demo agents) the app on its built-in
-    /// demo data, for recordings and screenshots of the real app on a real iOS screen.
+    /// The app, or in the Simulator with `-demo <query>` the app on its built-in demo data, for recordings and
+    /// screenshots of the real app on a real iOS screen. The value is the rest of the query after `?demo=`, as is:
+    /// `-demo agents` shows the demo, `-demo "agents&tour=agent"` also plays a tour (web/src/demo-tour.ts:
+    /// fleet, agent or start; `&loop=1` over and over).
     private func startURL() -> URL {
         #if targetEnvironment(simulator)
         let args = ProcessInfo.processInfo.arguments
