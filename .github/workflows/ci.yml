@@ -552,9 +552,10 @@ jobs:
     if: github.event_name == 'push' && (needs.changes.outputs.rust == 'true' || needs.changes.outputs.web == 'true')
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     # Built with the edge profile (Cargo.toml): dependencies optimised as
-    # in a release, this workspace's crates at opt-level 1, incremental, no
-    # cross-crate LTO. At opt-level 3 the dine crate took 246 to 291 s on
-    # the 4-CPU runner even with every dependency cached. Tagged releases
+    # in a release, this workspace's crates unoptimised (no debug
+    # assertions), incremental, no cross-crate LTO. With every dependency
+    # cached the dine crate took 246 to 291 s at opt-level 3 and 163 s at
+    # opt-level 1 on the 4-CPU runner. Tagged releases
     # (release.yml) keep the release profile. scripts/ci/in-time.sh is not
     # used: a build stopped part way through the dine crate keeps none of it.
     timeout-minutes: 10

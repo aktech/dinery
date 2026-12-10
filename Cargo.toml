@@ -80,12 +80,14 @@ strip = false
 # The edge build every push to main publishes (ci.yml, release-dine);
 # tagged releases (release.yml) keep the release profile. Dependencies
 # are optimised as in a release and come from the build cache; this
-# workspace's own crates build at opt-level 1, incrementally and without
-# cross-crate LTO, so a change rebuilds quickly in CI (at opt-level 3 the
-# dine crate alone took about 4 minutes on a 4-CPU runner).
+# workspace's own crates build unoptimised, as in a dev build but without
+# debug assertions or debug info, incrementally, so a change rebuilds
+# about as fast as a dev build. Measured on the 4-CPU runner with every
+# dependency cached, the dine crate took 246 to 291 s at opt-level 3 and
+# 163 s at opt-level 1.
 [profile.edge]
 inherits = "release"
-opt-level = 1
+opt-level = 0
 lto = false
 incremental = true
 
