@@ -67,32 +67,31 @@ The mirror has no run of `macos.yml` (nightly), `release.yml` (on a `v*` tag) or
 
 Measured on aktech/dine (same GitHub-hosted `ubuntu-24.04` runners), warm caches unless noted.
 
-### ci on aktech/dinery: first fully green run (48539185059, commit 8b22e9e)
+### ci on aktech/dinery: green run 48543862386 (commit 76838fd)
 
-Warm caches except where the dependency bump in 8b22e9e rebuilt the changed crates (marked). Typical warm times are from runs 48537459546 and 48538615819.
+A commit that changed the dine crate itself (so dine-unit and dine-it recompile part of it) and the first build with the unoptimised edge profile. Wall clock from the first job starting to the last ending: 3 min 47 s.
 
-| Job | Before (run 48513724858) | Green run | Typical warm | Limit |
-|---|---|---|---|---|
-| changes | 3 s | 6 s | 5 s | 2 min |
-| secrets | 7 s | 12 s | 6 to 12 s | 2 min |
-| fmt | (in rust) | 13 s | 15 to 20 s | 2 min |
-| clippy (workspace) | 125 s step (in rust) | 90 s (bump) | 30 to 48 s | 2 min |
-| clippy (dine-web) | (in rust) | 30 s | 17 to 32 s | 2 min |
-| test-build (dine-unit) | (in rust) | 132 s (bump) | 49 to 67 s | 10 min |
-| test-build (dine-it) | (in rust) | 123 s (bump) | 47 to 64 s | 10 min |
-| test-build (others) | (in rust) | 87 s (bump) | 34 to 39 s | 2 min |
-| test (12 shards, 3 for the slowest tests) | test step 667 s, 8 failures (dinery run 48522784132) | 45 to 78 s | 40 to 85 s | 2 min |
-| guest | (in rust and build) | 87 s (bump) | 37 to 60 s | 2 min |
-| desktop | (in rust) | 16 s | 16 to 25 s | 2 min |
-| audit | never reached | 11 s | 11 to 17 s | 2 min |
-| scripts | (in rust) | 20 s | 14 to 25 s | 2 min |
-| wasm | (in web) | 100 s (bump) | 12 s | 2 min |
-| web (2 shards) | 483 s | 36 s and 84 s | 28 to 67 s | 2 min |
-| release-dine (edge profile) | build: 1412 s | 383 s (bump) | 246 to 291 s | 10 min |
-| rust (joins the results) | 397 s, failed | 3 s | 3 s | 2 min |
-| publish | skipped | 4 s | | 2 min |
+| Job | Before (run 48513724858) | Now | Limit |
+|---|---|---|---|
+| changes | 3 s | 7 s | 2 min |
+| secrets | 7 s | 8 s | 2 min |
+| fmt | (in rust) | 10 s | 2 min |
+| clippy (workspace / dine-web) | 125 s step (in rust) | 56 s / 26 s | 2 min |
+| test-build (dine-unit) | (in rust) | 90 s: restore 21 s, build 41 s, save 12 s | 10 min |
+| test-build (dine-it) | (in rust) | 115 s: restore 23 s, build 60 s, save 15 s | 10 min |
+| test-build (others) | (in rust) | 72 s | 2 min |
+| test (12 shards) | test step 667 s, 8 failures | 48 to 81 s | 2 min |
+| guest | (in rust and build) | 71 s | 2 min |
+| desktop / scripts / audit | (in rust) | 14 s / 22 s / 12 s | 2 min |
+| wasm | (in web) | 81 s (web sources changed); 10 to 12 s from the cache | 2 min |
+| web (2 shards) | 483 s | 37 s / 82 s | 2 min |
+| release-dine (edge profile) | build: 1412 s | 129 s: restore 14 s, bundle 16 s, build 61 s, save 14 s | 10 min |
+| rust (joins the results) | 397 s, failed | 3 s | 2 min |
+| publish | skipped | 4 s | 2 min |
 
-Every check finishes in about 3 to 4 minutes of wall clock (changes, then the builds, then the shards). release-dine runs beside them and gates only the edge publish; it is the one job over 2 minutes when warm. With the release profile it took 302 to 543 s; the edge profile (no LTO, incremental) brought it to 246 to 291 s, because LLVM optimising the one dine crate at opt-level 3 dominates even when nothing changed. Going under 2 minutes needs a choice for the owner: a lower opt-level for edge builds, or publishing edge only from tags.
+release-dine by edge profile, with every dependency cached: release profile (thin LTO) 302 to 543 s; opt-level 3 without LTO 246 to 291 s; opt-level 1: 163 s build; opt-level 0 (now): 61 s build, the first build after the profile change. Tagged releases keep the release profile. release-dine also builds the web bundle first, since dine embeds it (crates/dine/build.rs), and checks it is in the binary.
+
+On a commit that does not touch the dine crate, the test-builds take 49 to 67 s (build 12 to 17 s); about 35 to 40 s of every test-build is restoring and saving its 0.8 to 1.3 GB cache.
 
 ### pages (run 48523453727, commit 13e1568)
 
