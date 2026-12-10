@@ -115,8 +115,9 @@ impl Daemon {
                     && w.new_rules_since.is_none()
                     && !a.stopped
                     && !matches!(a.status, AgentStatus::Exited { .. })
-                    && a.unseen_since.is_none()
-                    && a.stalled_since.is_none();
+                    // A stalled agent is not stopped by dine: what its
+                    // owner sends with `now` reaches it.
+                    && a.unseen_since.is_none();
                 let ready = ready(a.status, a.since, now);
                 let Some(id) = next(&inbox, now, ready).filter(|_| can) else {
                     continue;

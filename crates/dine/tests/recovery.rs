@@ -468,6 +468,29 @@ async fn the_owner_reads_why_it_stalled_and_interrupts_it_with_esc() {
     assert!(!typed(&w, &id).contains("\x1b[200~"), "a prompt was typed");
 }
 
+/// A message its owner sends with `now` reaches a stalled agent: being
+/// stalled holds nothing back that its owner asked for.
+#[tokio::test]
+async fn a_message_sent_now_reaches_a_stalled_agent() {
+    let (w, id) = watched().await;
+    working(&w, &id).await;
+    std::fs::write(session(&w, &id, ".screen"), HUNG).unwrap();
+    std::fs::write(session(&w, &id, ".cpu"), "5").unwrap();
+    until_word(&w, &id, "stalled").await;
+    let r =
+        w.d.request(Request::SendMessage {
+            agent: id.clone(),
+            text: "are you stuck?".into(),
+            now: true,
+        })
+        .await;
+    assert!(matches!(r, Response::MessageQueued { .. }), "{r:?}");
+    until("the message was never typed", &w, || {
+        typed(&w, &id).contains("are you stuck?")
+    })
+    .await;
+}
+
 /// Its screen does not change, but its tool uses the CPU (a long compile):
 /// no stall.
 #[tokio::test]
