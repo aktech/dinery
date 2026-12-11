@@ -284,6 +284,64 @@ Why the store's download is sometimes slow: the runner's region. The same 2.4 GB
 | sharing / basics | 33 / 19 s |
 | Wall clock | 328 s |
 
+## Waste cut at its cause, every workflow (2026-12-11)
+
+Each workflow step by step from real runs, looking for work done twice, downloads that could be skipped, image bytes nobody uses, setup repeated per job and waits; no extra jobs, shards or larger runners. One commit each:
+
+| Commit | Waste | Change | Before | After |
+|---|---|---|---|---|
+| c7aebd3 | quickstart rebuilt the release files ci had just built for the same commit | the dist action packages ci's dine and guest (this run's, else a finished ci run's of the commit) and builds only when neither has them; ci calls quickstart.yml after its release builds when the guides, the installer or the check change | quickstart's build job 339 s | 7 to 24 s |
+| 2772b4a | the base snapshot's 8 GiB ext4 disk held 1.1 GB of free blocks with what the recipe downloaded and deleted (the builder VM's disk takes no discards) | scripts/e2e-fresh/trim-store.py makes every free block range dumpe2fs lists a hole before the store is packed (e2fsck clean, files unchanged) | store 5.7 GB, archive 2.5 GB, packed in 13 s | 4.6 GB, 1.6 GB, 10 s |
+| 7180f62, 4ac387a | e2e-fresh's it job rebuilt the it test binary and debug guest ci had built for the commit | the shards download ci's tests-dine-it and tests-others (ci-run action); a finished ci run counts, as its jobs upload only after building | it job 41 to 65 s | 5 to 6 s |
+| 1d6175f | test-env ran dpkg on Redis's packages; their maintainer scripts waited on the newly booted runner's systemd (2 s on one runner, 16 s on another) | the cached .deb files are unpacked with dpkg-deb into a folder on PATH; the tests run only redis-server and redis-cli | 11.8 s per test shard on average (141 s per run) | 3.5 s (42 s) |
+| c034fba | fmt and audit each checked out and restored the toolchain | the audit runs in the fmt job (also when the format check fails) | 21 s + 27 s, two jobs | 17 to 20 s, one job |
+| 370b216 | dpkg fsynced each of the Azure CLI's 26,164 files inside a builder VM that is stopped cleanly before its snapshot | force-unsafe-io while the base builds, removed before the snapshot | az 13 s | 6 s (every machine's first base build too) |
+
+Tried and dropped, measured: leaving Redis's service stopped (policy-rc.d, f0806ef: 11.8 s to 13.4 s on average) and dpkg's --force-unsafe-io in test-env (b656dd7: 12.7 s); the slow shards were the runners that started late, whose whole dpkg run was slow. Reverted in 0203361 and ec6bd3f.
+
+The base image build, part by part (dined logs them since 283f536), in the e2e run that rebuilt it (48741307184): msb create about 7 s, apt lists 1 s, apt 20 s, npm 21 s, archives 3 s, tools 8 s, toolchains 12 s, AWS CLI 3 s, gcloud 6 s, Azure CLI 6 s, files 0 s, stop 0 s, msb snapshot 27 s; built in 120 s, against 149 s before (run 48648626286). apt and npm are downloads; the snapshot is msb copying the disk.
+
+### Per job, before and after
+
+ci with a Rust change: before 48649094782, after 48742689943 (its failing tests are the release key's, 03b7653; macos-check was added in b92f9aa; quickstart runs only when its files change, here because main had no passed run to compare with).
+
+| Job | Before | After |
+|---|---|---|
+| test (1 to 12) | 51 to 93 s, 863 s in all | 40 to 87 s, 734 s in all |
+| web (1) / web (2) | 80 / 42 s | 85 / 32 s |
+| release-dine / guest | 69 / 43 s | 63 / 45 s |
+| test-build-it / test-build-bins / test-build dine-lib / others | 63 / 65 / 46 / 30 s | 66 / 45 / 43 / 30 s |
+| clippy workspace / dine-web | 47 / 21 s | 32 / 20 s |
+| fmt / audit | 21 / 27 s | 17 s (both) |
+| scripts / bundle / wasm / desktop | 23 / 18 / 13 / 13 s | 30 / 24 / 16 / 16 s |
+| secrets / changes / rust / publish | 8 / 5 / 4 / 4 s | 7 / 5 / 4 / skipped |
+| macos-check (new, b92f9aa) | none | 81 s |
+| quickstart / build, quickstart / quickstart | its own workflow: 339 s, 212 s | 7 s, 169 s |
+| Runner time, the same jobs (no macos-check, no quickstart) | 1505 s (25.1 min) | 1314 s (21.9 min) |
+
+e2e-fresh: before 48648626286 (base rebuilt) and 48637559907 (base reused); after 48741307184 (rebuilt) and 48742312683 (reused).
+
+| Job | Before, rebuilt | After, rebuilt | Before, reused | After, reused |
+|---|---|---|---|---|
+| build | 22 s | 19 s | 12 s | 10 s |
+| it | 41 s | 5 s | 65 s | 6 s |
+| base | 181 s | 160 s | 48 s | 8 s |
+| keep | 34 s | 52 s | none | none |
+| agent-shell | 120 s | 91 s | 85 s | 90 s |
+| harness-opencode / claude / antigravity | 116 / 112 / 98 s | 93 / 89 / 71 s | 96 / 83 / 85 s | 87 / 79 / 77 s |
+| agents / audit / reinstall | 99 / 96 / 91 s | 91 / 82 / 79 s | 83 / 90 / 76 s | 88 / 79 / 85 s |
+| rollout / codex / gemini / relay | 80 / 78 / 76 / 75 s | 83 / 71 / 74 / 75 s | 95 / 78 / 97 / 76 s | 75 / 81 / 78 / 69 s |
+| cred-swap / lifecycle / pi / signin | 72 / 70 / 65 / 56 s | 81 / 90 / 83 / 69 s | 110 / 84 / 79 / 57 s | 63 / 71 / 67 / 70 s |
+| sharing / basics | 33 / 19 s | 42 / 17 s | 32 / 33 s | 31 / 20 s |
+| Runner time | 1634 s (27.2 min) | 1517 s (25.3 min) | 1464 s (24.4 min) | 1234 s (20.6 min) |
+| Wall clock | 328 s | 329 s (audit queued 65 s behind other runs) | 179 s | 119 s |
+
+The shards' store: download 10 to 31 s and unpacking 19 to 29 s after, against 14 to 40 s and 15 to 38 s before; the download still depends on the runner's region (above).
+
+pages (75 s of runner time), chaos (198 s) and ios (80 s) had nothing cut: no step repeats another's work, and each job's time is its check. macos and release were not measured after: macos failed on dine's compile for macOS (cred_plugin.rs, rustix flags macOS lacks; reported) and release runs only on a tag. In release.yml's web job the wasm client and its third-party crates compile from scratch (99 s); its third-party crates could come from sccache as the Linux binaries' do (the provenance rule allows that), unmeasured, so not changed.
+
+Still over 2 minutes: the base job on a recipe change (160 s), the quickstart job (169 s; it builds the base image as a new machine does, 120 s of it), and the macOS release builds.
+
 ## Slowest tests
 
 Each test's own time, measured with cargo-nextest (one process per test, so the time is the test's own) on `cargo nextest run --no-fail-fast` over the default members (dine-web left out), in a dine sandbox with 8 CPUs and 6 GB, `CARGO_BUILD_JOBS=4`. CI runs the plain test binaries instead (`scripts/ci/test-shard.sh`); each test does the same work there. The tests on the fixed LAN-open port (`lan_open::*`, `lan_proxy::*`) ran one at a time, as the binary's `common::lan_port` lock keeps them under `cargo test`.
