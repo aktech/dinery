@@ -188,6 +188,33 @@ jobs:
           deps-key: ${{ steps.cache.outputs.deps-key }}
           ws-key: ${{ steps.cache.outputs.ws-key }}
 
+  # dine compiles for Apple-silicon Macs. Nothing else in ci builds it for macOS, and
+  # Linux-only code once reached a release that way (v0.2.0's Mac build failed on
+  # rustix socket flags macOS lacks). A check, not a build: third-party crates come
+  # from the cache (cargo-deps), dine itself is checked every run.
+  macos-check:
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/rustup-macos
+      - id: deps
+        uses: ./.github/actions/cargo-deps
+        with:
+          name: macos-check
+      - name: Check
+        run: cargo check --locked -p dine
+      - if: ${{ !cancelled() }}
+        uses: ./.github/actions/cargo-deps
+        with:
+          name: macos-check
+          save: "true"
+          hit: ${{ steps.deps.outputs.cache-hit }}
+
   # The test binaries, built once per crate group and packed
   # (.github/actions/test-build, scripts/ci/test-pack.sh); the shards below
   # run them. dine is one big crate (95,000 lines, plus 69,000 in its `it`
@@ -419,7 +446,7 @@ jobs:
         run: python3 -I scripts/e2e-fresh/trim_store_test.py
 
   rust:
-    needs: [changes, fmt, clippy, test-build, test-build-bins, test-build-it, test-build-it-deps, test, guest, desktop, scripts]
+    needs: [changes, fmt, clippy, macos-check, test-build, test-build-bins, test-build-it, test-build-it-deps, test, guest, desktop, scripts]
     if: always() && needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
