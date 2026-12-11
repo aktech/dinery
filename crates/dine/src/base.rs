@@ -411,12 +411,11 @@ pub async fn ensure(backend: &Backend, progress: impl Fn(&str)) -> anyhow::Resul
     }
     let start = std::time::Instant::now();
     msb.stop(BUILDER).await?;
+    tracing::info!("base image: stop {} s", start.elapsed().as_secs());
+    let start = std::time::Instant::now();
     let (group, member) = BASE.split_once(':').expect("BASE is group:member");
     msb.snapshot(BUILDER, group, member).await?;
-    tracing::info!(
-        "base image: stop and snapshot {} s",
-        start.elapsed().as_secs()
-    );
+    tracing::info!("base image: snapshot {} s", start.elapsed().as_secs());
     msb.remove(BUILDER).await?;
     Ok(())
 }
@@ -430,13 +429,14 @@ t0=$(date +%s)
 took() {{ echo \"{TOOK}$1 $(( $(date +%s) - t0 )) s\"; t0=$(date +%s); }}
 useradd -m -u 1001 -s /bin/bash dine
 quiet apt-get update
+took apt-lists
 quiet env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji python3-pip
 took apt
 {npm}took npm
 {archives}took archives
 {tools}took tools
 {toolchains}took toolchains
-{clouds}took clouds
+{clouds}took az
 mkdir -p /workspace /run/dine
 {files}chown -R dine:dine /workspace /run/dine /home/dine
 apt-get clean
@@ -526,7 +526,7 @@ fn cloud_clis(pins: &Pins) -> String {
          quiet gpgv --keyring \"$t/aws.gpg\" \"$t/dl.sig\" \"$t/dl\"\n\
          unzip -q \"$t/dl\" -d \"$t/x\"\nrm \"$t/dl\"\n\
          quiet \"$t/x/aws/install\" -i /usr/local/aws-cli -b /usr/local/bin\n\
-         rm -rf \"$t\"\n\
+         rm -rf \"$t\"\ntook aws\n\
          t=$(mktemp -d)\n{gcloud}\
          dpkg-deb --fsys-tarfile \"$t/dl\" | tar -x -C \"$t\" ./usr/lib/google-cloud-sdk\nrm \"$t/dl\"\n\
          mv \"$t/usr/lib/google-cloud-sdk\" {GCLOUD_HOME}\n\
@@ -535,7 +535,7 @@ fn cloud_clis(pins: &Pins) -> String {
          printf '\\n[component_manager]\\ndisable_update_check = True\\n' >> {GCLOUD_HOME}/properties\n\
          for b in gcloud gsutil bq docker-credential-gcloud; do ln -s {GCLOUD_HOME}/bin/$b /usr/local/bin/$b; done\n\
          quiet env HOME=\"$t\" CLOUDSDK_PYTHON=/usr/bin/python3 gcloud --version\n\
-         rm -rf \"$t\"\n\
+         rm -rf \"$t\"\ntook gcloud\n\
          t=$(mktemp -d)\nchmod 755 \"$t\"\n{az}mv \"$t/dl\" \"$t/azure-cli.deb\"\n\
          quiet env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \"$t/azure-cli.deb\"\n\
          rm -rf \"$t\"\n",
