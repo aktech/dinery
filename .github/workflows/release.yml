@@ -122,7 +122,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dine-web
+          image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/dinery-web
           tag="$image:${GITHUB_REF_NAME#v}"
           printf 'FROM scratch\nCOPY . /\n' > web/dist.Dockerfile
           sudo docker build -f web/dist.Dockerfile -t "$tag" web/dist

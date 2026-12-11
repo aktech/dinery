@@ -92,7 +92,7 @@ A release carries:
 | `SHA256SUMS` | The SHA-256 of every file above. |
 | `dine-update.json` | The signed manifest for self-update, only once the project has a release signing key (below). |
 
-The web app is also published as an image, `ghcr.io/aktech/dine-web:<version>`. [The release workflow](https://github.com/aktech/dinery/blob/main/.github/workflows/release.yml) builds all of it from the version's tag.
+The web app is also published as an image, `ghcr.io/aktech/dinery-web:<version>`. [The release workflow](https://github.com/aktech/dinery/blob/main/.github/workflows/release.yml) builds all of it from the version's tag.
 
 The installer checks everything it downloads against the checksums written into it, so checking `install.sh` is the step that matters. Download it pinned to a version from the release itself:
 

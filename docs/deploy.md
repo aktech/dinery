@@ -167,7 +167,7 @@ A tag `v<version>` runs `.github/workflows/release.yml`, which publishes the Git
 - `dine-<version>-x86_64-linux.tar.gz`: dine and the x86_64 guest, built on Ubuntu 24.04, so they need glibc 2.39 or newer.
 - `dine-<version>-aarch64-macos.tar.gz`: dine for Apple-silicon Macs and the arm64 guest, built on a GitHub-hosted `macos-15` runner.
 - `dine-<version>-arm64.dmg`: the Mac app ([desktop.md](desktop.md#mac)), ad hoc signed.
-- `dine-web-<version>.tar.gz`, and the same files as the image `ghcr.io/aktech/dine-web:<version>`.
+- `dine-web-<version>.tar.gz`, and the same files as the image `ghcr.io/aktech/dinery-web:<version>`.
 - `install.sh`, with the SHA-256 of both dine tarballs written in: the one installer for Linux and Macs. Publishing the release runs `pages.yml`, which copies it to `https://dinery.aktech.app/install.sh` after checking it against `SHA256SUMS` (`scripts/site-installer.sh`), so the short install command installs this release on either.
 - `SHA256SUMS`, listing every file above.
 - A build provenance attestation for each file (only while the repository is public).
