@@ -33,7 +33,7 @@ Why not upgrade iroh to 1.7.0, which brings the same group: iroh 1.6.0 changed t
   - old to new: X25519 (the old client offers nothing else).
 - So a machine or app on the new build still connects to one on the old build. Classical X25519 stays accepted on dinery-to-dinery links for now. Only an old build on one end can cause it.
 - Active downgrade: in TLS 1.3 both ends sign the transcript, which includes the client's group list. An attacker who strips X25519MLKEM768 from the ClientHello breaks the handshake unless they can forge Ed25519 (iroh) or the server certificate's signature during the connection. A future quantum computer cannot do that to a connection recorded in the past. So for "harvest now, decrypt later", a link between two new builds is always hybrid.
-- Next step, once every machine and app of a fleet runs the new build: remove the classical groups from the iroh endpoint's provider (`net::bind` and `client_endpoint_on`); the iroh link then refuses old builds. dined logs the group of every connection it accepts (`key exchange` in the log), which shows when no classical connections are left.
+- Next step, once every machine and app of a fleet runs the new build: refuse X25519 on the device-to-machine and machine-to-machine QUIC link. Not by removing the classical groups from the endpoint's provider: iroh 1.4.1 hands the same provider to the relay client, address discovery and DNS over HTTPS, and the relay binary has X25519 only, so every device and machine would lose the relay. It needs either a post-quantum relay first or an iroh that takes a separate config for the peer link. dined logs the group of every connection a fleet member, device or preview opens (`key exchange` in the log, at info; join and pair connections, which anyone may open, at debug), which shows when no classical connections are left.
 
 ## Every key exchange dinery makes
 
@@ -76,7 +76,7 @@ Each was seen failing on the code before it (X25519 where X25519MLKEM768 was exp
 - `crates/dine/tests/post_quantum.rs`: endpoints built by `net::bind` (dined) and `net::client_endpoint_on` (the CLI, devices) connect over iroh: device to machine and machine to machine are X25519MLKEM768 on both ends; an endpoint as older builds made it (iroh's ring preset) still connects with X25519, either way round; a real dined logs `key exchange X25519MLKEM768` for a device's connection; the API guard's and host services' TLS servers take X25519MLKEM768 from a client that offers it; dined's HTTPS client configuration offers it first.
 - `crates/dine-web` (`the_apps_connection_to_a_machine_is_x25519mlkem768`, run natively in ci's dine-web clippy job): the app's endpoint and a machine agree on X25519MLKEM768.
 - `scripts/e2e-relay.sh` (`crates/dine/tests/e2e_relay.rs`, run by hand and in e2e-fresh): through n0's pinned iroh-relay 1.4.1 with dined's access check, a device's connection to the machine is X25519MLKEM768 and dined logs it; a revoked key is refused by the relay; a relay whose access check nothing answers refuses a device of the fleet (it fails closed). `relay_daemon.rs` covers a never-seen key once the 16 pairing places are taken. `relay_host.rs` asserts the access URL under its `[access.http]` table.
-- `clippy.toml` disallows `rustls::crypto::ring::default_provider`, so a new rustls config with only classical groups fails `cargo clippy -D warnings` in ci.
+- `clippy.toml` disallows `rustls::crypto::ring::default_provider`, `iroh_relay::tls::default_provider` (also reached as `iroh::tls::default_provider`), `rustls::ClientConfig::builder` and `rustls::ServerConfig::builder` (the process-wide default provider), so a new config with only classical groups fails `cargo clippy -D warnings` in ci. Not covered: iroh's `presets::Minimal` and `presets::N0`, which set ring's provider (clippy's `disallowed-types` does not catch a unit struct used as a value). No production code uses them; dine's integration tests do, on purpose, as older builds.
 
 ## Proof on real connections (2026-12-11)
 
@@ -109,11 +109,23 @@ No job went over 2 minutes. The longest after the change: `test-build (others)` 
 
 ## Security notes
 
-- Randomness: ML-KEM key generation and encapsulation use `getrandom` (the OS on native; `crypto.getRandomValues` in the browser through getrandom's `wasm_js` backend, set in `.cargo/config.toml`). X25519 uses ring's `SystemRandom`, as before.
+- Randomness: ML-KEM key generation and encapsulation use getrandom 0.4 (the OS on native; in the browser `crypto.getRandomValues`, through getrandom's `wasm_js` crate feature, which `crates/dine-tls/Cargo.toml` turns on; getrandom 0.4 does not read the `getrandom_backend` cfg in `.cargo/config.toml`). X25519 uses ring's `SystemRandom`, which in the browser is getrandom 0.2's `js` backend, turned on by ring's `wasm32_unknown_unknown_js` feature. Without these the build fails (`compile_error!`); a browser without `crypto.getRandomValues` fails the handshake. A failing RNG fails the handshake on both sides (`FailedToGetRandomBytes`); the server side draws the 32 encapsulation bytes itself, as ml-kem's own `encapsulate` would panic instead.
 - Constant time: `ml-kem` 0.3.4 uses `ctutils` for comparisons and selection and was hardened against secret-dependent table lookups (0.3.3) and reductions (0.3.4). The fixes in 0.3.5 to 0.3.7 are for Arm Cortex-M3 and plain RV32I, whose multiply instructions are not constant time; dinery builds for x86_64, aarch64 and wasm32.
 - Encapsulation keys from the peer go through FIPS 203's modulus check (`EncapsulationKey::new_from_slice`); X25519 refuses small-order points (ring).
 - Shared secret: ML-KEM secret then X25519 secret, 64 bytes, as draft-ietf-tls-ecdhe-mlkem specifies for X25519MLKEM768.
 - Symmetric ciphers are unchanged: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305 in TLS; XChaCha20-Poly1305 for sealed state. Grover's algorithm halves their key strength, which leaves at least 64-bit (AES-128) and 128-bit security; that is not a harvest-now risk on the same scale as broken key exchange.
+
+## Independent review (2026-12-11)
+
+A separate reviewer that did not write the code went through the change: construction against the spec, downgrades, fallback and mixed versions, wasm randomness, constant time in ml-kem 0.3.4 and module-lattice 0.2.4. Besides the tests here it checked TLS exporter values against Go 1.27's `crypto/tls` (equal on both ends, both directions), that a TLS 1.2-only server gets X25519 and never the hybrid group, that a P-256-only server gets P-256 after a HelloRetryRequest, that a forged HelloRetryRequest for X25519 is refused, and that one flipped byte in the server's hybrid share fails the handshake rather than falling back. No high or medium findings. Fixed from its low findings:
+
+1. The `key exchange` line was logged at info for every completed handshake, before the access check, so anyone reaching the port could write lines. Now it is logged after the access decision, at info for members only (`post_quantum.rs` checks a refused key leaves no line).
+2. The clippy guard caught only `ring::default_provider`; now also `iroh_relay::tls::default_provider` and the default-provider `ClientConfig::builder` and `ServerConfig::builder`.
+3. The server side panicked on an RNG failure (ml-kem's `encapsulate` unwraps); it now fails the handshake.
+4. The fail-closed relay test could pass with that relay not running; it now first checks the relay answers HTTP.
+5. and 6. This note's next step (it would have cut devices off the classical relay) and its wasm randomness wiring were wrong; corrected above.
+
+Left as they are: `crates/dine/tests/main.rs` allows the disallowed methods for the whole test binary, since 25 of its files stand in for third-party servers with ring's provider; no timing measurements of ml-kem were made (its constant-time code was read, not measured); 0-RTT data is post-quantum only when the handshake it resumes was.
 
 ## Signatures (not changed)
 
