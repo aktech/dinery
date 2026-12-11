@@ -14,12 +14,16 @@ cd "$(dirname "$0")/.."
 repo=$(gh repo view --json nameWithOwner --jq .nameWithOwner)
 pub=$(mktemp)
 trap 'rm -f "$pub"' EXIT
-openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 2>/dev/null |
+# ec_param_enc:named_curve: macOS's LibreSSL otherwise writes the curve's parameters out in full,
+# which dine's key parser (the p256 crate) rejects, and every build would trust no key.
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve 2>/dev/null |
 	tee >(openssl pkey -pubout >"$pub") |
 	gh secret set DINE_RELEASE_SIGNING_KEY --repo "$repo"
 # Wait for the public half from the process substitution.
 for _ in $(seq 50); do grep -q 'END PUBLIC KEY' "$pub" && break; sleep 0.1; done
 grep -q 'END PUBLIC KEY' "$pub" || { echo "release-key: no public key was made" >&2; exit 1; }
+openssl pkey -pubin -in "$pub" -text -noout 2>/dev/null | grep -q 'ASN1 OID: prime256v1' ||
+	{ echo "release-key: the key does not name its curve (P-256); dine could not read it" >&2; exit 1; }
 cat "$pub" >>crates/dine/release-key.pem
 git add crates/dine/release-key.pem
 git commit -q -m "feat: builds trust the release signing key for self-update"
