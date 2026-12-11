@@ -59,6 +59,21 @@ async fn devices_get_onto_the_fleets_own_relay_and_revoked_ones_do_not() {
     .await
     .expect("connect timed out")
     .unwrap();
+    // Through the relay, the device's link to the machine is post-quantum
+    // (docs/notes/post-quantum.md), and dined says so.
+    assert_eq!(
+        net::key_exchange(&conn),
+        Some(rustls::NamedGroup::X25519MLKEM768)
+    );
+    let said = format!(
+        "connection from {} (dine/client/1): key exchange X25519MLKEM768",
+        phone.public().fmt_short()
+    );
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !w.d.log().contains(&said) {
+        assert!(Instant::now() < deadline, "no {said:?} in\n{}", w.d.log());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
     let listed = Client::from_stream(net::open_stream(&conn).await.unwrap())
         .request(&Request::List)
         .await
@@ -70,6 +85,25 @@ async fn devices_get_onto_the_fleets_own_relay_and_revoked_ones_do_not() {
     assert!(reaches_relay(phone.clone(), &relay).await);
     w.d.cli(&["revoke", &phone.public().to_string()]);
     assert!(!reaches_relay(phone, &relay).await);
+}
+
+/// A relay that cannot reach dined's access check fails closed: a device
+/// of the fleet, let onto the fleet's relay, is refused by one whose check
+/// nothing answers.
+#[tokio::test]
+#[ignore = "needs a running iroh-relay: run scripts/e2e-relay.sh"]
+async fn a_relay_that_cannot_reach_its_access_check_lets_nobody_in() {
+    let relay: RelayUrl = env("DINE_E2E_RELAY").parse().unwrap();
+    let closed: RelayUrl = env("DINE_E2E_RELAY_CLOSED").parse().unwrap();
+    let w = World::start_with(vec![
+        ("DINE_RELAY".into(), relay.to_string()),
+        ("DINE_RELAY_ACCESS".into(), env("DINE_E2E_RELAY_ACCESS")),
+    ]);
+    let _ = w.d.machine().await;
+    let phone = SecretKey::generate();
+    w.d.add_device(&phone, "phone");
+    assert!(reaches_relay(phone.clone(), &relay).await, "{}", w.d.log());
+    assert!(!reaches_relay(phone, &closed).await);
 }
 
 /// A new phone or browser, on the relay only as browsers are, with a key

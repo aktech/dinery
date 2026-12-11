@@ -33,7 +33,7 @@ start_relay() {
 http_bind_addr = "127.0.0.1:$2"
 enable_metrics = false
 [access.http]
-url = "http://127.0.0.1:$access_port/relay-access"
+url = "http://127.0.0.1:${3:-$access_port}/relay-access"
 TOML
 	"$tmp/iroh-relay" --dev --config-path "$tmp/$1.toml" >"$tmp/$1.log" 2>&1 &
 	relay_pids="$relay_pids $!"
@@ -42,7 +42,12 @@ old_port=$(free_port)
 new_port=$(free_port)
 start_relay old "$old_port"
 start_relay new "$new_port"
+# A third whose access check nothing answers, as when dined is down: it
+# must let nobody in.
+closed_port=$(free_port)
+start_relay closed "$closed_port" "$(free_port)"
 DINE_E2E_RELAY="http://127.0.0.1:$old_port" DINE_E2E_RELAY_NEW="http://127.0.0.1:$new_port" \
+	DINE_E2E_RELAY_CLOSED="http://127.0.0.1:$closed_port" \
 	DINE_E2E_RELAY_ACCESS="127.0.0.1:$access_port" \
 	it_tests --ignored --test-threads=1 e2e_relay:: "$@" ||
 	{ cat "$tmp"/*.log; exit 1; }

@@ -164,7 +164,7 @@ fn enable_installs_the_relay_as_a_user_service_beside_dined() {
         "cert_mode = \"LetsEncrypt\"",
         "https_bind_addr = \"[::]:443\"",
         "enable_quic_addr_discovery = true",
-        "url = \"http://127.0.0.1:7436/relay-access\"",
+        "\n[access.http]\nurl = \"http://127.0.0.1:7436/relay-access\"\n",
         "[limits.client.rx]",
         "enable_metrics = true",
         &format!("cert_dir = \"{}\"", relay_dir.join("certs").display()),
