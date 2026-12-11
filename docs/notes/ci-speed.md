@@ -342,6 +342,39 @@ pages (75 s of runner time), chaos (198 s) and ios (80 s) had nothing cut: no st
 
 Still over 2 minutes: the base job on a recipe change (160 s), the quickstart job (169 s; it builds the base image as a new machine does, 120 s of it), and the macOS release builds.
 
+## The base image build and the release web job (2026-12-11)
+
+Timed in a msb VM on default runners (a temporary manual workflow, since removed), one runner per line unless noted:
+
+| Part of the base build | Time |
+|---|---|
+| msb create (image pull, boot) | 5 to 8 s |
+| apt: download / install | 2 s / 16 s |
+| npm: as built / the same packages from npm's own cache | 23 s / 7 s for three of the four packages; codex's 404 MB native package alone unpacks in 10 s |
+| every curl download together (tools, toolchains, clouds) | 5 s |
+| 4 vCPUs and 4 GB instead of 2 and 1 GB | no gain (83 s against 79 to 88 s) |
+| downloads on a tmpfs instead of the disk | no gain in the recipe (79 s); the disk holds 4.89 GB instead of 5.85 |
+| the guest's fsync | 2 ms; 1 GB written in 3.9 s (about 250 MB/s) |
+| msb snapshot | the time of copying and syncing the disk at the runner's disk speed: 11 to 27 s for the same 4.78 GB on different runners |
+
+What changed:
+
+| Commit | Cause | Fix | Before | After |
+|---|---|---|---|---|
+| df897e9 | the builder's disk kept 1 GB of blocks the recipe had freed (msb's VM disk takes no discards), which msb's snapshot copied and synced and every machine kept | dine makes the free block ranges holes before the snapshot (it replaces e2e-fresh's trim-store.py) | snapshot 27 s, disk 5.85 GB | 22 s, 4.78 GB |
+| 0f909aa | the release web job compiled the wasm client's 223 third-party crates from scratch | taken from sccache, as the Linux binaries' are; dine-web and dine-proto still compile from the tag | 86 s (from scratch) | 64 s (223 hits); 141 s when sccache holds none of them |
+
+Not done, measured: caching apt's and npm's downloads. They are 2 s and about 6 to 10 s of the 80 s recipe; the builder VM would need a host folder for them, restored from the Actions cache at about the cost of downloading them, and quickstart must download them anyway.
+
+| e2e-fresh, base rebuilt | 48741307184 | 48758214271 |
+|---|---|---|
+| base | 160 s | 145 s |
+| base image built in | 120 s | 116 s |
+| runner time | 1517 s | 1391 s |
+| wall clock | 334 s | 265 s |
+
+quickstart (48758219843, its build job 6 s): 188 s, on a runner where apt took 28 s and npm 29 s (19 s and 21 s on the e2e-fresh runner the same minute); its snapshot 22 s, 27 s before. Still over 2 minutes: base on a recipe change (145 s) and quickstart (169 to 188 s): what is left is installing about 5 GB in a 2 vCPU VM and copying it once.
+
 ## Slowest tests
 
 Each test's own time, measured with cargo-nextest (one process per test, so the time is the test's own) on `cargo nextest run --no-fail-fast` over the default members (dine-web left out), in a dine sandbox with 8 CPUs and 6 GB, `CARGO_BUILD_JOBS=4`. CI runs the plain test binaries instead (`scripts/ci/test-shard.sh`); each test does the same work there. The tests on the fixed LAN-open port (`lan_open::*`, `lan_proxy::*`) ran one at a time, as the binary's `common::lan_port` lock keeps them under `cargo test`.
