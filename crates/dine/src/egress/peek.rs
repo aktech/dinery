@@ -183,13 +183,11 @@ pub(crate) mod tests {
     pub(crate) fn client_hello(name: &str) -> Vec<u8> {
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-        let cfg = rustls::ClientConfig::builder_with_provider(std::sync::Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .unwrap()
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+        let cfg = rustls::ClientConfig::builder_with_provider(dine_tls::provider())
+            .with_safe_default_protocol_versions()
+            .unwrap()
+            .with_root_certificates(roots)
+            .with_no_client_auth();
         let server = rustls::pki_types::ServerName::try_from(name.to_string()).unwrap();
         let mut c = rustls::ClientConnection::new(std::sync::Arc::new(cfg), server).unwrap();
         let mut out = Vec::new();

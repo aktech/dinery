@@ -64,15 +64,13 @@ impl ServiceTls {
                 }
             }
         };
-        let cfg = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()?
-        .with_no_client_auth()
-        .with_single_cert(
-            vec![CertificateDer::from(cert_der)],
-            PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_der)),
-        )?;
+        let cfg = rustls::ServerConfig::builder_with_provider(dine_tls::provider())
+            .with_safe_default_protocol_versions()?
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![CertificateDer::from(cert_der)],
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key_der)),
+            )?;
         Ok(ServiceTls {
             acceptor: tokio_rustls::TlsAcceptor::from(Arc::new(cfg)),
             ca_pem: pem("CERTIFICATE", &ca_der),

@@ -8,6 +8,7 @@ use rustls::{
 };
 use std::sync::Arc;
 
+#[allow(clippy::disallowed_methods)] // an older dinery, on purpose
 fn old() -> Arc<CryptoProvider> {
     Arc::new(rustls::crypto::ring::default_provider())
 }

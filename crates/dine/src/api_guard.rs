@@ -70,7 +70,7 @@ impl GuardTls {
         // each make one and leave one's CA beside another's key.
         static MAKING: Mutex<()> = Mutex::new(());
         let _one = MAKING.lock().unwrap_or_else(|e| e.into_inner());
-        let provider = Arc::new(rustls::crypto::ring::default_provider());
+        let provider = dine_tls::provider();
         let mut by_name = rustls::server::ResolvesServerCertUsingSni::new();
         let mut ca_pem = String::new();
         for (sub, hosts) in IDENTITIES {
@@ -551,13 +551,11 @@ impl Guard {
         for r in extra_roots {
             let _ = roots.add(r);
         }
-        let mut upstream = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .expect("ring supports the default versions")
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+        let mut upstream = rustls::ClientConfig::builder_with_provider(dine_tls::provider())
+            .with_safe_default_protocol_versions()
+            .expect("ring supports the default versions")
+            .with_root_certificates(roots)
+            .with_no_client_auth();
         upstream.alpn_protocols = vec![b"http/1.1".to_vec()];
         Guard {
             swaps: Mutex::default(),

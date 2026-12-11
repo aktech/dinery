@@ -587,7 +587,7 @@ async fn dial(live: &Live) -> Result<Box<dyn Io>, String> {
 }
 
 fn tls_config(t: &Tls) -> Result<Arc<rustls::ClientConfig>, String> {
-    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let provider = dine_tls::provider();
     let b = rustls::ClientConfig::builder_with_provider(provider.clone())
         .with_safe_default_protocol_versions()
         .map_err(|e| e.to_string())?;

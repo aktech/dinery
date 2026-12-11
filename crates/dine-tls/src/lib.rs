@@ -23,6 +23,7 @@ use zeroize::Zeroizing;
 /// (X25519, P-256, P-384). A peer that knows only those, such as an older
 /// dinery or a server without post-quantum support, still connects, with
 /// X25519; one that knows X25519MLKEM768 gets it.
+#[allow(clippy::disallowed_methods)] // the one place it is built on
 pub fn provider() -> Arc<CryptoProvider> {
     let mut p = rustls::crypto::ring::default_provider();
     p.kx_groups.insert(0, X25519MLKEM768);

@@ -112,13 +112,11 @@ impl CookieProxy {
         for r in extra_roots {
             let _ = roots.add(r);
         }
-        let mut upstream = rustls::ClientConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()
-        .expect("ring supports the default versions")
-        .with_root_certificates(roots)
-        .with_no_client_auth();
+        let mut upstream = rustls::ClientConfig::builder_with_provider(dine_tls::provider())
+            .with_safe_default_protocol_versions()
+            .expect("ring supports the default versions")
+            .with_root_certificates(roots)
+            .with_no_client_auth();
         upstream.alpn_protocols = vec![b"http/1.1".to_vec()];
         CookieProxy {
             jar,
@@ -264,15 +262,13 @@ impl CookieProxy {
         p.not_before = rcgen::date_time_ymd(2026, 1, 1);
         p.not_after = rcgen::date_time_ymd(2036, 1, 1);
         let cert = p.self_signed(&pair)?;
-        let mut cfg = rustls::ServerConfig::builder_with_provider(Arc::new(
-            rustls::crypto::ring::default_provider(),
-        ))
-        .with_safe_default_protocol_versions()?
-        .with_no_client_auth()
-        .with_single_cert(
-            vec![cert.der().clone()],
-            PrivateKeyDer::Pkcs8(self.key.pkcs8.clone().into()),
-        )?;
+        let mut cfg = rustls::ServerConfig::builder_with_provider(dine_tls::provider())
+            .with_safe_default_protocol_versions()?
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![cert.der().clone()],
+                PrivateKeyDer::Pkcs8(self.key.pkcs8.clone().into()),
+            )?;
         cfg.alpn_protocols = vec![b"http/1.1".to_vec()];
         let cfg = Arc::new(cfg);
         let mut all = self.certs.lock().unwrap();

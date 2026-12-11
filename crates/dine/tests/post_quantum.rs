@@ -8,6 +8,7 @@ use dine::net::{self, CLIENT_ALPN, FLEET_ALPN};
 use iroh::endpoint::{Connection, presets};
 use iroh::{Endpoint, EndpointAddr, RelayMode, SecretKey};
 use rustls::NamedGroup;
+use std::sync::Arc;
 use std::time::Duration;
 
 /// `to`'s address on this host, without a relay.
@@ -124,4 +125,86 @@ async fn dined_logs_the_key_exchange_of_a_device_connection() {
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+}
+
+/// The group a server on `server` picks for a client on `client`, from the
+/// client's first message: before any certificate is checked.
+fn picked(
+    client: rustls::ClientConfig,
+    server: Arc<rustls::ServerConfig>,
+    host: &str,
+) -> NamedGroup {
+    let name = rustls::pki_types::ServerName::try_from(host.to_owned()).unwrap();
+    let mut c = rustls::ClientConnection::new(Arc::new(client), name).unwrap();
+    let mut s = rustls::ServerConnection::new(server).unwrap();
+    let mut hello = Vec::new();
+    c.write_tls(&mut hello).unwrap();
+    s.read_tls(&mut &hello[..]).unwrap();
+    s.process_new_packets().unwrap();
+    s.negotiated_key_exchange_group().unwrap().name()
+}
+
+/// A client that offers X25519MLKEM768, as OpenSSL 3.5, Go 1.24 and
+/// browsers do.
+fn pq_client() -> rustls::ClientConfig {
+    rustls::ClientConfig::builder_with_provider(dine_tls::provider())
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(rustls::RootCertStore::empty())
+        .with_no_client_auth()
+}
+
+fn sealed_for(dir: &std::path::Path) -> dine::state::Sealed {
+    dine::state::Sealed::with_key_file(&dir.with_extension("key"), dir).unwrap()
+}
+
+/// dined's TLS servers for sandboxes (the API guard, the host services)
+/// take X25519MLKEM768 from a client that offers it.
+#[test]
+fn dineds_tls_servers_take_x25519mlkem768() {
+    let dir = std::env::temp_dir().join(format!("dine-pq-{}-{}", std::process::id(), line!()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let guard = dine::api_guard::GuardTls::load_or_make(&sealed_for(&dir), &dir).unwrap();
+    assert_eq!(
+        picked(
+            pq_client(),
+            guard.acceptor.config().clone(),
+            "management.azure.com"
+        ),
+        NamedGroup::X25519MLKEM768
+    );
+    let services = dine::service_tls::ServiceTls::load_or_make(&sealed_for(&dir), &dir).unwrap();
+    assert_eq!(
+        picked(pq_client(), services.acceptor.config().clone(), "127.0.0.1"),
+        NamedGroup::X25519MLKEM768
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// dined's HTTPS clients (Web Push, updates, registries, speech) offer
+/// X25519MLKEM768 first, so a server that has it uses it.
+#[test]
+fn dineds_https_clients_offer_x25519mlkem768_first() {
+    let key = rcgen::KeyPair::generate().unwrap();
+    let cert = rcgen::CertificateParams::new(vec!["push.example".into()])
+        .unwrap()
+        .self_signed(&key)
+        .unwrap();
+    let server = rustls::ServerConfig::builder_with_provider(dine_tls::provider())
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_no_client_auth()
+        .with_single_cert(
+            vec![cert.der().clone()],
+            rustls::pki_types::PrivateKeyDer::Pkcs8(key.serialize_der().into()),
+        )
+        .unwrap();
+    assert_eq!(
+        picked(
+            dine::push::tls_config().unwrap(),
+            Arc::new(server),
+            "push.example"
+        ),
+        NamedGroup::X25519MLKEM768
+    );
 }

@@ -2,6 +2,10 @@
 //! once, and its tests run in parallel across files. Run one file's tests
 //! with its module name as the filter: `cargo test -p dine --test it policy::`.
 
+// Tests stand in for third-party servers and older builds with ring's
+// classical provider (clippy.toml).
+#![allow(clippy::disallowed_methods)]
+
 mod common;
 mod kube;
 mod pg;

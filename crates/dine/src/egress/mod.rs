@@ -1535,4 +1535,5 @@ pub async fn run(data: &Path) -> anyhow::Result<()> {
 }
 
 #[cfg(test)]
+#[allow(clippy::disallowed_methods)] // stand-ins for third-party servers
 mod tests;

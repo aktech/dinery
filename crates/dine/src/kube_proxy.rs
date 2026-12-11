@@ -665,12 +665,10 @@ fn tls_config(u: &Upstream) -> Result<Arc<rustls::ClientConfig>, String> {
         }
         None => roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned()),
     }
-    let b = rustls::ClientConfig::builder_with_provider(Arc::new(
-        rustls::crypto::ring::default_provider(),
-    ))
-    .with_safe_default_protocol_versions()
-    .map_err(|e| e.to_string())?
-    .with_root_certificates(roots);
+    let b = rustls::ClientConfig::builder_with_provider(dine_tls::provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|e| e.to_string())?
+        .with_root_certificates(roots);
     let mut cfg = match &u.auth {
         Auth::Bearer(_) => b.with_no_client_auth(),
         Auth::ClientCert { cert_pem, key_pem } => {
