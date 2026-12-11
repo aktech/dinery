@@ -52,10 +52,11 @@ if run "$t/site"; then fail "published an installer SHA256SUMS does not list"; f
 [ ! -e "$t/site/install.sh" ] || fail "an unlisted installer was left in the site"
 echo "ok: refuses when SHA256SUMS has no install.sh line"
 
-FAKE_LATEST=404 run "$t/site" || { cat "$t/out"; fail "no release yet should not fail the build"; }
+# The landing page shows `curl .../install.sh | sh`: a site without the installer is a broken page.
+! FAKE_LATEST=404 run "$t/site" || { cat "$t/out"; fail "no release must fail the build, not publish a site whose install command is a 404"; }
 [ ! -e "$t/site/install.sh" ] || fail "an installer was published with no release"
 grep -q "no release" "$t/out" || fail "does not say there is no release"
-echo "ok: no release yet publishes nothing and says so"
+echo "ok: no release fails the build and says so"
 
 if FAKE_LATEST=500 run "$t/site"; then fail "an API error passed"; fi
 echo "ok: an API error fails"

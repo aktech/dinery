@@ -2,8 +2,9 @@
 # Puts the newest release's install.sh into the website at DEST/install.sh,
 # so `curl -fsSL https://dinery.aktech.app/install.sh | sh` installs the
 # newest release. The file is checked against that release's SHA256SUMS
-# first; a missing or mismatched line fails. With no release yet it
-# publishes nothing and says so. Needs gh signed in (GH_TOKEN).
+# first; a missing or mismatched line fails. With no release it fails too:
+# the landing page's install command would otherwise be a 404. Needs gh
+# signed in (GH_TOKEN).
 #
 #   scripts/site-installer.sh DEST      (DINE_INSTALLER_REPO, default aktech/dinery)
 set -euo pipefail
@@ -16,8 +17,8 @@ if ! tag=$(gh api "repos/$repo/releases/latest" --jq .tag_name 2>"$t/err"); then
 	err=$(cat "$t/err")
 	case $err in
 	*"HTTP 404"*)
-		echo "::warning::$repo has no release yet (or this token cannot see it): /install.sh is not published"
-		exit 0
+		echo "::error::$repo has no release yet (or this token cannot see it): the landing page's install command would be a 404. Publish a release (a v* tag, docs/deploy.md) first."
+		exit 1
 		;;
 	*) echo "site-installer: cannot read the newest release of $repo: $err" >&2; exit 1 ;;
 	esac
