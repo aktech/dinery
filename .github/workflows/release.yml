@@ -10,9 +10,9 @@ name: release
 # run; no compiled first-party output comes from a cache. Third-party
 # crates may: the Mac jobs restore (never save) the ones the nightly macos
 # workflow compiled on main (.github/actions/cargo-deps removes this
-# repository's crates before it saves), and the Linux binaries take them
-# from sccache through a wrapper that compiles this repository's crates
-# directly. Other caches hold downloads only: the pinned
+# repository's crates before it saves), and the Linux binaries and the wasm
+# client take them from sccache through a wrapper that compiles this
+# repository's crates directly. Other caches hold downloads only: the pinned
 # toolchain as rustup installed it, and npm packages, which npm checks
 # against package-lock.json.
 on:
@@ -30,8 +30,7 @@ jobs:
   # count) that self-update orders builds by.
   web:
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    # Not 2: the wasm client and its dependencies compile from scratch
-    # (Provenance, above).
+    # Not 2: the wasm client compiles from scratch (Provenance, above).
     timeout-minutes: 10
     outputs:
       serial: ${{ steps.serial.outputs.serial }}
@@ -43,6 +42,11 @@ jobs:
           test "$version" = "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
           test "$version" = "$(sed -n 's/^version = "\(.*\)"/\1/p' desktop/Cargo.toml | head -1)"
       - uses: ./.github/actions/rustup
+      # Third-party crates from sccache, as ci's and pages' web-pkg compiled
+      # them on main; dine-web and dine-proto bypass it.
+      - uses: ./.github/actions/sccache
+        with:
+          dependencies-only: 'true'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
