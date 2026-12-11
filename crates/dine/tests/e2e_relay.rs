@@ -103,7 +103,33 @@ async fn a_relay_that_cannot_reach_its_access_check_lets_nobody_in() {
     let phone = SecretKey::generate();
     w.d.add_device(&phone, "phone");
     assert!(reaches_relay(phone.clone(), &relay).await, "{}", w.d.log());
+    // The closed relay is up and answering, so a refusal is its doing.
+    let status = http_status(&closed).await;
+    assert!(
+        status.starts_with("HTTP/1.1 "),
+        "{closed} answers {status:?}"
+    );
     assert!(!reaches_relay(phone, &closed).await);
+}
+
+/// The status line `relay` answers a plain `GET /` with.
+async fn http_status(relay: &RelayUrl) -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let addr = (relay.host_str().unwrap(), relay.port().unwrap());
+    let mut s = tokio::net::TcpStream::connect(addr).await.unwrap();
+    s.write_all(b"GET / HTTP/1.1\r\nHost: relay\r\nConnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    let mut buf = vec![0u8; 64];
+    let n = tokio::time::timeout(Duration::from_secs(5), s.read(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
+    String::from_utf8_lossy(&buf[..n])
+        .lines()
+        .next()
+        .unwrap_or("")
+        .to_owned()
 }
 
 /// A new phone or browser, on the relay only as browsers are, with a key

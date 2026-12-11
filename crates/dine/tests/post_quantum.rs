@@ -110,11 +110,24 @@ async fn dined_logs_the_key_exchange_of_a_device_connection() {
         addr = addr.with_ip_addr(([127, 0, 0, 1], p).into());
     }
     let ep = net::client_endpoint(phone).await.unwrap();
-    let conn = tokio::time::timeout(Duration::from_secs(10), ep.connect(addr, CLIENT_ALPN))
-        .await
-        .expect("connect timed out")
-        .unwrap();
+    let conn = tokio::time::timeout(
+        Duration::from_secs(10),
+        ep.connect(addr.clone(), CLIENT_ALPN),
+    )
+    .await
+    .expect("connect timed out")
+    .unwrap();
     assert_eq!(net::key_exchange(&conn), Some(NamedGroup::X25519MLKEM768));
+    // A key the fleet does not know is refused, and leaves no line: the
+    // log is not for anyone who can reach the port to fill.
+    let stranger = SecretKey::generate();
+    let ep2 = net::client_endpoint(stranger.clone()).await.unwrap();
+    let refused = async {
+        let c = ep2.connect(addr.clone(), CLIENT_ALPN).await?;
+        c.closed().await;
+        anyhow::Ok(())
+    };
+    let _ = tokio::time::timeout(Duration::from_secs(10), refused).await;
     let said = "(dine/client/1): key exchange X25519MLKEM768";
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while !d.log().contains(said) {
@@ -125,6 +138,8 @@ async fn dined_logs_the_key_exchange_of_a_device_connection() {
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+    let stranger = format!("connection from {}", stranger.public().fmt_short());
+    assert!(!d.log().contains(&stranger), "{stranger:?} in\n{}", d.log());
 }
 
 /// The group a server on `server` picks for a client on `client`, from the

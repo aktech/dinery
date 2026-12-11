@@ -9,7 +9,7 @@
 //! uses; once dinery is on that iroh, its group can replace this one.
 
 use ml_kem::ml_kem_768::{DecapsulationKey, EncapsulationKey};
-use ml_kem::{Decapsulate, Encapsulate, Generate, KeyExport, TryKeyInit};
+use ml_kem::{Decapsulate, Generate, KeyExport, TryKeyInit};
 use rustls::crypto::ring::kx_group;
 use rustls::crypto::{
     ActiveKeyExchange, CompletedKeyExchange, CryptoProvider, SharedSecret, SupportedKxGroup,
@@ -66,7 +66,11 @@ impl SupportedKxGroup for Hybrid {
         let ml_kem =
             EncapsulationKey::new_from_slice(ml_kem_share).map_err(|_| INVALID_KEY_SHARE)?;
         let x25519 = kx_group::X25519.start_and_complete(x25519_share)?;
-        let (ciphertext, ml_kem_secret) = ml_kem.encapsulate();
+        // ml-kem's own `encapsulate` panics when the system RNG fails; this
+        // draws the same 32 random bytes itself, so the handshake fails instead.
+        let mut m = Zeroizing::new([0u8; 32]);
+        getrandom::fill(&mut m[..]).map_err(|_| Error::FailedToGetRandomBytes)?;
+        let (ciphertext, ml_kem_secret) = ml_kem.encapsulate_deterministic(&(*m).into());
         let ml_kem_secret = Zeroizing::new(ml_kem_secret);
         Ok(CompletedKeyExchange {
             group: self.name(),

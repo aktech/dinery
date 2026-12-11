@@ -104,14 +104,6 @@ pub async fn accept_loop(d: Arc<Daemon>, ep: Endpoint) {
                 Ok(c) => c,
                 Err(e) => return tracing::debug!("handshake failed: {e}"),
             };
-            // X25519 here means the other end is a build from before the
-            // post-quantum change (docs/notes/post-quantum.md).
-            tracing::info!(
-                "connection from {} ({}): key exchange {}",
-                conn.remote_id().fmt_short(),
-                String::from_utf8_lossy(conn.alpn()),
-                key_exchange(&conn).map_or("unknown".into(), |g| format!("{g:?}")),
-            );
             if let Err(e) = serve_connection(d, conn).await {
                 tracing::debug!("connection ended: {e:#}");
             }
@@ -149,6 +141,19 @@ async fn serve_connection(d: Arc<Daemon>, conn: Connection) -> anyhow::Result<()
             anyhow::bail!("refused {remote}: not a fleet client");
         }
     };
+    // X25519 here means the other end is a build from before the
+    // post-quantum change (docs/notes/post-quantum.md). Only members get a
+    // line at info: anyone who knows the machine id may join or pair.
+    let line = format!(
+        "connection from {} ({}): key exchange {}",
+        remote.fmt_short(),
+        String::from_utf8_lossy(conn.alpn()),
+        key_exchange(&conn).map_or("unknown".into(), |g| format!("{g:?}")),
+    );
+    match principal {
+        Principal::Joining | Principal::Pairing(_) => tracing::debug!("{line}"),
+        _ => tracing::info!("{line}"),
+    }
     if principal == Principal::Joining {
         // Anyone who knows the machine id can get here: one request per
         // connection, and only a few connections at a time.

@@ -5,6 +5,7 @@ edition.workspace = true
 license.workspace = true
 
 [dependencies]
+getrandom.workspace = true
 rustls.workspace = true
 ml-kem.workspace = true
 zeroize.workspace = true

@@ -1,6 +1,9 @@
 # Every TLS and QUIC config of dinery offers the post-quantum hybrid key
-# exchange first (docs/notes/post-quantum.md); ring's provider has only
-# classical groups.
+# exchange first (docs/notes/post-quantum.md); these give one with only
+# classical groups (ring's provider, or the process default).
 disallowed-methods = [
   { path = "rustls::crypto::ring::default_provider", reason = "use dine_tls::provider(), which offers X25519MLKEM768 first" },
+  { path = "iroh_relay::tls::default_provider", reason = "use dine_tls::provider(), which offers X25519MLKEM768 first" },
+  { path = "rustls::ClientConfig::builder", reason = "use builder_with_provider(dine_tls::provider())" },
+  { path = "rustls::ServerConfig::builder", reason = "use builder_with_provider(dine_tls::provider())" },
 ]

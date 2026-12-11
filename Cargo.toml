@@ -22,7 +22,7 @@ hkdf = "=0.13.0"
 p256 = { version = "=0.14.0", features = ["ecdh", "ecdsa"] }
 ring = "=0.17.14"
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
-ml-kem = { version = "=0.3.4", default-features = false, features = ["getrandom", "zeroize"] }
+ml-kem = { version = "=0.3.4", default-features = false, features = ["getrandom", "hazmat", "zeroize"] }
 zeroize = "=1.9.1"
 webpki-roots = "=1.0.12"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider"] }
