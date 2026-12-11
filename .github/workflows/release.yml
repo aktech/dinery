@@ -23,6 +23,8 @@ permissions:
   contents: write
   id-token: write
   attestations: write
+  # Publish starts the site build (gh workflow run pages.yml).
+  actions: write
   packages: write
 
 jobs:
@@ -139,7 +141,30 @@ jobs:
           echo "name=$image" >> "$GITHUB_OUTPUT"
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
           echo "dine-web image: $tag@$digest" >> "$GITHUB_STEP_SUMMARY"
-      - if: ${{ !github.event.repository.private }}
+      # Provenance goes through Sigstore's public transparency log, which answers 500 at times
+      # (three times on 2026-12-11). Three tries, minutes apart; the last one fails the job, so a
+      # release is never published without its provenance.
+      - id: image-attest1
+        if: ${{ !github.event.repository.private }}
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.web-image.outputs.name }}
+          subject-digest: ${{ steps.web-image.outputs.digest }}
+          push-to-registry: true
+      - if: steps.image-attest1.outcome == 'failure'
+        run: sleep 120
+      - id: image-attest2
+        if: steps.image-attest1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.web-image.outputs.name }}
+          subject-digest: ${{ steps.web-image.outputs.digest }}
+          push-to-registry: true
+      - if: steps.image-attest2.outcome == 'failure'
+        run: sleep 300
+      - if: steps.image-attest2.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-name: ${{ steps.web-image.outputs.name }}
@@ -301,7 +326,32 @@ jobs:
           fi
           version=${GITHUB_REF_NAME#v}
           scripts/release-manifest.sh stable "$GITHUB_SHA" "$SERIAL" "$version" "dist/dine-$version-x86_64-linux.tar.gz" "dist/dine-web-$version.tar.gz" > dist/dine-update.json
-      - if: ${{ !github.event.repository.private }}
+      # Provenance goes through Sigstore's public transparency log, which answers 500 at times
+      # (three times on 2026-12-11). Three tries, minutes apart; the last one fails the job, so a
+      # release is never published without its provenance.
+      - id: files-attest1
+        if: ${{ !github.event.repository.private }}
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.dmg
+            dist/install.sh
+      - if: steps.files-attest1.outcome == 'failure'
+        run: sleep 120
+      - id: files-attest2
+        if: steps.files-attest1.outcome == 'failure'
+        continue-on-error: true
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.tar.gz
+            dist/*.dmg
+            dist/install.sh
+      - if: steps.files-attest2.outcome == 'failure'
+        run: sleep 300
+      - if: steps.files-attest2.outcome == 'failure'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: |
@@ -315,3 +365,6 @@ jobs:
           command -v gh >/dev/null || { sudo apt-get -o DPkg::Lock::Timeout=600 update -qq && sudo apt-get -o DPkg::Lock::Timeout=600 install -y -qq gh; }
           notes="Install on Linux (x86_64) or an Apple-silicon Mac: curl -fsSL https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/install.sh | sh"
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/*.dmg dist/install.sh dist/SHA256SUMS $(ls dist/dine-update.json 2>/dev/null) --title "dine $GITHUB_REF_NAME" --notes "$notes"
+          # A release made with this job's token starts no other workflow, so pages.yml's release
+          # trigger never fires (v0.2.0's site kept install.sh a 404): start the site build directly.
+          gh workflow run pages.yml -R "$GITHUB_REPOSITORY" --ref main
