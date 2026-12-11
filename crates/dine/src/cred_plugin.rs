@@ -33,6 +33,21 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+// Plug-ins run only on Linux (crate::confine refuses them elsewhere before any socket is made), but
+// the daemon is built for macOS too, whose sockets lack these flags.
+#[cfg(target_os = "linux")]
+const SOCK_CLOEXEC: rustix::net::SocketFlags = rustix::net::SocketFlags::CLOEXEC;
+#[cfg(not(target_os = "linux"))]
+const SOCK_CLOEXEC: rustix::net::SocketFlags = rustix::net::SocketFlags::empty();
+#[cfg(target_os = "linux")]
+const SEND_NOSIGNAL: rustix::net::SendFlags = rustix::net::SendFlags::NOSIGNAL;
+#[cfg(not(target_os = "linux"))]
+const SEND_NOSIGNAL: rustix::net::SendFlags = rustix::net::SendFlags::empty();
+#[cfg(target_os = "linux")]
+const RECV_CMSG_CLOEXEC: rustix::net::RecvFlags = rustix::net::RecvFlags::CMSG_CLOEXEC;
+#[cfg(not(target_os = "linux"))]
+const RECV_CMSG_CLOEXEC: rustix::net::RecvFlags = rustix::net::RecvFlags::empty();
+
 /// The most files a plug-in's folder holds.
 const MAX_FILES: usize = 2000;
 /// The most bytes a plug-in's folder holds.
@@ -697,7 +712,7 @@ impl Instance {
         let (ours, theirs) = rustix::net::socketpair(
             rustix::net::AddressFamily::UNIX,
             rustix::net::SocketType::SEQPACKET,
-            rustix::net::SocketFlags::CLOEXEC,
+            SOCK_CLOEXEC,
             None,
         )
         .map_err(|e| format!("no socket for the plug-in: {e}"))?;
@@ -962,7 +977,7 @@ impl Instance {
         let (mine, theirs) = rustix::net::socketpair(
             rustix::net::AddressFamily::UNIX,
             rustix::net::SocketType::STREAM,
-            rustix::net::SocketFlags::CLOEXEC,
+            SOCK_CLOEXEC,
             None,
         )
         .map_err(|e| e.to_string())?;
@@ -1313,7 +1328,7 @@ impl Ctl {
 
     /// Sends one message, with `fd` in the same packet.
     async fn send(&self, m: &ToPlugin, fd: Option<BorrowedFd<'_>>) -> std::io::Result<()> {
-        use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage, SendFlags};
+        use rustix::net::{SendAncillaryBuffer, SendAncillaryMessage};
         let bytes = serde_json::to_vec(m).map_err(std::io::Error::other)?;
         if bytes.len() > MAX_MESSAGE {
             return Err(std::io::Error::other("a message too large for a plug-in"));
@@ -1334,7 +1349,7 @@ impl Ctl {
                     inner.get_ref(),
                     &[std::io::IoSlice::new(&bytes)],
                     &mut control,
-                    SendFlags::NOSIGNAL,
+                    SEND_NOSIGNAL,
                 )
                 .map_err(std::io::Error::from)
             });
@@ -1350,7 +1365,7 @@ impl Ctl {
     /// packet too large, carrying descriptors, or not a message is an
     /// error.
     async fn recv(&self) -> Result<Option<FromPlugin>, String> {
-        use rustix::net::{RecvAncillaryBuffer, RecvAncillaryMessage, RecvFlags, ReturnFlags};
+        use rustix::net::{RecvAncillaryBuffer, RecvAncillaryMessage, ReturnFlags};
         let mut buf = vec![0u8; MAX_MESSAGE];
         loop {
             let mut ready = self.fd.readable().await.map_err(|e| e.to_string())?;
@@ -1362,7 +1377,7 @@ impl Ctl {
                     inner.get_ref(),
                     &mut [std::io::IoSliceMut::new(&mut buf)],
                     &mut control,
-                    RecvFlags::CMSG_CLOEXEC,
+                    RECV_CMSG_CLOEXEC,
                 )
                 .map_err(std::io::Error::from)?;
                 // Descriptors from the plug-in are closed at once.
