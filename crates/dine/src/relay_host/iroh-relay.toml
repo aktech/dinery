@@ -6,7 +6,10 @@ http_bind_addr = "[::]:80"
 # QUIC address discovery: iroh endpoints learn their public address here,
 # which lets machines behind NAT connect directly.
 enable_quic_addr_discovery = true
-enable_metrics = false
+# Counters for connections, refusals and traffic, in Prometheus text at /metrics, on this host
+# only: iroh-relay's default address would answer on every interface.
+enable_metrics = true
+metrics_bind_addr = "127.0.0.1:9090"
 
 [tls]
 # Port 443 is the relay's own, always; nothing stands in front of it.

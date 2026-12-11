@@ -166,10 +166,16 @@ fn enable_installs_the_relay_as_a_user_service_beside_dined() {
         "enable_quic_addr_discovery = true",
         "url = \"http://127.0.0.1:7436/relay-access\"",
         "[limits.client.rx]",
+        "enable_metrics = true",
         &format!("cert_dir = \"{}\"", relay_dir.join("certs").display()),
     ] {
         assert!(toml.contains(want), "{want} missing:\n{toml}");
     }
+    // The relay's counters answer on this host only, never on a public interface.
+    assert!(
+        toml.contains("metrics_bind_addr = \"127.0.0.1:9090\""),
+        "metrics must be bound to loopback:\n{toml}"
+    );
 
     let dropin = h.read(&h.unit("dined.service.d/relay-access.conf"));
     assert!(

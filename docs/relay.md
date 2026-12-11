@@ -65,6 +65,7 @@ Only current members of the fleet (machines, devices), checked every time one co
 | UDP 7842 | Address discovery, so machines behind NAT can connect directly |
 | TCP 7843 | Connect AWS's callback |
 | TCP 7436 on 127.0.0.1 | `dined`'s access check. Never open it. |
+| TCP 9090 on 127.0.0.1 | The relay's counters (connections, refusals, traffic) in Prometheus text: `curl -s http://127.0.0.1:9090/metrics` on the relay's machine. Never open it. |
 
 ## Connect AWS's callback
 
