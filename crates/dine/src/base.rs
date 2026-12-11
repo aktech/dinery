@@ -412,6 +412,23 @@ pub async fn ensure(backend: &Backend, progress: impl Fn(&str)) -> anyhow::Resul
     let start = std::time::Instant::now();
     msb.stop(BUILDER).await?;
     tracing::info!("base image: stop {} s", start.elapsed().as_secs());
+    // The builder's disk still holds what the recipe downloaded and
+    // deleted, which msb's snapshot would copy and sync, and every machine
+    // would keep: 5.85 GB, 4.78 GB without. On macOS msb clones the disk
+    // (APFS) instead of copying it.
+    #[cfg(target_os = "linux")]
+    {
+        let start = std::time::Instant::now();
+        let dir = backend.sandbox_dir(BUILDER);
+        match tokio::task::spawn_blocking(move || crate::trim::free_blocks(&dir)).await? {
+            Ok(n) => tracing::info!(
+                "base image: trim {} s ({:.1} GiB of free blocks)",
+                start.elapsed().as_secs(),
+                n as f64 / f64::from(1u32 << 30)
+            ),
+            Err(e) => tracing::warn!("base image: its free blocks stay on disk: {e:#}"),
+        }
+    }
     let start = std::time::Instant::now();
     let (group, member) = BASE.split_once(':').expect("BASE is group:member");
     msb.snapshot(BUILDER, group, member).await?;

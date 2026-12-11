@@ -102,6 +102,8 @@ pub mod state;
 pub mod store;
 pub mod stuck;
 pub mod token_providers;
+#[cfg(target_os = "linux")]
+pub mod trim;
 pub mod units;
 pub mod update;
 pub mod usage;

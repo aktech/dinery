@@ -87,7 +87,7 @@ jobs:
           persist-credentials: false
       - id: key
         env:
-          RECIPE: ${{ hashFiles('crates/dine/src/base.rs', 'crates/dine/src/presets.rs', 'crates/dine/src/sandbox-instructions.md', 'web/src/net-presets.json', 'scripts/install.sh.in', 'scripts/e2e-fresh/trim-store.py') }}
+          RECIPE: ${{ hashFiles('crates/dine/src/base.rs', 'crates/dine/src/presets.rs', 'crates/dine/src/sandbox-instructions.md', 'web/src/net-presets.json', 'scripts/install.sh.in', 'crates/dine/src/trim.rs') }}
         run: echo "key=e2e-base-sparse-${{ runner.os }}-${{ runner.arch }}-$RECIPE" | tee -a "$GITHUB_OUTPUT"
       - id: cached
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -125,7 +125,7 @@ jobs:
           path: dist
           key: ${{ needs.build.outputs.key }}
           fail-on-cache-miss: true
-      # -S keeps the snapshot's holes: 8.1 GB of files hold 5.7 GB, and a
+      # -S keeps the snapshot's holes: 8.1 GB of files hold 4.6 GB, and a
       # shard then writes only what is there.
       - name: Build it (the suite's install and setup steps)
         if: steps.cached.outputs.cache-hit != 'true' && !steps.kept.outputs.run
@@ -143,9 +143,6 @@ jobs:
           journalctl --user -u dined --no-pager | grep -o 'base image: .*' || true
           # Nothing of msb's runs while its store is packed.
           systemctl --user stop dined.service
-          # What the recipe deleted still filled 1.1 of the snapshot's 5.7
-          # GB (its VM's disk takes no discards): 2.5 GB packed, 1.7 without.
-          python3 -I scripts/e2e-fresh/trim-store.py ~/.microsandbox/snapshots
           du -sh ~/.microsandbox/*
           du -sh --apparent-size ~/.microsandbox/*
           start=$SECONDS
