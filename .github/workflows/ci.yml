@@ -82,7 +82,7 @@ jobs:
               # The Rust tests read these web files too.
               web/src/*.json|web/public/*) rust=true; web=true ;;
               web/*) web=true ;;
-              crates/dine-web/*|crates/dine-proto/*|Cargo.lock|rust-toolchain.toml|.github/*) rust=true; web=true ;;
+              crates/dine-web/*|crates/dine-proto/*|crates/dine-tls/*|Cargo.lock|rust-toolchain.toml|.github/*) rust=true; web=true ;;
               *) rust=true ;;
             esac
           done <<< "$files"
@@ -218,7 +218,7 @@ jobs:
   # The test binaries, built once per crate group and packed
   # (.github/actions/test-build, scripts/ci/test-pack.sh); the shards below
   # run them. dine is one big crate (95,000 lines, plus 69,000 in its `it`
-  # test binary); the others are dine-proto, dine-guest and dine-cred-plugin, plus the debug
+  # test binary); the others are dine-proto, dine-guest, dine-cred-plugin and dine-tls, plus the debug
   # dine-guest the tests run (tests/common/mod.rs, guest_bin).
   test-build:
     needs: changes
@@ -237,8 +237,8 @@ jobs:
             pkgs: -p dine --lib
             deps: test-dine
           - group: others
-            pkgs: -p dine-proto -p dine-guest -p dine-cred-plugin
-            doc: -p dine-proto -p dine-guest -p dine-cred-plugin
+            pkgs: -p dine-proto -p dine-guest -p dine-cred-plugin -p dine-tls
+            doc: -p dine-proto -p dine-guest -p dine-cred-plugin -p dine-tls
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/test-build

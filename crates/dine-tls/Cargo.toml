@@ -1,0 +1,23 @@
+[package]
+name = "dine-tls"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rustls.workspace = true
+ml-kem.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+rcgen.workspace = true
+
+# In the browser, randomness for ML-KEM (getrandom) and X25519 (ring) is
+# the Web Crypto API's crypto.getRandomValues. The versions the build
+# already has.
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+getrandom = { workspace = true, features = ["wasm_js"] }
+ring = { workspace = true, features = ["wasm32_unknown_unknown_js"] }
+
+[lints]
+workspace = true

@@ -1,10 +1,10 @@
 [workspace]
-members = ["crates/dine", "crates/dine-proto", "crates/dine-guest", "crates/dine-web", "crates/dine-cred-plugin"]
+members = ["crates/dine", "crates/dine-tls", "crates/dine-proto", "crates/dine-guest", "crates/dine-web", "crates/dine-cred-plugin"]
 # A plain cargo build, test or clippy leaves out the wasm client: with it,
 # shared dependencies (syn, tokio, serde) are built with other features than
 # for `-p dine`, so every switch between the two rebuilt them and dine, about
 # a minute each time. Build it with `-p dine-web`.
-default-members = ["crates/dine", "crates/dine-proto", "crates/dine-guest", "crates/dine-cred-plugin"]
+default-members = ["crates/dine", "crates/dine-tls", "crates/dine-proto", "crates/dine-guest", "crates/dine-cred-plugin"]
 resolver = "3"
 
 [workspace.package]
@@ -22,6 +22,8 @@ hkdf = "=0.13.0"
 p256 = { version = "=0.14.0", features = ["ecdh", "ecdsa"] }
 ring = "=0.17.14"
 rustls = { version = "=0.23.46", default-features = false, features = ["ring", "std", "tls12"] }
+ml-kem = { version = "=0.3.4", default-features = false, features = ["getrandom", "zeroize"] }
+zeroize = "=1.9.1"
 webpki-roots = "=1.0.12"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider"] }
 data-encoding = "=2.11.1"
