@@ -4,6 +4,8 @@ All notable changes to dine are listed here. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-11
+
 ### Getting ready to open source
 
 - Docs a newcomer needs: an install guide ([docs/install.md](docs/install.md)), self-hosting a single machine or a fleet ([docs/self-hosting.md](docs/self-hosting.md)), the security model for operators ([docs/security.md](docs/security.md)), a contributing guide that works on a fresh machine, and this changelog.
@@ -69,7 +71,8 @@ First release.
 - Watch and click the sandbox's Chrome from any screen.
 - A one-command installer with pinned, checksummed downloads.
 
-[Unreleased]: https://github.com/aktech/dinery/compare/v0.1.3...HEAD
+[Unreleased]: https://github.com/aktech/dinery/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/aktech/dinery/releases/tag/v0.2.0
 [0.1.3]: https://github.com/aktech/dinery/compare/v0.1.2...v0.1.3
 [0.1.2]: https://github.com/aktech/dinery/compare/v0.1.1...v0.1.2
 [0.1.1]: https://github.com/aktech/dinery/compare/v0.1.0...v0.1.1
