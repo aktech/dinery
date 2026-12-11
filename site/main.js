@@ -1,5 +1,5 @@
 // Light or dark: dark until the visitor picks light with the nav's switch, which is remembered. The
-// pictures with a light and a dark version, and the browser's theme colour, follow what is shown.
+// pictures with a light and a dark version, the live demos, and the browser's theme colour, follow what is shown.
 {
 	const root = document.documentElement;
 	const system = matchMedia("(prefers-color-scheme: dark)");
@@ -8,6 +8,9 @@
 	const apply = () => {
 		const now = shown();
 		root.dataset.shown = now;
+		// The live demos are the web app on this site, in frames: its saved theme is theirs, and a change reaches
+		// open frames through the storage event (web/src/theme.ts).
+		try { if (localStorage.getItem("dine.theme") !== now) localStorage.setItem("dine.theme", now); } catch {}
 		for (const el of document.querySelectorAll('[media*="prefers-color-scheme"], [data-media]')) {
 			if (!el.dataset.media) el.dataset.media = el.getAttribute("media");
 			const wants = el.dataset.media.includes("dark") ? "dark" : "light";

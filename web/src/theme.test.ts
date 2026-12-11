@@ -171,3 +171,20 @@ test("a choice repaints inside a view transition where the browser has one", () 
 	themeControl({ store, doc, media }).set("dark");
 	assert.deepEqual(calls, ["transition", "data-theme=dark"]);
 });
+
+test("a theme saved by another page of this site (the landing page around the demo) is shown and repaints the terminal", () => {
+	const p = page();
+	const store = memory();
+	const fns: ((e: { key: string | null }) => void)[] = [];
+	const events = { addEventListener: (_: "storage", f: (e: { key: string | null }) => void) => void fns.push(f) };
+	const themes = themeControl({ store, doc: p.doc, media: system(false), events });
+	let told = 0;
+	themes.subscribe(() => told++);
+	store.setItem("dine.theme", "light");
+	for (const f of fns) f({ key: "dine.theme" });
+	assert.equal(themes.get(), "light");
+	assert.equal(p.theme(), "light");
+	assert.equal(told, 1);
+	for (const f of fns) f({ key: "something.else" });
+	assert.equal(told, 1);
+});

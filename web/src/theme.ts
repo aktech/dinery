@@ -61,11 +61,22 @@ type Media = { addEventListener(t: "change", f: () => void): void; removeEventLi
 /** The device's theme: read, chosen, and watched. Subscribers hear every
  * change to what the screen shows, a choice here or the system switching,
  * so canvases that copy CSS colours (the terminal) can read them again. */
-export function themeControl({ store, doc, media }: { store: Store; doc: Doc; media: Media }) {
+type StorageEvents = { addEventListener(t: "storage", f: (e: { key: string | null }) => void): void };
+
+export function themeControl({ store, doc, media, events }: { store: Store; doc: Doc; media: Media; events?: StorageEvents }) {
 	let theme = savedTheme(store);
 	const fns = new Set<() => void>();
 	const tell = () => fns.forEach((f) => f());
 	media.addEventListener("change", tell);
+	// A choice saved by another page of this site: another tab, or the landing page whose demo frames this is.
+	events?.addEventListener("storage", (e) => {
+		if (e.key !== KEY && e.key !== null) return;
+		const t = savedTheme(store);
+		if (t === theme) return;
+		theme = t;
+		applyTheme(t, doc);
+		tell();
+	});
 	return {
 		get: () => theme,
 		set(t: Theme) {
@@ -96,5 +107,6 @@ export function themes() {
 		store: deviceStore,
 		doc: document,
 		media: matchMedia("(prefers-color-scheme: dark)"),
+		events: window,
 	}));
 }
