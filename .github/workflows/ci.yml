@@ -36,6 +36,7 @@ jobs:
       rust: ${{ steps.paths.outputs.rust }}
       web: ${{ steps.paths.outputs.web }}
       deps: ${{ steps.paths.outputs.deps }}
+      quickstart: ${{ steps.paths.outputs.quickstart }}
       serial: ${{ steps.serial.outputs.serial }}
     env:
       GH_TOKEN: ${{ github.token }}
@@ -47,7 +48,7 @@ jobs:
           HEAD: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
-          all() { printf 'rust=true\nweb=true\ndeps=true\n' >> "$GITHUB_OUTPUT"; echo "$1"; exit 0; }
+          all() { printf 'rust=true\nweb=true\ndeps=true\nquickstart=true\n' >> "$GITHUB_OUTPUT"; echo "$1"; exit 0; }
           # On main, compare with the newest commit whose run passed, not the
           # previous push: a run a newer push cancelled tested nothing.
           if [ "${{ github.event_name }}" = push ]; then
@@ -63,9 +64,13 @@ jobs:
             python3 -I -c 'import json, sys; [print(f["filename"]) for f in json.load(sys.stdin).get("files", [])]') ||
             all "compare failed: running everything"
           [ "$(printf '%s\n' "$files" | grep -c .)" -lt 300 ] || all "300 or more files: running everything"
-          rust=false web=false deps=false
+          rust=false web=false deps=false quickstart=false
           while read -r f; do
             [ -n "$f" ] || continue
+            # What docs/quickstart.md's check (quickstart.yml) follows or runs.
+            case "$f" in
+              docs/quickstart.md|docs/install.md|scripts/install.sh.in|scripts/package.sh|scripts/quickstart-*|scripts/base-build-watch.sh|.github/workflows/quickstart.yml|.github/actions/dist/action.yml) quickstart=true ;;
+            esac
             # What the build caches are keyed on, or what changes how
             # dependencies build: dine's tests then build in order
             # (test-build-it-deps below).
@@ -81,8 +86,8 @@ jobs:
               *) rust=true ;;
             esac
           done <<< "$files"
-          echo "rust=$rust web=$web deps=$deps"
-          printf 'rust=%s\nweb=%s\ndeps=%s\n' "$rust" "$web" "$deps" >> "$GITHUB_OUTPUT"
+          echo "rust=$rust web=$web deps=$deps quickstart=$quickstart"
+          printf 'rust=%s\nweb=%s\ndeps=%s\nquickstart=%s\n' "$rust" "$web" "$deps" "$quickstart" >> "$GITHUB_OUTPUT"
       - name: Serial
         id: serial
         if: github.event_name == 'push'
@@ -660,6 +665,24 @@ jobs:
   # not the rust job that sums them up, so it starts as soon as the last
   # of them ends: none may fail or be cancelled (of the two `it` builds one
   # is always skipped, and a Rust-only skip means the suite did not run).
+  # docs/quickstart.md followed on a fresh runner (quickstart.yml) when
+  # the guides, the installer or the check changed, with the release files
+  # packaged from the dine and guest this run built (or the cache's, when
+  # it built none). Its own build of them took 322 s.
+  quickstart:
+    needs: [changes, release-dine, guest]
+    if: >-
+      always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && needs.changes.outputs.quickstart == 'true'
+      && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/quickstart.yml
+    with:
+      this-run: ${{ (needs.release-dine.result == 'success' && needs.guest.result == 'success') && 'true' || 'false' }}
+    secrets: inherit
+
   publish:
     needs: [changes, fmt, clippy, test-build, test-build-bins, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts, web, release-dine]
     if: >-

@@ -1,43 +1,36 @@
 name: quickstart
 
 # Follows docs/quickstart.md on a GitHub-hosted runner that has never had
-# dine (scripts/quickstart-check.sh): builds this commit's release files,
+# dine (scripts/quickstart-check.sh): takes this commit's release files,
 # checks them and installs them as docs/install.md says, signs a real
 # browser in, starts an agent, opens a preview, makes an invite, and
-# uninstalls as docs/install.md says. On demand, and when the guides, the
-# installer or the check change on main.
+# uninstalls as docs/install.md says. On demand, and from ci on main when
+# the guides, the installer or the check change (its `quickstart` job,
+# after ci's release builds, which it packages instead of building again).
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - docs/quickstart.md
-      - docs/install.md
-      - scripts/install.sh.in
-      - scripts/package.sh
-      - scripts/quickstart-check.sh
-      - scripts/quickstart-signin.mjs
-      - scripts/base-build-watch.sh
-      - .github/workflows/quickstart.yml
-      - .github/actions/dist/action.yml
+  workflow_call:
+    inputs:
+      this-run:
+        description: "'true' when the calling run uploaded dine and guest"
+        type: string
+        default: 'false'
 
 permissions:
   contents: read
 
-# The guides change often: a run in progress finishes, and only the newest
-# waiting one runs after it.
-concurrency:
-  group: quickstart
-  cancel-in-progress: false
-
 jobs:
   # This commit's release files, from the cache when nothing they are built
-  # from changed (.github/actions/dist).
+  # from changed, else ci's builds packaged (.github/actions/dist).
   build:
     runs-on: ubuntu-24.04
-    # Seconds when the release files are cached. A change to the Rust or
-    # web sources rebuilds release dine (minutes, even from a warm target).
+    # Seconds, unless no ci run built this commit: then release dine
+    # builds here (minutes, even from a warm target).
     timeout-minutes: 30
+    # actions: read, for ci's run and its artifacts.
+    permissions:
+      contents: read
+      actions: read
     outputs:
       key: ${{ steps.dist.outputs.key }}
     steps:
@@ -46,9 +39,16 @@ jobs:
           persist-credentials: false
       - id: dist
         uses: ./.github/actions/dist
+        with:
+          this-run: ${{ inputs.this-run || 'false' }}
 
   quickstart:
     needs: build
+    # The guides change often: a run in progress finishes, and only the
+    # newest waiting one runs after it.
+    concurrency:
+      group: quickstart
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     # dined builds the sandbox base image on its first run (about 4
     # minutes on this runner), as on any new machine.
