@@ -322,17 +322,6 @@ h1,h2,h3,.brand-word{font-family:var(--display);letter-spacing:-.02em}
 .cmd code{font-weight:500;color:#cfcfd4}
 .cmd code::before{content:"❯ ";color:#FF6B3D}
 .sx-c{color:#7dd3fc}.sx-f{color:#c4b5fd}.sx-u{color:#86efac}.sx-p{color:#777}
-/* The install command follows the page's theme: a light block, with the same colours a shade darker. */
-:root[data-shown="light"] .cmd{background:#f4f4f5}
-:root[data-shown="light"] .cmd code{color:#2b2f36}
-:root[data-shown="light"] .cmd code::before{color:#e0531f}
-:root[data-shown="light"] .sx-c{color:#0369a1}
-:root[data-shown="light"] .sx-f{color:#6d28d9}
-:root[data-shown="light"] .sx-u{color:#15803d}
-:root[data-shown="light"] .sx-p{color:#8a8f98}
-:root[data-shown="light"] .copy{color:#6b7280}
-:root[data-shown="light"] .copy:hover{background:rgba(0,0,0,.06);color:#2b2f36}
-
 /* In your pocket: three phones, each the real app (402 x 874, scaled by --k from main.js) playing its own short loop of
    taps with a pointer. On a phone they are a row to swipe, one at a time; with reduced motion, stills and Play. */
 .pocket{margin-top:48px;display:grid;justify-items:center;gap:24px}
@@ -374,4 +363,3 @@ h1,h2,h3,.brand-word{font-family:var(--display);letter-spacing:-.02em}
 :root[data-shown="dark"] .theme .sun{display:block}
 /* In light mode the footer etching is flipped to a pale print of itself. */
 :root[data-theme="light"] .foot-art img{filter:invert(1) hue-rotate(180deg);opacity:.7}
-:root[data-shown="light"] .copy.done,:root[data-shown="light"] .copy.done:hover{background:rgb(21 128 61 / .12);color:#15803d}
