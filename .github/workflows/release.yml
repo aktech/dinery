@@ -127,6 +127,9 @@ jobs:
           printf 'FROM scratch\nCOPY . /\n' > web/dist.Dockerfile
           sudo docker build -f web/dist.Dockerfile -t "$tag" web/dist
           echo "$GH_TOKEN" | sudo docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          # The provenance step below pushes its attestation as the runner user, which reads its own
+          # ~/.docker/config.json, not root's (v0.2.0: "No credentials found for registry ghcr.io").
+          echo "$GH_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
           sudo docker push "$tag"
           digest=$(sudo docker inspect --format '{{index .RepoDigests 0}}' "$tag" | cut -d@ -f2)
           echo "name=$image" >> "$GITHUB_OUTPUT"
