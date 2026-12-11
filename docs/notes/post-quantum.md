@@ -1,0 +1,94 @@
+# Post-quantum key exchange
+
+Goal: traffic recorded today cannot be decrypted later by a quantum computer ("harvest now, decrypt later"). Every TLS and QUIC handshake dinery makes offers the hybrid group X25519MLKEM768 (X25519 plus ML-KEM-768, IANA codepoint 0x11EC, the group browsers and Cloudflare use) first.
+
+Signatures (Ed25519 identities, ECDSA P-256 release signatures) are not changed here; see [Signatures](#signatures-not-changed).
+
+## What was true before (iroh 1.4.1, rustls 0.23.46)
+
+- Every rustls config in dined used `rustls::crypto::ring::default_provider()`: groups X25519, secp256r1, secp384r1. ring has no ML-KEM.
+- iroh's `presets::Minimal` installs the same ring provider for the QUIC link, the relay client, address discovery (QAD) and DNS over HTTPS.
+- n0's `iroh-relay` 1.4.1 binary, which `dine relay enable` installs, hardcodes `rustls::crypto::ring::default_provider()` in its `main.rs` for the relay's HTTPS and QUIC. It cannot be configured to use another provider.
+- No aws-lc-rs, ml-kem or rustls-post-quantum in Cargo.lock.
+
+## The approach
+
+One rustls provider for all of dinery, in a new crate `crates/dine-tls`: ring's default provider with `X25519MLKEM768` put first in `kx_groups`, then ring's X25519, secp256r1 and secp384r1. The hybrid group is ring's X25519 plus RustCrypto's pure-Rust `ml-kem` (the same construction n0's noq 1.7.0 ships as `ring-ml-kem`), so the same code runs natively and in wasm.
+
+Why not aws-lc-rs:
+
+- It does not build for wasm32-unknown-unknown, so the app would need a second implementation anyway.
+- It needs cmake and a C toolchain in every build (Linux x86_64, macOS arm64, the musl guest) and adds a C library build to every cold cache; CI jobs are held under 2 minutes.
+- One implementation everywhere is one thing to review and test.
+
+What it costs: RustCrypto's `ml-kem` has had no third-party audit of the kind aws-lc-rs has. It is constant-time by design (see [Security notes](#security-notes)), and the hybrid stays at least as strong as X25519 alone even if the ML-KEM half were broken.
+
+Why not upgrade iroh to 1.7.0, which brings the same group: iroh 1.6.0 changed the relay handshake (relay protocol v3, which binds the handshake to the relay URL), so the upgrade changes how the relay authenticates clients. The owner's rule for this work is to change nothing about how the relay authenticates. 1.7.0 was also published on 2026-12-10, the day before this work. Upgrading is left as a separate, reviewed step; once it is done, `dine-tls` can use noq's `X25519MLKEM768` instead of its own.
+
+### Mixed versions and downgrades
+
+- The client lists X25519MLKEM768 first and sends two key shares, the hybrid one and a plain X25519 one (rustls sends the classical half of a hybrid group as a second share at no extra cost). A rustls server takes the first group in the client's list that it supports. So:
+  - new to new: X25519MLKEM768;
+  - new to old (ring only): X25519, no extra round trip;
+  - old to new: X25519 (the old client offers nothing else).
+- So a machine or app on the new build still connects to one on the old build. Classical X25519 stays accepted on dinery-to-dinery links for now. Only an old build on one end can cause it.
+- Active downgrade: in TLS 1.3 both ends sign the transcript, which includes the client's group list. An attacker who strips X25519MLKEM768 from the ClientHello breaks the handshake unless they can forge Ed25519 (iroh) or the server certificate's signature during the connection. A future quantum computer cannot do that to a connection recorded in the past. So for "harvest now, decrypt later", a link between two new builds is always hybrid.
+- Next step, once every machine and app of a fleet runs the new build: remove the classical groups from the iroh endpoint's provider (`net::bind` and `client_endpoint_on`); the iroh link then refuses old builds. dined logs the group of every connection it accepts (`key exchange` in the log), which shows when no classical connections are left.
+
+## Every key exchange dinery makes
+
+"Hybrid first" means X25519MLKEM768 offered first with X25519, P-256 and P-384 as fallback. Both ends dinery: both sides are dinery code. Third party: the other end is someone else's server or client, and what it supports decides.
+
+| Where | Code | Ends | Before | After |
+|---|---|---|---|---|
+| iroh QUIC link: device to machine, machine to machine, direct or through a relay | `net::bind`, `net::client_endpoint_on` | both dinery | X25519 | X25519MLKEM768 (X25519 with an old build) |
+| App (browser, iPhone) to machine, iroh in wasm | `crates/dine-web` | both dinery | X25519 | X25519MLKEM768 (X25519 with an old build) |
+| Relay client: HTTPS to the relay, QAD | iroh, from the endpoint's provider | dinery to n0's iroh-relay binary | X25519 | hybrid first; X25519 today, because the relay binary has ring only |
+| Relay server (`dine relay enable`) | n0's `iroh-relay` 1.4.1 binary | serves dinery clients | X25519 | **unchanged, X25519**: blocked, see below |
+| Relay access check | `relay_access.rs` | plain HTTP on 127.0.0.1 | none | none (never leaves the host) |
+| dined's HTTPS clients: Web Push, updates, OCI registries, speech, intent, model sign-in, relay check | `push::tls_config` | third party | X25519 | hybrid first |
+| Voice realtime WebSocket | `daemon/voice.rs` | third party | X25519 | hybrid first |
+| Egress proxy upstream and SNI peek | `egress/mitm.rs`, `egress/peek.rs` | third party | X25519 | hybrid first |
+| Egress proxy, toward the sandbox | `egress/mitm.rs` | sandbox's client | X25519 | whatever the sandbox's client offers; hybrid if it does (OpenSSL 3.5+, Go 1.24+, Chrome) |
+| API guard: toward the sandbox, and upstream | `api_guard.rs` | sandbox / third party | X25519 | hybrid first |
+| Cookie proxy: toward the sandbox, and upstream | `cookie_proxy.rs` | sandbox / third party | X25519 | hybrid first |
+| Kubernetes, Postgres and AWS proxies upstream | `kube_proxy.rs`, `pg_proxy.rs`, `aws_proxy.rs` | third party | X25519 | hybrid first |
+| Host services TLS for sandboxes | `service_tls.rs` | sandbox's client | X25519 | hybrid when the client offers it |
+| Connect AWS callback (port 7843) | `connect_callback.rs` | AWS CloudFormation calls in | X25519 | hybrid when the client offers it |
+| Web Push payload encryption | `push::encrypt` | browser's push key | ECDH P-256 | **unchanged**: RFC 8291 fixes P-256; the browser makes the key |
+
+The relay only forwards the iroh QUIC packets, which are encrypted end to end between the device and the machine. So with the relay's own HTTPS still classical, the content of every connection through it is still protected by the hybrid QUIC handshake. What a recording of the relay's HTTPS would show to a future quantum computer is metadata: which endpoint ids use the relay and talk to which, packet sizes and timing.
+
+### The relay server (blocked)
+
+The relay is n0's prebuilt `iroh-relay` binary, pinned by SHA-256. Versions 1.4.1 to 1.6.0 hardcode ring in `main.rs`; 1.7.0 prefers X25519MLKEM768 by default (`tls-ring-ml-kem`). Making the relay hybrid means either:
+
+1. moving to n0's iroh-relay 1.7.0 or later, which brings relay protocol v3 (1.6.0) and so changes the relay's authentication handshake; or
+2. building and shipping dinery's own iroh-relay with a patched `main.rs`, replacing n0's pinned binary in `dine relay enable`.
+
+Both change the relay, so both wait for the owner. Nothing in this work touches the relay's config, its `[access.http]` fleet-only check (which fails closed: no answer from dined means refused), or its 127.0.0.1-only ports. Clients already offer the hybrid group first, so the relay becomes hybrid with no client change once its binary does.
+
+## Tests (planned; each lands with its slice)
+
+- `crates/dine-tls`: the hybrid group's two halves agree, malformed and small-order shares are refused, a TLS handshake between two `dine_tls` ends negotiates X25519MLKEM768, and a `dine_tls` end with an old ring-only end negotiates X25519 in both directions.
+- `crates/dine/tests/post_quantum.rs`: two dined endpoints built the way dinery builds them, connected over iroh, report X25519MLKEM768 on both sides; dined's own TLS configs negotiate it too.
+- `scripts/e2e-relay.sh` (`crates/dine/tests/e2e_relay.rs`): a device reaches a machine through the real pinned iroh-relay with its access check, the connection's group is X25519MLKEM768, and a key outside the fleet is refused.
+
+## Security notes
+
+- Randomness: ML-KEM key generation and encapsulation use `getrandom` (the OS on native; `crypto.getRandomValues` in the browser through getrandom's `wasm_js` backend, set in `.cargo/config.toml`). X25519 uses ring's `SystemRandom`, as before.
+- Constant time: `ml-kem` 0.3.4 uses `ctutils` for comparisons and selection and was hardened against secret-dependent table lookups (0.3.3) and reductions (0.3.4). The fixes in 0.3.5 to 0.3.7 are for Arm Cortex-M3 and plain RV32I, whose multiply instructions are not constant time; dinery builds for x86_64, aarch64 and wasm32.
+- Encapsulation keys from the peer go through FIPS 203's modulus check (`EncapsulationKey::new_from_slice`); X25519 refuses small-order points (ring).
+- Shared secret: ML-KEM secret then X25519 secret, 64 bytes, as draft-ietf-tls-ecdhe-mlkem specifies for X25519MLKEM768.
+- Symmetric ciphers are unchanged: AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305 in TLS; XChaCha20-Poly1305 for sealed state. Grover's algorithm halves their key strength, which leaves at least 64-bit (AES-128) and 128-bit security; that is not a harvest-now risk on the same scale as broken key exchange.
+
+## Signatures (not changed)
+
+A quantum computer that can break Ed25519 or ECDSA could forge signatures from then on; it cannot forge signatures in connections or releases from the past. So signatures matter later than key exchange: when a cryptographically relevant quantum computer is near, not now.
+
+What replacing them would take:
+
+- **Machine and device identities (Ed25519, iroh `EndpointId`).** The identity is the iroh public key; it is in every pairing, every fleet list, every relay access check and the iroh TLS handshake (raw public keys, RFC 7250). Replacing it means ML-DSA-65 (FIPS 204) keys in iroh itself, or a hybrid Ed25519 + ML-DSA certificate. ML-DSA-65 public keys are 1952 bytes and signatures 3309 bytes, against 32 and 64: they no longer fit in a short id, a QR code or a DNS record, so the `EndpointId` would become a hash of the key. That is an iroh protocol change; dinery would follow iroh, not lead it.
+- **Release signatures (ECDSA P-256, `scripts/release-key.sh`).** These can move earlier and more easily: sign each release with both P-256 and ML-DSA-65 (or SLH-DSA, hash-based, larger but with the most conservative assumptions), and have the updater require both. An updater that checks only P-256 keeps working during the move. A pure-Rust `ml-dsa` exists (RustCrypto); its maturity would need the same review as `ml-kem` here.
+- **Web Push VAPID (ECDSA P-256)** and Web Push encryption are fixed by RFC 8291/8292 and the browsers' push services; they change when the standards do.
+- **TLS certificates of third parties and of the relay (Let's Encrypt).** These follow the Web PKI, which has not moved to post-quantum certificates yet.
