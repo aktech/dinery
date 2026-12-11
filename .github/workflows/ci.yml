@@ -165,6 +165,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/rustup
+      # dine-web's tests below compile its dependencies, which then come
+      # from sccache; clippy's checked units come from the target cache.
+      - if: matrix.name == 'dine-web'
+        uses: ./.github/actions/sccache
       # The dependencies' checked units, saved when Cargo.lock changes, and
       # this workspace's, saved for every commit (target-restore).
       - id: cache
@@ -178,7 +182,16 @@ jobs:
           set -euo pipefail
           mkdir -p target/ci-messages
           cargo clippy ${{ matrix.args }} --locked --message-format=json-render-diagnostics -- -D warnings > target/ci-messages/clippy.json
-          python3 -I scripts/ci/prune-target.py target/debug target/ci-messages/clippy.json
+          files=target/ci-messages/clippy.json
+          # dine-web is in no test group (its dependencies build with other
+          # features), so its few native tests run here, in its target dir.
+          if [ "${{ matrix.name }}" = dine-web ]; then
+            cargo test -p dine-web --lib --locked --no-run --message-format=json-render-diagnostics > target/ci-messages/test-build.json
+            cargo test -p dine-web --lib --locked
+            files="$files target/ci-messages/test-build.json"
+          fi
+          # shellcheck disable=SC2086
+          python3 -I scripts/ci/prune-target.py target/debug $files
       - if: ${{ !cancelled() }}
         uses: ./.github/actions/target-save
         with:
