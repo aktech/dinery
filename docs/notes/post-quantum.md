@@ -68,11 +68,44 @@ The relay is n0's prebuilt `iroh-relay` binary, pinned by SHA-256. Versions 1.4.
 
 Both change the relay, so both wait for the owner. Nothing in this work touches the relay's config, its `[access.http]` fleet-only check (which fails closed: no answer from dined means refused), or its 127.0.0.1-only ports. Clients already offer the hybrid group first, so the relay becomes hybrid with no client change once its binary does.
 
-## Tests (planned; each lands with its slice)
+## Tests
 
-- `crates/dine-tls`: the hybrid group's two halves agree, malformed and small-order shares are refused, a TLS handshake between two `dine_tls` ends negotiates X25519MLKEM768, and a `dine_tls` end with an old ring-only end negotiates X25519 in both directions.
-- `crates/dine/tests/post_quantum.rs`: two dined endpoints built the way dinery builds them, connected over iroh, report X25519MLKEM768 on both sides; dined's own TLS configs negotiate it too.
-- `scripts/e2e-relay.sh` (`crates/dine/tests/e2e_relay.rs`): a device reaches a machine through the real pinned iroh-relay with its access check, the connection's group is X25519MLKEM768, and a key outside the fleet is refused.
+Each was seen failing on the code before it (X25519 where X25519MLKEM768 was expected), then passing.
+
+- `crates/dine-tls`: unit tests for the hybrid group (shares of the wrong length, an encapsulation key coefficient at or above the modulus, and small-order X25519 halves are refused by both sides; a ciphertext changed in transit gives a different secret); `tests/handshake.rs` runs full TLS 1.3 handshakes: two `dine_tls` ends agree on X25519MLKEM768, a `dine_tls` end and a ring-only end (an older dinery, or a third party without the group) agree on X25519 either way round.
+- `crates/dine/tests/post_quantum.rs`: endpoints built by `net::bind` (dined) and `net::client_endpoint_on` (the CLI, devices) connect over iroh: device to machine and machine to machine are X25519MLKEM768 on both ends; an endpoint as older builds made it (iroh's ring preset) still connects with X25519, either way round; a real dined logs `key exchange X25519MLKEM768` for a device's connection; the API guard's and host services' TLS servers take X25519MLKEM768 from a client that offers it; dined's HTTPS client configuration offers it first.
+- `crates/dine-web` (`the_apps_connection_to_a_machine_is_x25519mlkem768`, run natively in ci's dine-web clippy job): the app's endpoint and a machine agree on X25519MLKEM768.
+- `scripts/e2e-relay.sh` (`crates/dine/tests/e2e_relay.rs`, run by hand and in e2e-fresh): through n0's pinned iroh-relay 1.4.1 with dined's access check, a device's connection to the machine is X25519MLKEM768 and dined logs it; a revoked key is refused by the relay; a relay whose access check nothing answers refuses a device of the fleet (it fails closed). `relay_daemon.rs` covers a never-seen key once the 16 pairing places are taken. `relay_host.rs` asserts the access URL under its `[access.http]` table.
+- `clippy.toml` disallows `rustls::crypto::ring::default_provider`, so a new rustls config with only classical groups fails `cargo clippy -D warnings` in ci.
+
+## Proof on real connections (2026-12-11)
+
+- **Browser to machine through the relay.** The release wasm client (`cargo build --release -p dine-web --target wasm32-unknown-unknown`, wasm-bindgen 0.2.130) in headless Chromium 156, through the pinned iroh-relay 1.4.1 (dev mode, access check on), to a real dined: the app's `list` request was answered, and dined logged `connection from 6c2a2d7c21 (dine/client/1): key exchange X25519MLKEM768` (6c2a2d7c21 being the browser's key).
+- **Device to machine through the relay.** `scripts/e2e-relay.sh`: asserted X25519MLKEM768 on the device's connection and the same line in dined's log.
+- **Machine to machine, direct.** Two real dineds of one fleet (ci's fleet harness, direct addresses, no relay): every `dine/fleet/1` connection each accepted from the other logged `key exchange X25519MLKEM768`.
+- **Mixed versions, real binaries.** A dined built from 7f65368 (before this work) as the control plane and a dined of this build as the worker: the old machine's four connections to the new one logged `key exchange X25519` and did their work; a device on this build was let in through the old machine and got answers from both, X25519MLKEM768 from the new one.
+- **Independent implementation.** `dine_tls` against Go 1.27's `crypto/tls` limited to X25519MLKEM768 only, both directions on loopback: both negotiated X25519MLKEM768. (Third-party servers could not be checked from the sandbox this was built in: its egress proxy terminates TLS.)
+
+## Dependencies
+
+All pinned exactly (workspace `Cargo.toml`, `Cargo.lock`); no build scripts, no proc-macros among the new crates; `cargo audit` reports no vulnerability, and the same three warnings as before (chrono and paste unmaintained, ecdsa 0.17.0 yanked).
+
+| Crate | Version | Published | Owners | OSV | Notes |
+|---|---|---|---|---|---|
+| ml-kem | 0.3.4 | 2026-10-31 | tarcieri, RustCrypto KEMs team | none | no `unsafe`; 0.3.5 to 0.3.7 (2026-12-08/09) left out: days old, and their fixes are for Cortex-M3 and RV32I |
+| module-lattice | 0.2.4 | 2026-10-31 | tarcieri, RustCrypto teams | none | held back from 0.2.6 (2026-12-09), the version ml-kem 0.3.4 shipped with |
+| kem | 0.3.0 | 2026-04-03 | tarcieri, newpavlov, RustCrypto | none | `forbid(unsafe_code)` |
+| sha3 | 0.12.0 | 2026-05-15 | newpavlov, RustCrypto | none | `forbid(unsafe_code)` |
+| shake | 0.1.0 | 2026-05-15 | newpavlov, RustCrypto | none | `forbid(unsafe_code)` |
+| keccak | 0.2.2 | 2026-08-21 | newpavlov, RustCrypto | none | 221M downloads; 0.2.3 (2026-12-10) not taken |
+| sponge-cursor | 0.1.0 | 2026-05-08 | newpavlov, RustCrypto | none | |
+| noq-proto | 1.4.0 | 2026-10-20 | n0 (iroh-publisher) | none | already in the tree through iroh; now named by dine and dine-web to read the negotiated group |
+
+getrandom 0.4.3, ring 0.17.14, zeroize 1.9.1 and rustls 0.23.46 were already in the tree at those versions. No aws-lc-rs, so no cmake or C toolchain change in ci or the release builds (Linux x86_64, macOS arm64, the musl guest).
+
+## CI time
+
+No job went over 2 minutes. The longest after the change: `test-build (others)` 107 s on the run that changed Cargo.lock (49 s before; its cache was cold for the new crates), then under 72 s; `web (1)` 85 to 90 s, unchanged. `clippy (dine-web)` went from 18 s to 79 s (run 48784165497, sccache cold): it now also builds and runs dine-web's native tests. The longest job of that run was a test shard at 93 s.
 
 ## Security notes
 
