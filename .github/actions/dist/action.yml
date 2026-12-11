@@ -31,7 +31,7 @@ runs:
         key: ${{ steps.key.outputs.key }}
         lookup-only: true
     # A miss: ci's release builds of this commit, when it made them (this
-    # run's, or a passed ci run's within their 8 days), only packaged. The
+    # run's, or a finished ci run's within their 8 days), only packaged. The
     # build below took 322 s from warm caches.
     - id: ci
       if: steps.cached.outputs.cache-hit != 'true' && inputs.this-run != 'true'
