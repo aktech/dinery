@@ -124,6 +124,25 @@ jobs:
         run: |
           cargo fmt --all --check
           (cd desktop && cargo fmt --check)
+      # In the same job as the format check: both need only the toolchain,
+      # which a job of its own restored again (8 to 11 s plus a checkout).
+      # It runs when the format check fails too.
+      - name: Audit dependencies (the workspace and the desktop app)
+        if: ${{ !cancelled() }}
+        env:
+          CARGO_AUDIT_VERSION: 0.23.0
+          CARGO_AUDIT_SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
+        run: |
+          set -euo pipefail
+          # The release build, not `cargo install` (minutes of compiling).
+          tmp=$(mktemp -d)
+          name=cargo-audit-x86_64-unknown-linux-musl-v$CARGO_AUDIT_VERSION
+          curl -fsSL --retry 3 -o "$tmp/a.tgz" "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv$CARGO_AUDIT_VERSION/$name.tgz"
+          echo "$CARGO_AUDIT_SHA256  $tmp/a.tgz" | sha256sum -c -
+          tar -xzf "$tmp/a.tgz" -C "$tmp" "$name/cargo-audit"
+          mv "$tmp/$name/cargo-audit" "$HOME/.cargo/bin/"
+          cargo audit
+          (cd desktop && cargo audit)
 
   clippy:
     needs: changes
@@ -370,30 +389,6 @@ jobs:
             desktop/target
           key: ${{ steps.cache.outputs.cache-primary-key }}
 
-  audit:
-    needs: changes
-    if: needs.changes.outputs.rust == 'true'
-    runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/rustup
-      - name: Audit dependencies (the workspace and the desktop app)
-        env:
-          CARGO_AUDIT_VERSION: 0.23.0
-          CARGO_AUDIT_SHA256: 4f01c74ed84b2dffd0b1d37012a62cdf2a92c96e25bdf8eec7fcc0d4d3eb7811
-        run: |
-          set -euo pipefail
-          # The release build, not `cargo install` (minutes of compiling).
-          tmp=$(mktemp -d)
-          name=cargo-audit-x86_64-unknown-linux-musl-v$CARGO_AUDIT_VERSION
-          curl -fsSL --retry 3 -o "$tmp/a.tgz" "https://github.com/rustsec/rustsec/releases/download/cargo-audit%2Fv$CARGO_AUDIT_VERSION/$name.tgz"
-          echo "$CARGO_AUDIT_SHA256  $tmp/a.tgz" | sha256sum -c -
-          tar -xzf "$tmp/a.tgz" -C "$tmp" "$name/cargo-audit"
-          mv "$tmp/$name/cargo-audit" "$HOME/.cargo/bin/"
-          cargo audit
-          (cd desktop && cargo audit)
-
   scripts:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
@@ -424,7 +419,7 @@ jobs:
         run: python3 -I scripts/e2e-fresh/trim_store_test.py
 
   rust:
-    needs: [changes, fmt, clippy, test-build, test-build-bins, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts]
+    needs: [changes, fmt, clippy, test-build, test-build-bins, test-build-it, test-build-it-deps, test, guest, desktop, scripts]
     if: always() && needs.changes.outputs.rust == 'true'
     runs-on: ${{ vars.LINUX_RUNNER || 'ubuntu-24.04' }}
     timeout-minutes: 15
@@ -686,7 +681,7 @@ jobs:
     secrets: inherit
 
   publish:
-    needs: [changes, fmt, clippy, test-build, test-build-bins, test-build-it, test-build-it-deps, test, guest, desktop, audit, scripts, web, release-dine]
+    needs: [changes, fmt, clippy, test-build, test-build-bins, test-build-it, test-build-it-deps, test, guest, desktop, scripts, web, release-dine]
     if: >-
       always() && github.event_name == 'push' && github.ref == 'refs/heads/main'
       && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
