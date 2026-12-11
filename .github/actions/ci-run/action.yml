@@ -1,0 +1,33 @@
+name: ci-run
+description: Finds the passed ci run of this commit that still keeps every named artifact, so a later workflow takes what ci built instead of building it again
+inputs:
+  artifacts:
+    description: Artifact names, space-separated, all of which the run must still keep
+    required: true
+  github-token:
+    description: A token that can read this repository's Actions runs (actions read)
+    default: ${{ github.token }}
+outputs:
+  run:
+    description: That run's id, empty when there is none
+    value: ${{ steps.find.outputs.run }}
+runs:
+  using: composite
+  steps:
+    - id: find
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.github-token }}
+        NAMES: ${{ inputs.artifacts }}
+      run: |
+        set -euo pipefail
+        run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
+        if [ -n "$run" ]; then
+          kept=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '.artifacts[] | select(.expired | not) | .name')
+          for name in $NAMES; do
+            grep -qFx "$name" <<<"$kept" || { echo "::notice::ci's run $run of $GITHUB_SHA no longer keeps $name"; exit 0; }
+          done
+          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
+        else
+          echo "::notice::no passed ci run of $GITHUB_SHA"
+        fi

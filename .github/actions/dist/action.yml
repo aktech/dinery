@@ -35,17 +35,10 @@ runs:
     # build below took 322 s from warm caches.
     - id: ci
       if: steps.cached.outputs.cache-hit != 'true' && inputs.this-run != 'true'
-      shell: bash
-      env:
-        GH_TOKEN: ${{ inputs.github-token }}
-      run: |
-        set -euo pipefail
-        run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')
-        if [ -n "$run" ] && [ "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired | not) | .name | select(. == "dine" or . == "guest")] | length')" = 2 ]; then
-          echo "run=$run" | tee -a "$GITHUB_OUTPUT"
-        else
-          echo "::notice::no passed ci run of $GITHUB_SHA keeps dine and guest: building the release files here"
-        fi
+      uses: ./.github/actions/ci-run
+      with:
+        artifacts: dine guest
+        github-token: ${{ inputs.github-token }}
     - if: steps.cached.outputs.cache-hit != 'true' && (inputs.this-run == 'true' || steps.ci.outputs.run)
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
