@@ -148,6 +148,7 @@ mod pg_proxy;
 mod plugin_import;
 mod policy;
 mod ports;
+mod post_quantum;
 mod presets;
 mod preview_fleet;
 mod preview_guide;

@@ -81,7 +81,8 @@ pub fn load_or_create_identity(path: &Path) -> anyhow::Result<SecretKey> {
 /// Binds the endpoint without any address lookup service: clients learn
 /// the relay URL from `dine web-config`, an invite and the fleet list.
 pub async fn bind(key: SecretKey, relays: Vec<RelayUrl>) -> anyhow::Result<Endpoint> {
-    let ep = Endpoint::builder(presets::Minimal)
+    let ep = Endpoint::builder(presets::Empty)
+        .crypto_provider(dine_tls::provider())
         .secret_key(key)
         .relay_mode(RelayMode::custom(relays))
         .alpns(
@@ -103,6 +104,14 @@ pub async fn accept_loop(d: Arc<Daemon>, ep: Endpoint) {
                 Ok(c) => c,
                 Err(e) => return tracing::debug!("handshake failed: {e}"),
             };
+            // X25519 here means the other end is a build from before the
+            // post-quantum change (docs/notes/post-quantum.md).
+            tracing::info!(
+                "connection from {} ({}): key exchange {}",
+                conn.remote_id().fmt_short(),
+                String::from_utf8_lossy(conn.alpn()),
+                key_exchange(&conn).map_or("unknown".into(), |g| format!("{g:?}")),
+            );
             if let Err(e) = serve_connection(d, conn).await {
                 tracing::debug!("connection ended: {e:#}");
             }
@@ -212,12 +221,23 @@ pub async fn client_endpoint_on(key: SecretKey, relays: Vec<RelayUrl>) -> anyhow
     let transport = QuicTransportConfig::builder()
         .max_idle_timeout(Some(DEAD_AFTER.try_into()?))
         .build();
-    Ok(Endpoint::builder(presets::Minimal)
+    Ok(Endpoint::builder(presets::Empty)
+        .crypto_provider(dine_tls::provider())
         .secret_key(key)
         .relay_mode(RelayMode::custom(relays))
         .transport_config(transport)
         .bind()
         .await?)
+}
+
+/// The key exchange `conn`'s handshake negotiated: X25519MLKEM768 between
+/// two current builds, X25519 with a build from before
+/// (docs/notes/post-quantum.md).
+pub fn key_exchange(conn: &Connection) -> Option<rustls::NamedGroup> {
+    conn.handshake_data()?
+        .downcast::<noq_proto::crypto::rustls::HandshakeData>()
+        .ok()?
+        .negotiated_key_exchange_group
 }
 
 pub async fn connect(

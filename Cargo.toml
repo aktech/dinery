@@ -28,6 +28,9 @@ webpki-roots = "=1.0.12"
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider"] }
 data-encoding = "=2.11.1"
 iroh = { version = "=1.4.1", default-features = false, features = ["tls-ring"] }
+# The handshake data of iroh's connections (net::key_exchange); the version iroh uses.
+noq-proto = { version = "=1.4.0", default-features = false, features = ["rustls"] }
+dine-tls = { path = "crates/dine-tls" }
 sha2 = "=0.11.1"
 subtle = "=2.6.1"
 clap = { version = "=4.6.7", features = ["derive"] }
