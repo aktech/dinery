@@ -280,10 +280,7 @@ impl Node {
         let ep = match existing {
             Some(ep) => ep,
             None => {
-                let ep = Endpoint::builder(presets::Minimal)
-                    .secret_key(self.secret.clone())
-                    .relay_mode(RelayMode::custom([relay.clone()]))
-                    .bind()
+                let ep = bind(self.secret.clone(), relay.clone())
                     .await
                     .map_err(err)?;
                 self.endpoints
@@ -296,6 +293,17 @@ impl Node {
             .await
             .map_err(err)
     }
+}
+
+/// The app's endpoint on `relay`, with dinery's post-quantum TLS provider
+/// (docs/notes/post-quantum.md), as dined's.
+async fn bind(secret: SecretKey, relay: RelayUrl) -> Result<Endpoint, iroh::endpoint::BindError> {
+    Endpoint::builder(presets::Empty)
+        .crypto_provider(dine_tls::provider())
+        .secret_key(secret)
+        .relay_mode(RelayMode::custom([relay]))
+        .bind()
+        .await
 }
 
 /// Sends a request that switches the stream to another protocol (attach,
@@ -614,5 +622,43 @@ impl Tunnel {
     /// Ends the request side. The port's reply keeps coming.
     pub async fn finish(&self) -> Result<(), JsError> {
         self.send.lock().await.finish().map_err(err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustls::NamedGroup;
+
+    fn group(conn: &Connection) -> Option<NamedGroup> {
+        conn.handshake_data()?
+            .downcast::<noq_proto::crypto::rustls::HandshakeData>()
+            .ok()?
+            .negotiated_key_exchange_group
+    }
+
+    /// The app's connection to a machine on the current build is
+    /// post-quantum (docs/notes/post-quantum.md). Natively here; the wasm
+    /// build runs the same code.
+    #[tokio::test]
+    async fn the_apps_connection_to_a_machine_is_x25519mlkem768() {
+        let machine = Endpoint::builder(presets::Empty)
+            .crypto_provider(dine_tls::provider())
+            .relay_mode(RelayMode::Disabled)
+            .alpns(vec![CLIENT_ALPN.to_vec()])
+            .bind()
+            .await
+            .unwrap();
+        let relay: RelayUrl = "https://relay.example.invalid./".parse().unwrap();
+        let app = bind(SecretKey::generate(), relay).await.unwrap();
+        let mut addr = EndpointAddr::new(machine.id());
+        for s in machine.bound_sockets().into_iter().filter(|s| s.is_ipv4()) {
+            addr = addr.with_ip_addr(([127, 0, 0, 1], s.port()).into());
+        }
+        let accept = tokio::spawn(async move { machine.accept().await.unwrap().await.unwrap() });
+        let conn = app.connect(addr, CLIENT_ALPN).await.unwrap();
+        let theirs = accept.await.unwrap();
+        assert_eq!(group(&conn), Some(NamedGroup::X25519MLKEM768));
+        assert_eq!(group(&theirs), Some(NamedGroup::X25519MLKEM768));
     }
 }

@@ -8,7 +8,7 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: web/pkg
-        key: wasm-pkg-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/dine-web/**', 'crates/dine-proto/**') }}
+        key: wasm-pkg-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'rust-toolchain.toml', '.cargo/config.toml', 'crates/dine-web/**', 'crates/dine-proto/**', 'crates/dine-tls/**') }}
     - if: steps.pkg.outputs.cache-hit != 'true'
       uses: ./.github/actions/rustup
     # The dependencies come from sccache when the target dir below does
@@ -33,9 +33,9 @@ runs:
         # saved, and the next run restores the newest such save (by prefix)
         # and carries on. A cache key cannot be saved twice, so a fixed key
         # would keep only the first part of the build.
-        key: web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', '.cargo/config.toml', 'crates/dine-web/**', 'crates/dine-proto/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
+        key: web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', '.cargo/config.toml', 'crates/dine-web/**', 'crates/dine-proto/**', 'crates/dine-tls/**') }}-${{ github.run_id }}-${{ github.run_attempt }}
         restore-keys: |
-          web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', '.cargo/config.toml', 'crates/dine-web/**', 'crates/dine-proto/**') }}-
+          web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-${{ hashFiles('Cargo.toml', '.cargo/config.toml', 'crates/dine-web/**', 'crates/dine-proto/**', 'crates/dine-tls/**') }}-
           web-${{ hashFiles('Cargo.lock', 'rust-toolchain.toml') }}-
           web-
     - if: steps.pkg.outputs.cache-hit != 'true'

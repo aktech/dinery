@@ -877,7 +877,10 @@ name = "dine-web"
 version = "0.2.0"
 dependencies = [
  "dine-proto",
+ "dine-tls",
  "iroh",
+ "noq-proto",
+ "rustls",
  "serde",
  "serde_json",
  "tokio",

@@ -20,6 +20,7 @@ on:
       - site/**
       - web/**
       - crates/dine-web/**
+      - crates/dine-tls/**
       - scripts/docs-site.sh
       - scripts/docs-links.py
       - scripts/docs_links_test.py

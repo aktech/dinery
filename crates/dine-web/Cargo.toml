@@ -9,12 +9,18 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 dine-proto.workspace = true
+dine-tls.workspace = true
 iroh.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio = { version = "=1.54.1", default-features = false, features = ["sync"] }
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
+
+[dev-dependencies]
+noq-proto.workspace = true
+rustls.workspace = true
+tokio = { version = "=1.54.1", features = ["macros", "rt"] }
 
 [lints]
 workspace = true
