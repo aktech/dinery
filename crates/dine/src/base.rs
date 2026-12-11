@@ -421,6 +421,8 @@ pub async fn ensure(backend: &Backend, progress: impl Fn(&str)) -> anyhow::Resul
 }
 
 /// What turns the pinned image into the base, run as root on both backends.
+/// dpkg skips its per-file fsyncs while it runs (the builder is stopped
+/// cleanly before its snapshot); the base keeps dpkg's default.
 fn script(arch: Arch) -> String {
     format!(
         "set -e
@@ -428,6 +430,7 @@ quiet() {{ \"$@\" >/tmp/build.log 2>&1 || {{ tail -40 /tmp/build.log >&2; exit 1
 t0=$(date +%s)
 took() {{ echo \"{TOOK}$1 $(( $(date +%s) - t0 )) s\"; t0=$(date +%s); }}
 useradd -m -u 1001 -s /bin/bash dine
+echo force-unsafe-io > /etc/dpkg/dpkg.cfg.d/dine-base-build
 quiet apt-get update
 took apt-lists
 quiet env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends chromium fonts-liberation fonts-noto-color-emoji python3-pip
@@ -440,7 +443,7 @@ took apt
 mkdir -p /workspace /run/dine
 {files}chown -R dine:dine /workspace /run/dine /home/dine
 apt-get clean
-rm -rf /var/lib/apt/lists/*
+rm -rf /var/lib/apt/lists/* /etc/dpkg/dpkg.cfg.d/dine-base-build
 npm cache clean --force >/dev/null 2>&1
 took files",
         npm = npm_installs(arch),
