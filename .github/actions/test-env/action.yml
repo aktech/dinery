@@ -36,11 +36,13 @@ runs:
           command -v dash >/dev/null || need="$need dash"
         }
         missing
+        # The tests start their own servers, so the packages' services stay
+        # stopped (Debian's policy-rc.d): starting Redis's took 9 s of the install.
+        printf '#!/bin/sh\nexit 101\n' | sudo tee /usr/sbin/policy-rc.d >/dev/null
+        sudo chmod 755 /usr/sbin/policy-rc.d
         debs=$HOME/.cache/test-env-debs
         if [ -n "$need" ] && [ "$HIT" = true ]; then
-          # Without an fsync per file: a runner's disk stalled the install
-          # (2.6 s on one shard, 16 s on another, the same packages).
-          sudo dpkg -i --force-unsafe-io "$debs"/*.deb >/dev/null || echo "::notice::the cached packages did not install; apt-get instead"
+          sudo dpkg -i "$debs"/*.deb >/dev/null || echo "::notice::the cached packages did not install; apt-get instead"
           missing
         fi
         if [ -n "$need" ]; then
