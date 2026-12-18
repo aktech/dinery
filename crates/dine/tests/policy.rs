@@ -2086,3 +2086,61 @@ fn swapped_credentials_come_with_the_value_a_request_carries() {
         ]
     );
 }
+
+/// A ChatGPT (Codex) connection's token goes on chatgpt.com only to Codex's
+/// own paths unless it was made with `--apps`; at OpenAI's token endpoint
+/// only to the refresh the guard answers.
+#[test]
+fn a_chatgpt_connections_token_reaches_only_codexs_paths_unless_it_has_the_apps() {
+    let cred = |apps: bool| {
+        dine::codex::credential(
+            "chatgpt-a".into(),
+            dine::codex::Tokens {
+                id_token: "h.p.s".into(),
+                access_token: "real-chatgpt-access".into(),
+                refresh_token: "r".into(),
+                expires: 4_000_000_000,
+                scopes: vec!["openid".into()],
+            },
+            dine::codex::IdInfo {
+                email: Some("a@example.com".into()),
+                account_id: Some("acct-1".into()),
+            },
+            apps,
+            1,
+        )
+    };
+    let p = Policy {
+        credentials: vec!["chatgpt-a".into()],
+        ..Default::default()
+    };
+    for (apps, want) in [
+        (
+            false,
+            dine::api_guard::only_paths("CODEX_CHATGPT_OAUTH_TOKEN", "chatgpt.com"),
+        ),
+        (true, Vec::new()),
+    ] {
+        let swaps = dine::policy::guard_swaps(&p, &[cred(apps)]).unwrap();
+        let at = |h: &str| {
+            swaps
+                .iter()
+                .find(|s| s.host == h)
+                .unwrap_or_else(|| panic!("no swap at {h}"))
+                .paths
+                .clone()
+        };
+        assert_eq!(at("chatgpt.com"), want, "apps: {apps}");
+        assert_eq!(at("auth.openai.com"), ["POST /oauth/token"], "apps: {apps}");
+    }
+    // Codex only: none of the account's hosted repositories, and no open
+    // prefix over its Codex Cloud or apps.
+    let codex_only = dine::api_guard::only_paths("CODEX_CHATGPT_OAUTH_TOKEN", "chatgpt.com");
+    assert!(codex_only.contains(&"! /backend-api/codex/sites/".to_owned()));
+    assert!(
+        !codex_only
+            .iter()
+            .any(|p| p.starts_with("* /backend-api/wham") || p.starts_with("* /backend-api/ps")),
+        "{codex_only:?}"
+    );
+}

@@ -814,9 +814,8 @@ pub fn guard_swaps(
         let Some((_, real)) = env.iter().find(|(n, _)| *n == s.name) else {
             continue;
         };
-        let credential = owner_of(p, vault, real)
-            .map(|c| plain_name(&c.name))
-            .unwrap_or_default();
+        let owner = owner_of(p, vault, real);
+        let credential = owner.map(|c| plain_name(&c.name)).unwrap_or_default();
         // The credential's own kind of variable, from the secret's own
         // variable (never a lookup by value), for where it may go.
         let kind = env
@@ -851,7 +850,7 @@ pub fn guard_swaps(
                     true => vec!["Authorization".into()],
                     false => s.headers.clone(),
                 },
-                paths: crate::api_guard::only_paths(&kind, h),
+                paths: crate::api_guard::credential_paths(&kind, h, owner),
             });
         }
     }
@@ -944,6 +943,26 @@ fn generate_all(p: &Policy, vault: &[Credential]) -> Result<(SecretRules, Secret
                     rules
                         .env
                         .push((crate::cloudflare::ACCOUNT_ENV.into(), id.to_owned()));
+                }
+            }
+            // A ChatGPT (Codex) connection: the id_token, unsigned, and the
+            // account id, for the boot step to write into `~/.codex/auth.json`.
+            // Codex reads only the claims; a real (signed) id_token would be
+            // a credential (`crate::codex::unsigned`), so it is unsigned here
+            // too. Neither value is then a secret, so they go in plain, like
+            // the Cloudflare account id above. The first account's are the
+            // ones Codex reads from the plain variables.
+            if first && let Some(conn) = c.connection.as_ref().filter(|x| x.provider == "chatgpt") {
+                if let Some(id_token) = &conn.id_token {
+                    rules.env.push((
+                        "CODEX_CHATGPT_ID_TOKEN".into(),
+                        crate::codex::unsigned(id_token),
+                    ));
+                }
+                if let Some(aid) = &conn.account_id {
+                    rules
+                        .env
+                        .push(("CODEX_CHATGPT_ACCOUNT_ID".into(), aid.clone()));
                 }
             }
             continue;

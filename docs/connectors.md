@@ -75,6 +75,7 @@ Open **Settings**, **Connectors** in the app. What each provider asks of you, on
 | Google (Gmail, Drive, Docs, Calendar) | Make an OAuth client in Google Cloud once, then sign in | [Google](#google) |
 | Cloudflare | Paste an API token from a page dinery fills in, or sign in with your own OAuth client | [Cloudflare](#cloudflare) |
 | Google Antigravity | Sign in with Google and paste the code it shows | [Google Antigravity](#google-antigravity) |
+| ChatGPT (Codex) | Open a page and enter the code it shows, to run Codex on your ChatGPT subscription | [ChatGPT (Codex)](#chatgpt-codex) |
 | AWS, Google Cloud, Azure | Sign in and pick a role; no long-lived key is kept | [Cloud accounts](cloud.md) |
 | Kubernetes | Import a kubeconfig | [Kubernetes](kubernetes.md) |
 | A service of your own | Describe it once, then paste its token | [A service of your own](#a-service-of-your-own) |
@@ -148,6 +149,27 @@ Connect Google Antigravity to run `agy` on your own Google account and its Antig
 
 > [!WARNING]
 > This signs in as Antigravity's own client from your machine, which may break Antigravity's terms; Google may restrict the account. A secondary Google account is safer. It has not yet been tested against a real account. `agy` does not run on a Mac.
+
+### ChatGPT (Codex)
+
+Connect ChatGPT to run `codex` on your own ChatGPT subscription instead of an OpenAI API key. This is a device-code sign-in, driven from the machine that runs the agents, so there is no browser callback to set up:
+
+1. On that machine, run `dine connect chatgpt` (or `dine connect chatgpt --apps`, below). In the app: **Settings**, **Connectors**, **ChatGPT (Codex)**, **Connect**, then pick **Codex** or **Codex and ChatGPT apps**.
+2. It shows a URL and a code. Open the URL in a browser signed in to your ChatGPT account and enter the code.
+3. Approve, and the connection is stored.
+
+**Codex only, or with the ChatGPT apps.** A ChatGPT sign-in can also reach the apps and plugins connected to the ChatGPT account (Gmail, Drive and the like), and OpenAI grants every sign-in the same scopes, so dinery decides at its guard. A connection is for Codex only unless made with `--apps` (**Codex and ChatGPT apps** in the app): its access token goes only to Codex's own calls on `chatgpt.com`: its model API under `/backend-api/codex/` (responses, compaction, models), and of `/backend-api/wham/` only the calls about its own use (usage, rate limits, settings, profile). A call with its placeholder anywhere else on `chatgpt.com` is refused (`dine audit net --blocked` lists them): the apps' `/backend-api/ps/`, Codex Cloud (`/backend-api/wham/tasks`, `/backend-api/wham/environments`: GitHub repositories connected through ChatGPT), remote control, spending reset credits, and the git repositories OpenAI hosts for the account (`/backend-api/codex/sites/`). Codex runs as before; only those are unavailable. A connection made with `--apps` reaches every app connected to the account, from every sandbox it is granted to: dinery cannot grant one app and not another. To give a sandbox one mailbox, connect that Google account instead (Gmail). The two kinds are separate connections, `chatgpt-<account>-codex` and `chatgpt-<account>-codex-apps`, so a sandbox gets whichever you grant it.
+
+dined keeps the refresh token on the host and renews the access token there; the sandbox only ever holds a placeholder. Codex reads `~/.codex/auth.json`, which dinery writes in ChatGPT mode (its `id_token` goes in with the signature replaced, so it carries the account and plan Codex reads but cannot be traded for an OpenAI API key; the account id goes in plain; the access token is a placeholder and the refresh token a dummy that names no grant). When Codex refreshes, dined answers with the placeholder; the real access token is swapped in only toward `chatgpt.com`, on Codex's own paths there unless the connection has the apps. Nothing else from the sandbox reaches OpenAI's sign-in server (`auth.openai.com`), so neither a sign-in made in the sandbox nor a token exchange there (how Codex's own login turns an id_token into an API key) gets through. **Disconnect** revokes the refresh token at OpenAI, then deletes it. A Codex sandbox that has a ChatGPT connection uses it; one that has only an OpenAI API key is unaffected.
+
+> [!NOTE]
+> What to know about OpenAI's terms:
+>
+> - **Codex's own sign-in.** dined signs in and renews the token as Codex's own OAuth client, with Codex's client id, which OpenAI has not registered for dinery. Everything else comes from the real `codex` program, on a plan OpenAI sells for Codex, and counts against the plan's usual limits. OpenAI could still object to the sign-in and restrict the account; other tools, such as OpenCode, sign in to ChatGPT plans the same way.
+> - **Your own sandboxes only.** OpenAI's terms say you may not make your account available to anyone else. Many sandboxes of your own are fine; granting the connection to sandboxes other people use (a shared fleet's members) is not.
+> - **Work accounts.** A ChatGPT Business or Enterprise seat is also under its organization's agreement and admin settings.
+>
+> It needs a ChatGPT plan account (a plain API account has no `chatgpt_account_id`) with device-code sign-in allowed. Tested with Codex 0.169.0 against a real account.
 
 ### A service of your own
 
