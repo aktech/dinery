@@ -186,16 +186,43 @@ h2,
 	color: var(--ri-ink);
 }
 
-/* A machine's OS tile on Hosts: the vendor's mark in ink on a paper face, a misregistered ember plate behind it. */
-.host-tile.os {
+/* Printed tiles: a machine's OS on Hosts, an artifact's kind. Ink on a paper face, a misregistered plate in the
+   tile's own ink behind it (--plate). */
+.host-tile.os,
+.arts-tile {
+	--plate: var(--ri-ember);
 	position: relative;
 	isolation: isolate;
 	background: transparent;
+	box-shadow: none;
 	color: var(--ri-ink);
 }
 
-.host-tile.os::before,
-.host-tile.os::after {
+.arts-tile.is-markdown {
+	--plate: var(--ri-teal);
+}
+
+.arts-tile.is-html {
+	--plate: var(--ri-ochre);
+}
+
+.arts-tile.is-pdf {
+	--plate: var(--ri-rose);
+}
+
+.arts-tile.is-image {
+	--plate: var(--ri-pine);
+}
+
+.arts-tile:is(.is-markdown, .is-html, .is-pdf, .is-image) {
+	background: transparent;
+	box-shadow: none;
+	color: var(--ri-ink);
+	font-weight: 600;
+}
+
+:is(.host-tile.os, .arts-tile)::before,
+:is(.host-tile.os, .arts-tile)::after {
 	content: "";
 	position: absolute;
 	z-index: -1;
@@ -203,14 +230,14 @@ h2,
 	border-radius: 10px;
 }
 
-.host-tile.os::before {
-	background: var(--ri-ember);
+:is(.host-tile.os, .arts-tile)::before {
+	background: var(--plate);
 	opacity: 0.85;
 	transform: translate(3px, 3px);
 	filter: url(#ri-riso);
 }
 
-.host-tile.os::after {
+:is(.host-tile.os, .arts-tile)::after {
 	background: var(--card);
 	box-shadow: inset 0 0 0 1.5px var(--ri-ink);
 }
@@ -304,6 +331,7 @@ body {
 .shell-body {
 	position: relative;
 	isolation: isolate;
+	overflow: clip;
 }
 
 .shell-body::before,
@@ -347,7 +375,7 @@ body {
 	-webkit-mask: var(--stipple), linear-gradient(200deg, #000 0, rgba(0, 0, 0, 0.5) 30%, transparent 62%);
 	-webkit-mask-composite: source-in;
 	mask: var(--stipple) intersect, linear-gradient(200deg, #000 0, rgba(0, 0, 0, 0.5) 30%, transparent 62%);
-	opacity: 0.55;
+	opacity: 0.85;
 }
 
 /* Hosts: mustard dots, large and loose, a disc low on the right. */
@@ -356,7 +384,7 @@ body {
 	bottom: -140px;
 	width: 520px;
 	height: 520px;
-	background: radial-gradient(circle, rgba(217, 165, 33, 0.7) 2.2px, transparent 2.7px) 0 0 / 11px 11px;
+	background: radial-gradient(circle, rgba(217, 165, 33, 0.85) 2.4px, transparent 2.9px) 0 0 / 11px 11px;
 	-webkit-mask: radial-gradient(circle at 50% 50%, #000 0, rgba(0, 0, 0, 0.6) 35%, transparent 60%);
 	mask: radial-gradient(circle at 50% 50%, #000 0, rgba(0, 0, 0, 0.6) 35%, transparent 60%);
 }
@@ -367,7 +395,7 @@ body {
 	top: 0;
 	width: 640px;
 	height: 230px;
-	background: repeating-linear-gradient(90deg, rgba(47, 111, 115, 0.42) 0 1.4px, transparent 1.4px 5px);
+	background: repeating-linear-gradient(90deg, rgba(47, 111, 115, 0.55) 0 1.5px, transparent 1.5px 5px);
 	-webkit-mask: radial-gradient(ellipse 80% 100% at 100% 0%, #000 0, rgba(0, 0, 0, 0.4) 50%, transparent 100%);
 	mask: radial-gradient(ellipse 80% 100% at 100% 0%, #000 0, rgba(0, 0, 0, 0.4) 50%, transparent 100%);
 }
@@ -388,22 +416,22 @@ body {
 
 /* Schedules: an ember line screen at 45 degrees, a slab across the bottom right. */
 .shell-body:is([data-view="schedules"], [data-view="schedule"], [data-view="schedule-new"])::before {
-	right: -40px;
-	bottom: -40px;
-	width: 600px;
-	height: 260px;
-	background: repeating-linear-gradient(45deg, rgba(255, 107, 61, 0.42) 0 1.6px, transparent 1.6px 7px);
-	-webkit-mask: radial-gradient(ellipse 70% 80% at 90% 100%, #000 0, rgba(0, 0, 0, 0.4) 50%, transparent 100%);
-	mask: radial-gradient(ellipse 70% 80% at 90% 100%, #000 0, rgba(0, 0, 0, 0.4) 50%, transparent 100%);
+	right: 0;
+	bottom: 0;
+	width: 760px;
+	height: 380px;
+	background: repeating-linear-gradient(45deg, rgba(255, 107, 61, 0.6) 0 1.8px, transparent 1.8px 7px);
+	-webkit-mask: radial-gradient(ellipse 80% 90% at 100% 100%, #000 0, rgba(0, 0, 0, 0.5) 45%, transparent 100%);
+	mask: radial-gradient(ellipse 80% 90% at 100% 100%, #000 0, rgba(0, 0, 0, 0.5) 45%, transparent 100%);
 }
 
 /* Workflows: oxblood halftone, a fine screen rotated the other way, top right. */
 .shell-body:is([data-view="workflows"], [data-view="workflow"], [data-view="workflow-new"], [data-view="workflow-runs"], [data-view="workflow-run"])::before {
-	right: -60px;
-	top: -80px;
-	width: 460px;
-	height: 380px;
-	background: radial-gradient(circle, rgba(140, 47, 57, 0.5) 1.1px, transparent 1.5px) 0 0 / 6px 6px;
+	right: -80px;
+	top: 0;
+	width: 560px;
+	height: 420px;
+	background: radial-gradient(circle, rgba(140, 47, 57, 0.7) 1.5px, transparent 1.9px) 0 0 / 7px 7px;
 	transform: rotate(-20deg);
 	-webkit-mask: radial-gradient(ellipse 50% 50% at 60% 40%, #000 0, rgba(0, 0, 0, 0.4) 45%, transparent 100%);
 	mask: radial-gradient(ellipse 50% 50% at 60% 40%, #000 0, rgba(0, 0, 0, 0.4) 45%, transparent 100%);
@@ -413,9 +441,9 @@ body {
 .shell-body:is([data-view="transcripts"], [data-view="transcript"])::before {
 	left: 0;
 	top: 0;
-	width: 480px;
-	height: 320px;
-	background: repeating-linear-gradient(0deg, rgba(224, 168, 64, 0.55) 0 1.3px, transparent 1.3px 6px);
+	width: 640px;
+	height: 380px;
+	background: repeating-linear-gradient(0deg, rgba(224, 168, 64, 0.75) 0 1.5px, transparent 1.5px 6px);
 	-webkit-mask: radial-gradient(ellipse 80% 70% at 0% 0%, #000 0, rgba(0, 0, 0, 0.35) 50%, transparent 100%);
 	mask: radial-gradient(ellipse 80% 70% at 0% 0%, #000 0, rgba(0, 0, 0, 0.35) 50%, transparent 100%);
 }
@@ -426,7 +454,7 @@ body {
 	bottom: -120px;
 	width: 480px;
 	height: 420px;
-	background: radial-gradient(circle, rgba(46, 94, 78, 0.55) 1.8px, transparent 2.3px) 0 0 / 9px 9px;
+	background: radial-gradient(circle, rgba(46, 94, 78, 0.65) 1.9px, transparent 2.4px) 0 0 / 9px 9px;
 	transform: rotate(30deg);
 	-webkit-mask: radial-gradient(circle at 45% 55%, #000 0, rgba(0, 0, 0, 0.5) 30%, transparent 62%);
 	mask: radial-gradient(circle at 45% 55%, #000 0, rgba(0, 0, 0, 0.5) 30%, transparent 62%);
@@ -455,7 +483,7 @@ body {
 	-webkit-mask: var(--stipple), radial-gradient(ellipse 50% 50% at 70% 70%, #000 0, rgba(0, 0, 0, 0.4) 45%, transparent 100%);
 	-webkit-mask-composite: source-in;
 	mask: var(--stipple) intersect, radial-gradient(ellipse 50% 50% at 70% 70%, #000 0, rgba(0, 0, 0, 0.4) 45%, transparent 100%);
-	opacity: 0.5;
+	opacity: 0.8;
 }
 
 /* The page header lets the field show through: paper, not frosted glass. */
