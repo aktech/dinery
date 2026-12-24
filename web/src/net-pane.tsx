@@ -117,7 +117,7 @@ function ByHost({ parts, machine }: { parts: NetPart[]; machine: string }) {
 				</span>
 				<Lost parts={parts} />
 			</p>
-			<div class="net-hosts scroll" role="region" aria-label="Calls by host">
+			<div class="net-by-host scroll" role="region" aria-label="Calls by host">
 				<table>
 					<thead>
 						<tr>

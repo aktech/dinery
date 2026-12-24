@@ -146,11 +146,11 @@
 	color: var(--danger-mark);
 }
 
-.net-hosts {
+.net-by-host {
 	overflow-x: auto;
 }
 
-.net-hosts table {
+.net-by-host table {
 	width: 100%;
 	border-collapse: collapse;
 	color: var(--term-ink);
@@ -158,7 +158,7 @@
 	font-variant-numeric: tabular-nums;
 }
 
-.net-hosts th {
+.net-by-host th {
 	padding: 0 0 6px 10px;
 	color: var(--term-ink-3);
 	font-size: var(--fs-2xs);
@@ -167,7 +167,7 @@
 	white-space: nowrap;
 }
 
-.net-hosts td {
+.net-by-host td {
 	padding: 6px 0 6px 10px;
 	text-align: right;
 	vertical-align: baseline;
@@ -175,23 +175,23 @@
 	box-shadow: inset 0 1px 0 var(--term-line);
 }
 
-.net-hosts th:first-child,
-.net-hosts td:first-child {
+.net-by-host th:first-child,
+.net-by-host td:first-child {
 	padding-left: 8px;
 	text-align: left;
 }
 
-.net-hosts th:last-child,
-.net-hosts td:last-child {
+.net-by-host th:last-child,
+.net-by-host td:last-child {
 	padding-right: 8px;
 }
 
 /* The host gives way first: a long name ends in an ellipsis, its title holds the whole. */
-.net-hosts td.net-host {
+.net-by-host td.net-host {
 	max-width: 8rem;
 }
 
-.net-hosts td.net-host small {
+.net-by-host td.net-host small {
 	display: block;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -199,6 +199,6 @@
 	font-size: var(--fs-2xs);
 }
 
-.net-hosts tr.is-refused .net-blocked {
+.net-by-host tr.is-refused .net-blocked {
 	color: var(--danger-mark);
 }
