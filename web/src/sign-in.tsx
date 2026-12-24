@@ -104,7 +104,7 @@ export function SignIn({ dine }: { dine: Dine }) {
 		<main class="screen plate-screen signin-screen">
 			<div class="plate-stage">
 				<Logo height={34} />
-				<div class="plate signin">
+				<div class="plate signin nothing-yet">
 					<span class="plate-rule" aria-hidden="true" />
 					<div class="signin-body">
 						<h1>Sign in to dine</h1>

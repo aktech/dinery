@@ -109,4 +109,10 @@ html.grad .shell-body :is(.tbl-search, .ag-arrange) {
 	.grad-name {
 		min-width: 0;
 	}
+
+	/* A finger's width. */
+	.grad-step {
+		width: 44px;
+		height: 40px;
+	}
 }

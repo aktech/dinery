@@ -199,7 +199,7 @@ export function ApprovalsPage({ dine }: { dine: Dine }) {
 						</ol>
 					</div>
 				) : (
-					<p class="hint">
+					<p class="hint nothing-yet">
 						Nothing asked yet. Grant an agent's sandbox a Gmail send, Slack or Twilio connection with approval (<code>dine cred grant SANDBOX NAME --ask</code>), and it asks here before each use.
 					</p>
 				)

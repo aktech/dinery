@@ -1,17 +1,19 @@
 // The noisy gradient demo: a placement system (grad-place.ts) decides where grain goes, the chosen texture
 // (grad-specs.ts) how it prints. Every placed field is painted for its element and laid into that element's own
 // background, under its content, capped near the text over it. A small bar shows both: the digit keys pick the
-// placement, the left and right keys (or its arrows) step through the shortlisted textures. ?place=N&grad=N in the
-// address open one; the choice is kept in this browser.
+// placement, the left and right keys (or its arrows) step through the shortlisted textures, or on empty moments
+// through its treatments (grad-empty.ts). ?place=N&grad=N&empty=N in the address open one; the choice is kept in
+// this browser.
 
 import { useEffect, useState } from "preact/hooks";
 import { blob, contrast, edge, horizon, hex, luminance, max, paint, scaleBy, smooth, type Busy, type Layer, type RGB, type Shape } from "./grad-paint";
 import { TREATMENTS } from "./grad-specs";
 import { gradFrom } from "./grad-pick";
 import { PLACES, SECTION_INKS, SHORTLIST, STATUS_PRINT, capTarget, dress, placeFrom, sectionOf, shift, statusOf, stepIn } from "./grad-place";
+import { EMPTIES, emptyFrom } from "./grad-empty";
 import "./grad.css";
 
-const GKEY = "dine.grad", PKEY = "dine.place";
+const GKEY = "dine.grad", PKEY = "dine.place", EKEY = "dine.empty";
 const COUNT = TREATMENTS.length;
 
 const stored = (k: string) => {
@@ -31,20 +33,24 @@ const keep = (k: string, v: number) => {
 
 let grad = gradFrom(location.search, stored(GKEY), COUNT);
 let place = placeFrom(location.search, stored(PKEY), PLACES.length - 1);
+let empty = emptyFrom(location.search, stored(EKEY), EMPTIES.length);
 const listeners = new Set<() => void>();
 
 export const gradName = (n: number) => (n === 0 ? "First pass" : TREATMENTS[n - 1].name);
 export const gradFamily = (n: number) => (n === 0 ? "First pass" : TREATMENTS[n - 1].family);
 
 /** Keeps a choice, and the address too where it names one, so a reload shows what is on screen. */
-function choose(g: number, p: number) {
+function choose(g: number, p: number, e = empty) {
 	grad = g;
 	place = p;
+	empty = e;
 	keep(GKEY, g);
 	keep(PKEY, p);
+	keep(EKEY, e);
 	const u = new URL(location.href);
 	if (u.searchParams.has("grad")) u.searchParams.set("grad", String(g));
 	if (u.searchParams.has("place")) u.searchParams.set("place", String(p));
+	if (u.searchParams.has("empty")) u.searchParams.set("empty", String(e));
 	if (u.href !== location.href) history.replaceState(history.state, "", u);
 	for (const l of listeners) l();
 	schedule(true);
@@ -67,6 +73,8 @@ type Target = {
 	/** Targets in one group print at one strength (held to the strictest text on any of them), so a field split
 	 * across elements shows no seam. */
 	group?: string;
+	/** Only text the ink lands on holds the field's strength, not text beside it. */
+	onInk?: boolean;
 };
 
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -139,7 +147,8 @@ function textOn(t: Target, paper: RGB): Text[] {
 	const range = document.createRange();
 	for (let n = walker.nextNode(); n; n = walker.nextNode()) {
 		const e = n.parentElement;
-		if (!e || !n.textContent?.trim() || e.closest(".grad-bar")) continue;
+		// Decorative text (a breadcrumb's slash, hidden from screen readers too) is not read, so it holds no field.
+		if (!e || !n.textContent?.trim() || e.closest(".grad-bar, [aria-hidden=true]")) continue;
 		range.selectNodeContents(n);
 		const rs = [...range.getClientRects()].filter(near);
 		if (!rs.length || !onField(e)) continue;
@@ -306,12 +315,80 @@ function cards(n: number): Target[] {
 	});
 }
 
-const EMPTY = ".empty-panel, .empty-line, .chat-welcome, .plate.signin, .gh-empty, .ports-empty, .bell-empty, .cbx-empty, .rail-empty";
+/** Every empty page's message carries this class: a section with nothing yet, a search or filter that finds
+ * nothing, the first chat, the orchestrator's setup and sign in. */
+const NOTHING = ".nothing-yet";
 
-function empties(n: number): Target[] {
-	return all(EMPTY)
-		.filter((e) => !e.parentElement?.closest(EMPTY))
-		.map((e, i) => whole(`empty-${i}`, e, (w, h) => dress(texture(n), blob(0.5, 0.42, Math.max(w * 0.5, 160), Math.max(h * 0.62, 120)))));
+/** Grounds a print lies on: the page and the cards on it. Controls sit on top of the print, unprinted. */
+const CONTROLS = "button, a, input, textarea, select, label, summary, code, pre, kbd, [role=button], [role=tab], .btn, .skeleton, .grad-bar";
+
+/** An empty page's message: its headline, else its one line of text, as the box its words fill in the window. */
+function messageOf(e: HTMLElement): Rect | null {
+	const m = e.matches("p") ? e : (e.querySelector<HTMLElement>("h1, h2") ?? e.querySelector<HTMLElement>("p") ?? e);
+	const range = document.createRange();
+	range.selectNodeContents(m);
+	const r = range.getBoundingClientRect();
+	return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
+}
+
+/** The grounds seen under a window area, page and cards alike: at each point the topmost element with a ground of
+ * its own, unless that is a control. */
+function underArea(area: Rect): HTMLElement[] {
+	const out = new Set<HTMLElement>(), solid = new Map<Element, boolean>();
+	const ground = (e: Element) => {
+		let v = solid.get(e);
+		if (v === undefined) {
+			const cs = getComputedStyle(e);
+			const bg = parse(cs.backgroundColor);
+			v = (bg !== null && bg[1] >= 0.5) || cs.backgroundImage !== "none";
+			solid.set(e, v);
+		}
+		return v;
+	};
+	for (let y = area.y + 2; y < area.y + area.h; y += 16)
+		for (let x = area.x + 2; x < area.x + area.w; x += 16) {
+			const top = (document.elementsFromPoint(x, y) as HTMLElement[]).find((e) => e !== document.documentElement && ground(e));
+			if (top && !top.closest(CONTROLS)) out.add(top);
+		}
+	return [...out];
+}
+
+function emptyMoments(): Target[] {
+	const t = EMPTIES[empty - 1];
+	const main = panel();
+	const clip = main?.getBoundingClientRect() ?? new DOMRect(0, 0, innerWidth, innerHeight);
+	// Sign in sits in no section: its print is the chat's ember, the app's own colour.
+	const section = main ? sectionOf(main.dataset.view ?? "") : "chat";
+	return all(NOTHING)
+		.filter((e) => !e.parentElement?.closest(NOTHING))
+		.flatMap((e, i) => {
+			const head = messageOf(e);
+			if (!head) return [];
+			const { frame, layers } = t.print({ head, section });
+			const x0 = Math.max(frame.x, clip.left, 0), y0 = Math.max(frame.y, clip.top, 0);
+			const x1 = Math.min(frame.x + frame.w, clip.right, innerWidth), y1 = Math.min(frame.y + frame.h, clip.bottom, innerHeight);
+			if (x1 - x0 < 1 || y1 - y0 < 1) return [];
+			const area = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+			return underArea(area).flatMap((g, j): Target[] => {
+				const r = g.getBoundingClientRect();
+				const bx = Math.max(r.left, area.x), by = Math.max(r.top, area.y);
+				const bw = Math.min(r.right, area.x + area.w) - bx, bh = Math.min(r.bottom, area.y + area.h) - by;
+				if (bw < 1 || bh < 1) return [];
+				const box = { x: Math.round(bx), y: Math.round(by), w: Math.round(bw), h: Math.round(bh) };
+				const placed = layers.map((l) => ({ ...l, shape: shift(l.shape, box.x, box.y, 1, 1) }));
+				return [{ key: `empty-${i}-${j}`, el: g, box, fixed: true, layers: placed, group: `empty-${i}`, onInk: true }];
+			});
+		});
+}
+
+/** Whether any ink of a field lands on a text's box (in the field's coordinates). */
+function inkOn(layers: readonly Layer[], r: Rect, w: number, h: number): boolean {
+	for (let j = 0; j <= 4; j++)
+		for (let i = 0; i <= 8; i++) {
+			const x = r.x - 4 + ((r.w + 8) * i) / 8, y = r.y - 4 + ((r.h + 8) * j) / 4;
+			if (layers.some((l) => l.shape(x - (l.dx ?? 0), y - (l.dy ?? 0), w, h) > 0.01)) return true;
+		}
+	return false;
 }
 
 /** The frame's depth from the window's edge. */
@@ -339,7 +416,7 @@ function frame(n: number): Target[] {
 
 function targets(p: number, n: number): Target[] {
 	if (p === 0) return n ? scattered(n) : [];
-	return [masthead, attention, () => statuses(), horizonOf, spine, cards, empties, frame][p - 1](n || 1);
+	return [masthead, attention, () => statuses(), horizonOf, spine, cards, () => emptyMoments(), frame][p - 1](n || 1);
 }
 
 // The first pass's free paper, kept for placement 0.
@@ -396,7 +473,8 @@ const shown = new Map<Target, Painted>();
 const seedOf = (s: string) => [...s].reduce((h, c) => (Math.imul(h, 31) + c.charCodeAt(0)) | 0, 7) & 0xffff;
 const q8 = (r: Rect) => ({ x: Math.round(r.x / 8) * 8, y: Math.round(r.y / 8) * 8, w: Math.round(r.w / 8) * 8, h: Math.round(r.h / 8) * 8 });
 
-async function draw(t: Target, scale: number, paper: RGB, text: Text[]): Promise<Painted> {
+/** Paints a field held to `text` (its group's); `own` is the text on this piece, kept for the audit. */
+async function draw(t: Target, scale: number, paper: RGB, text: Text[], own: Text[]): Promise<Painted> {
 	const dark = luminance(paper) < 0.2;
 	const pw = Math.max(1, Math.round(t.box.w * scale)), ph = Math.max(1, Math.round(t.box.h * scale));
 	const c = document.createElement("canvas");
@@ -407,13 +485,15 @@ async function draw(t: Target, scale: number, paper: RGB, text: Text[]): Promise
 	const L = t.legacy;
 	const strict = text.reduce<Text | null>((a, b) => (!a || contrast(b.text, paper) < contrast(a.text, paper) ? b : a), null);
 	paint(img.data, pw, ph, t.layers, {
-		seed: 1000 + grad + seedOf(t.key),
+		seed: 1000 + grad + seedOf(t.group ?? t.key),
 		scale,
 		dark,
 		paper,
 		text: L ? colour(token(L.text), "#2a241b") : (strict?.text ?? colour(token("--ink"), "#2a241b")),
 		target: L ? L.target : 4.5,
 		free: L?.free.map(q8),
+		// A field on the window's picture keys its screens to the window, so its pieces on the page and its cards meet.
+		...(t.fixed ? { ox: t.box.x, oy: t.box.y } : {}),
 		// One strength over the whole field (held to the strictest text on it), so its tone never dips into holes round text.
 	});
 	// On light paper the painter gives ink multiplied onto white; as colour and alpha it lies over any ground.
@@ -433,7 +513,7 @@ async function draw(t: Target, scale: number, paper: RGB, text: Text[]): Promise
 	ctx.putImageData(img, 0, 0);
 	// A data URL: the app's content security policy allows data: images, not blob: ones.
 	await new Promise((r) => setTimeout(r));
-	return { url: c.toDataURL("image/png"), pw, ph, scale, data: img.data, paper, text };
+	return { url: c.toDataURL("image/png"), pw, ph, scale, data: img.data, paper, text: own };
 }
 
 let style: HTMLStyleElement | null = null;
@@ -458,7 +538,7 @@ async function repaint(force: boolean) {
 		again = true;
 		return;
 	}
-	const p = place, n = grad;
+	const p = place, n = grad, e = empty;
 	const root = document.documentElement;
 	root.classList.toggle("grad", p > 0 || n > 0);
 	root.dataset.place = String(p);
@@ -467,14 +547,15 @@ async function repaint(force: boolean) {
 	for (const t of list) if (!t.el.dataset.gp) original(t.el);
 	const read = list.map((t) => {
 		const paper = t.legacy ? colour(token(t.legacy.paper), "#f8f3e9") : paperOf(t.el);
-		const text = t.legacy ? [] : textOn(t, paper);
+		const near = t.legacy ? [] : textOn(t, paper);
+		const text = t.onInk ? near.filter((r) => inkOn(t.layers, r, t.box.w, t.box.h)) : near;
 		const box = { x: Math.round(t.box.x), y: Math.round(t.box.y), w: Math.round(t.box.w), h: Math.round(t.box.h) };
 		const words = text.map((r) => `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)}`).join(";");
-		const key = `${p}|${n}|${t.key}|${JSON.stringify(box)}|${paper.map((v) => v.toFixed(3))}|${scale}|${words}|${t.legacy ? JSON.stringify(t.legacy.free.map(q8)) : ""}`;
-		return { t: { ...t, box }, paper, text, key };
+		const key = `${p}|${n}|${p === 7 ? e : ""}|${t.key}|${JSON.stringify(box)}|${paper.map((v) => v.toFixed(3))}|${scale}|${words}|${t.legacy ? JSON.stringify(t.legacy.free.map(q8)) : ""}`;
+		return { t: { ...t, box }, paper, text, own: text, key };
 	});
 	for (const r of read) if (r.t.group) r.text = read.filter((o) => o.t.group === r.t.group).flatMap((o) => o.text);
-	const sig = `${p}|${n}\n` + read.map((r) => r.key).join("\n");
+	const sig = `${p}|${n}|${e}\n` + read.map((r) => r.key).join("\n");
 	if (!force && sig === lastSig) return;
 	lastSig = sig;
 	busy = true;
@@ -485,11 +566,11 @@ async function repaint(force: boolean) {
 		for (const r of read) {
 			let painted = cache.get(r.key);
 			if (!painted) {
-				painted = await draw(r.t, scale, r.paper, r.text);
+				painted = await draw(r.t, scale, r.paper, r.text, r.own);
 				cache.set(r.key, painted);
 				if (cache.size > 80) cache.delete(cache.keys().next().value!);
 			}
-			if (p !== place || n !== grad) return;
+			if (p !== place || n !== grad || e !== empty) return;
 			now.set(r.t, painted);
 			per.set(r.t.el, [...(per.get(r.t.el) ?? []), { t: r.t, p: painted }]);
 		}
@@ -520,7 +601,7 @@ async function repaint(force: boolean) {
 		style.textContent = rules.join("\n");
 		shown.clear();
 		for (const [t, pp] of now) shown.set(t, pp);
-		root.dataset.gradDone = `${p}:${n}`;
+		root.dataset.gradDone = `${p}:${n}:${e}`;
 	} finally {
 		busy = false;
 		delete root.dataset.gradBusy;
@@ -569,6 +650,7 @@ function start() {
 	(window as unknown as { __grad: object }).__grad = {
 		audit,
 		go: (g: number) => choose(g, place),
+		empty: (e: number) => choose(grad, place, e),
 		place: (p: number) => choose(grad, p),
 		count: COUNT,
 		name: gradName,
@@ -586,7 +668,8 @@ const typing = (e: KeyboardEvent) => {
 	return t.isContentEditable || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || (t instanceof HTMLInputElement && !["checkbox", "radio", "button"].includes(t.type));
 };
 
-const step = (d: number) => choose(stepIn(SHORTLIST, grad, d), place);
+/** The arrows step through the textures, or on empty moments through its treatments, round the ends. */
+const step = (d: number) => (place === 7 ? choose(grad, place, ((empty - 1 + d + EMPTIES.length) % EMPTIES.length) + 1) : choose(stepIn(SHORTLIST, grad, d), place));
 
 export function GradBar() {
 	const [, render] = useState(0);
@@ -612,23 +695,24 @@ export function GradBar() {
 		};
 	}, []);
 	const pl = PLACES[place];
+	const em = place === 7 ? EMPTIES[empty - 1] : null;
 	return (
 		<div class="grad-bar" role="group" aria-label="Noisy gradient">
 			<span class="grad-place" aria-live="polite">
 				<b>
 					{place} {pl.name}
 				</b>
-				: {pl.rule}
+				: {em ? em.rule : pl.rule}
 			</span>
 			<span class="grad-tex">
-				<button type="button" class="grad-step" aria-label="Previous texture" onClick={() => step(-1)}>
+				<button type="button" class="grad-step" aria-label={em ? "Previous treatment" : "Previous texture"} onClick={() => step(-1)}>
 					‹
 				</button>
 				<span class="grad-name">
-					#{grad} {gradName(grad)}
+					{em ? `${empty}/${EMPTIES.length} ${em.name}` : `#${grad} ${gradName(grad)}`}
 					{place === 3 && <span class="grad-off"> (not used here)</span>}
 				</span>
-				<button type="button" class="grad-step" aria-label="Next texture" onClick={() => step(1)}>
+				<button type="button" class="grad-step" aria-label={em ? "Next treatment" : "Next texture"} onClick={() => step(1)}>
 					›
 				</button>
 			</span>

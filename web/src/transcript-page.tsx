@@ -61,7 +61,7 @@ export function TranscriptsPage({ dine }: { dine: Dine }) {
 					Asking the control plane.
 				</p>
 			) : !data.list.length ? (
-				<p class="hint">No transcripts yet. Each agent's conversation is kept here from its first turn on.</p>
+				<p class="hint nothing-yet">No transcripts yet. Each agent's conversation is kept here from its first turn on.</p>
 			) : (
 				<>
 					<div class="ag-toolbar">
@@ -100,7 +100,7 @@ export function TranscriptsPage({ dine }: { dine: Dine }) {
 								<TranscriptRow key={t.meta.workspace} dine={dine} t={t} />
 							))}
 						</ul>
-						{shown.length === 0 && <p class="tbl-none">No transcript matches “{query.trim()}”.</p>}
+						{shown.length === 0 && <p class="tbl-none nothing-yet">No transcript matches “{query.trim()}”.</p>}
 					</section>
 				</>
 			)}

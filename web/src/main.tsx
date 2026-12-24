@@ -801,7 +801,7 @@ function AgentList({ dine, bulk, leaving, nav, filter, onFilter, onOpen, onNew }
 								</div>
 							);
 						})}
-						{shown.length > 0 && found.length === 0 && <p class="tbl-none">No agent matches “{query.trim()}”.</p>}
+						{shown.length > 0 && found.length === 0 && <p class="tbl-none nothing-yet">No agent matches “{query.trim()}”.</p>}
 					</section>
 					{shown.length === 0 && <HostNote m={host ?? machines.find((x) => x.link !== "online")} empty={all.length === 0} gateway={dine.gateway} filtered={scoped.length > 0} />}
 				</>
@@ -970,14 +970,14 @@ function MachineStrip({ rows: list, machines }: { rows: Row[]; machines: Machine
 function HostNote({ m, empty, gateway, filtered }: { m: MachineState | undefined; empty: boolean; gateway: string | null; filtered: boolean }) {
 	if (filtered)
 		return (
-			<p class="ag-note">
+			<p class="ag-note nothing-yet">
 				<Icon.search size={18} />
 				No agents match.
 			</p>
 		);
 	if (!m)
 		return (
-			<p class="ag-note">
+			<p class="ag-note nothing-yet">
 				{empty ? <Icon.bot size={18} /> : <Icon.check size={18} />}
 				{empty ? "No agents yet." : "Nothing needs you."}
 			</p>
@@ -1260,7 +1260,7 @@ const DEMO_QUERY = typeof location !== "undefined" && demoScenario() ? (new URLS
 function Empty({ onNew, machines }: { onNew: () => void; machines: MachineState[] }) {
 	const one = machines.length === 1 ? machines[0].machine.name : null;
 	return (
-		<section class="empty-line">
+		<section class="empty-line nothing-yet">
 			<div class="empty-map" aria-hidden="true">
 				<span class="empty-plate line-0">
 					<MachineMark os={machines[0]?.os} />

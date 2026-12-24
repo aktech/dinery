@@ -428,7 +428,7 @@ export function ArtifactsPage({ dine }: { dine: Dine }) {
 			{!data.loaded ? (
 				<span class="skeleton" style="height: 240px" />
 			) : !data.list.length ? (
-				<p class="hint">No documents yet. Ask an agent for a report or a page and it publishes one here.</p>
+				<p class="hint nothing-yet">No documents yet. Ask an agent for a report or a page and it publishes one here.</p>
 			) : (
 				<>
 					<div class="arts-tools">

@@ -281,7 +281,7 @@ export function ChatPage({ dine }: { dine: Dine }) {
 		<main class={`chat${empty ? " is-empty" : ""}`} ref={page}>
 			<OrchestratorHead dine={dine} cp={cp} orch={orch} row={mine} away={away} />
 			{empty ? (
-				<div class="chat-welcome">
+				<div class="chat-welcome nothing-yet">
 					<RisoDesk />
 					<h2>{welcomeOf(avatar?.login ?? me?.email?.split("@")[0] ?? null, new Date().getHours())}</h2>
 					<p class="sub">Ask about your agents or have it start new ones.</p>
@@ -779,7 +779,7 @@ function Start({ dine, cp, onStarted }: { dine: Dine; cp: MachineInfo; onStarted
 	const named = accounts.find((c) => accountId(c) === account);
 	return (
 		<div class="screen">
-			<form class="content form chat-setup" id="chat-setup" onSubmit={(e) => void start(e)}>
+			<form class="content form chat-setup nothing-yet" id="chat-setup" onSubmit={(e) => void start(e)}>
 				{/* Headed as New agent is: the form's own question, on a phone too. */}
 				<div class="na-head">
 					<h1>Set up your orchestrator</h1>

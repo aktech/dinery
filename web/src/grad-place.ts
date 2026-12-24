@@ -67,9 +67,9 @@ export const STATUS_PRINT: Record<Status, { ink: string; screen: Screen } | null
 
 const valid = (v: string | null, max: number) => (v !== null && /^\d+$/.test(v) && Number(v) <= max ? Number(v) : null);
 
-/** ?place=N in the address, else the saved one, else the masthead. */
+/** ?place=N in the address, else the saved one, else empty moments. */
 export function placeFrom(search: string, stored: string | null, max: number): number {
-	return valid(new URLSearchParams(search).get("place"), max) ?? valid(stored, max) ?? 1;
+	return valid(new URLSearchParams(search).get("place"), max) ?? valid(stored, max) ?? 7;
 }
 
 /** The next treatment in `list` after (or before) `n`, round the ends; `n` need not be in the list. */
