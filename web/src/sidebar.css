@@ -305,13 +305,28 @@
 }
 
 .bar-search {
+	display: flex;
+	align-items: center;
+	gap: 10px;
 	width: 260px;
 	height: 36px;
 	padding: 0 10px 0 12px;
 	border: 1px solid var(--seg-edge);
 	border-radius: 9px;
 	background: var(--field);
+	color: var(--ink-4);
 	font-size: var(--fs-sm);
+}
+
+.bar-search:hover {
+	border-color: var(--control-edge);
+}
+
+/* A narrow window keeps the search's icon only (styles.css hides its words). */
+@media (max-width: 1100px) {
+	.bar-search {
+		width: auto;
+	}
 }
 
 .btn.btn-primary.bar-new {

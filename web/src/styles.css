@@ -10028,24 +10028,7 @@ a.btn-primary {
 	color: var(--ink-2);
 }
 
-.bar-search {
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	width: 280px;
-	height: 38px;
-	padding: 0 12px;
-	border: var(--seam) solid var(--line-strong);
-	border-radius: 12px;
-	background: transparent;
-	color: var(--ink-4);
-	font-size: var(--fs-md);
-}
-
-.bar-search:hover {
-	border-color: var(--control-edge);
-}
-
+/* The search box itself: sidebar.css .bar-search. */
 .bar-search .kbd {
 	margin-left: auto;
 }
@@ -10059,10 +10042,6 @@ a.btn-primary {
 }
 
 @media (max-width: 1100px) {
-	.bar-search {
-		width: auto;
-	}
-
 	.bar-search .lbl,
 	.bar-search .kbd {
 		display: none;
