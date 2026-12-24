@@ -69,3 +69,18 @@ test("each screen inks about as much paper as its tone asks", () => {
 			assert.ok(Math.abs(cov - tone) < 0.04, `${screen.kind} at ${tone}: ${cov.toFixed(3)}`);
 		}
 });
+
+test("with busy rects the cap holds behind the text and lifts away from it", () => {
+	const layers: Layer[] = [{ ink: "#3d5588", shape: flat(1), screen: { kind: "stipple", px: 1 } }];
+	const w = 240, h = 40, buf = new Uint8ClampedArray(w * h * 4);
+	paint(buf, w, h, layers, { ...opts, target: 4.5, busy: [{ x: 0, y: 0, w: 40, h: 40, text, target: 6 }] });
+	const mean = (x0: number, x1: number) =>
+		[0, 1, 2].map((c) => {
+			let s = 0;
+			for (let y = 0; y < h; y++) for (let x = x0; x < x1; x++) s += (buf[(y * w + x) * 4 + c] / 255) * paper[c];
+			return s / ((x1 - x0) * h);
+		}) as unknown as RGB;
+	assert.ok(contrast(text, mean(0, 40)) >= 6, `behind the text ${contrast(text, mean(0, 40))}`);
+	const far = Array.from({ length: h }, (_, y) => Array.from({ length: 40 }, (_, x) => buf[(y * w + 200 + x) * 4] < 200)).flat().filter(Boolean).length;
+	assert.ok(far > 40 * h * 0.95, `away from it ${far}`);
+});

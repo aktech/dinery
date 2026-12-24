@@ -45,7 +45,12 @@ export type PaintOpts = {
 	target: number;
 	/** CSS px rects where no text sits: the cap does not apply there. */
 	free?: readonly { x: number; y: number; w: number; h: number }[];
+	/** CSS px rects where text sits, each with its colour and least contrast: the cap applies near these only (`free`
+	 * and `text` are not used for it). Away from every one the field prints at full strength. */
+	busy?: readonly Busy[];
 };
+
+export type Busy = { x: number; y: number; w: number; h: number; text: RGB; target: number };
 
 // ---------- Noise ----------
 
@@ -284,34 +289,55 @@ export function paint(buf: Uint8ClampedArray, pw: number, ph: number, layers: re
 	// A screen prints whole dots of ink: where a dot is too dark (or, on dark paper, too light) for the text over it,
 	// the eye sees noise in the letters whatever the mean, so such an ink keeps to a light tint where text can sit.
 	// A random (frequency) screen is busier behind letters than a regular one, and both more than fine grain.
-	const lim = layers.map((l, i) => {
-		const pc = contrast(o.text, mix(o.paper, [inks[i]], [1], o.dark));
-		if (pc < 3) return 0.05;
-		if (pc < 4.5) return 0.14;
-		const k = l.screen.kind;
-		return k === "grain" ? 0.7 : k === "dots" || k === "lines" || k === "hatch" || k === "rings" ? 0.5 : 0.18;
-	});
+	const limFor = (text: RGB) =>
+		layers.map((l, i) => {
+			const pc = contrast(text, mix(o.paper, [inks[i]], [1], o.dark));
+			if (pc < 3) return 0.05;
+			if (pc < 4.5) return 0.14;
+			const k = l.screen.kind;
+			return k === "grain" ? 0.7 : k === "dots" || k === "lines" || k === "hatch" || k === "rings" ? 0.5 : 0.18;
+		});
+	const lim = limFor(o.text);
+	// With busy rects: the ones within reach of each row of the grid, and each one's own tint limits.
+	const busy = o.busy;
+	const rows = busy ? Array.from({ length: gh }, (_, j) => busy.filter((r) => j * STEP >= r.y - FEATHER && j * STEP <= r.y + r.h + FEATHER)) : [];
+	const lims = new Map<Busy, number[]>();
 	for (let p = 0; p < gw * gh; p++) {
 		let any = false;
 		for (let i = 0; i < n; i++) any ||= (cov[i] = grid[i][p]) > 0;
 		if (!any) continue;
 		const x = (p % gw) * STEP, y = Math.floor(p / gw) * STEP;
-		// How far into free paper this point is: the cap eases off over FEATHER px inside a free rect, so a field
-		// grows to full strength away from the text with no edge where the cap stops.
-		let f = 0;
-		for (const r of free) {
-			const d = Math.min(r.x <= 0 ? Infinity : x - r.x, r.x + r.w >= w ? Infinity : r.x + r.w - x, r.y <= 0 ? Infinity : y - r.y, r.y + r.h >= h ? Infinity : r.y + r.h - y);
-			if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) f = Math.max(f, smooth(0, FEATHER, d));
+		let f = 0, text = o.text, target = o.target, lm = lim;
+		if (busy) {
+			// The nearest text sets the cap, which eases off over FEATHER px away from it.
+			let d = Infinity, near: Busy | null = null;
+			for (const r of rows[Math.floor(p / gw)]) {
+				const e = Math.hypot(Math.max(r.x - x, 0, x - r.x - r.w), Math.max(r.y - y, 0, y - r.y - r.h));
+				if (e < d || (e === d && near && r.target > near.target)) [d, near] = [e, r];
+			}
+			if (!near) continue;
+			f = smooth(0, FEATHER, d);
+			text = near.text;
+			target = near.target;
+			if (!lims.has(near)) lims.set(near, limFor(near.text));
+			lm = lims.get(near)!;
+		} else {
+			// How far into free paper this point is: the cap eases off over FEATHER px inside a free rect, so a field
+			// grows to full strength away from the text with no edge where the cap stops.
+			for (const r of free) {
+				const d = Math.min(r.x <= 0 ? Infinity : x - r.x, r.x + r.w >= w ? Infinity : r.x + r.w - x, r.y <= 0 ? Infinity : y - r.y, r.y + r.h >= h ? Infinity : r.y + r.h - y);
+				if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) f = Math.max(f, smooth(0, FEATHER, d));
+			}
 		}
 		if (f >= 1) continue;
 		const full = grid.map((g) => g[p]);
-		for (let i = 0; i < n; i++) cov[i] = grid[i][p] = Math.min(grid[i][p], lim[i]);
+		for (let i = 0; i < n; i++) cov[i] = grid[i][p] = Math.min(grid[i][p], lm[i]);
 		let lo = 1, hi = 1;
-		if (contrast(o.text, mix(o.paper, inks, cov, o.dark)) < o.target) lo = 0;
+		if (contrast(text, mix(o.paper, inks, cov, o.dark)) < target) lo = 0;
 		for (let it = 0; lo < hi && it < 9; it++) {
 			const s = (lo + hi) / 2;
 			for (let i = 0; i < n; i++) cov[i] = grid[i][p] * s;
-			if (contrast(o.text, mix(o.paper, inks, cov, o.dark)) >= o.target) lo = s;
+			if (contrast(text, mix(o.paper, inks, cov, o.dark)) >= target) lo = s;
 			else hi = s;
 		}
 		for (let i = 0; i < n; i++) grid[i][p] *= lo;
