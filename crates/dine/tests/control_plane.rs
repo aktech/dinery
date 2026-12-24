@@ -62,11 +62,11 @@ fn holds(dir: &Path, needle: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-fn events(msb: &Path) -> String {
+pub(crate) fn events(msb: &Path) -> String {
     std::fs::read_to_string(msb.join("events")).unwrap_or_default()
 }
 
-async fn wait_running(d: &Dine, id: &dine_proto::AgentId) {
+pub(crate) async fn wait_running(d: &Dine, id: &dine_proto::AgentId) {
     let deadline = Instant::now() + Duration::from_secs(90);
     loop {
         let (w, _) = d.agent(id).await;
@@ -225,7 +225,7 @@ async fn a_chatgpt_connection_made_on_a_worker_is_kept_on_the_control_plane() {
 /// The worker's CLI signed in as a device: `dine device key` there makes
 /// the key and says what to run on the control plane, which admits it.
 /// Returns the key, once the worker knows it.
-async fn cli_key_on_worker(f: &Fleet) -> String {
+pub(crate) async fn cli_key_on_worker(f: &Fleet) -> String {
     let o = run(&f.worker.d, &["device", "key"], "");
     assert!(!o.status.success(), "a worker let its own CLI in");
     let key = String::from_utf8_lossy(&o.stdout).trim().to_owned();
@@ -837,6 +837,7 @@ fn seed_database(data: &Path) {
             delegate: 0,
             browser_profiles: vec![],
             bare: None,
+            github: None,
         },
         when: When::Cron {
             expr: "0 9 * * 1-5".into(),
@@ -1770,24 +1771,47 @@ async fn with_the_control_plane_down_a_restarted_worker_still_serves_its_sandbox
 
 /// A connection to the control plane made with the worker's own key, as a
 /// compromised worker holds it.
-async fn as_worker(f: &Fleet, req: &Request) -> Response {
+pub(crate) async fn as_worker(f: &Fleet, req: &Request) -> Response {
     as_machine(f, &f.worker.d.home, req).await
 }
 
 /// A connection to the control plane made with the key of the machine at `home`.
 async fn as_machine(f: &Fleet, home: &Path, req: &Request) -> Response {
-    let key = common::machine_key(home);
-    let ep = dine::net::client_endpoint(key).await.unwrap();
-    let mut addr = iroh::EndpointAddr::new(f.keys[0]);
-    for p in common::udp_ports(f.cp.d.pid()) {
-        addr = addr.with_ip_addr(([127, 0, 0, 1], p).into());
+    MachineLink::open(f, home).await.ask(req).await
+}
+
+/// One connection to the control plane with a machine's key, kept for
+/// many requests as a machine keeps its own: a test that asks again and
+/// again makes no new endpoint each time.
+pub(crate) struct MachineLink {
+    _ep: iroh::Endpoint,
+    conn: iroh::endpoint::Connection,
+}
+
+impl MachineLink {
+    async fn open(f: &Fleet, home: &Path) -> MachineLink {
+        let key = common::machine_key(home);
+        let ep = dine::net::client_endpoint(key).await.unwrap();
+        let mut addr = iroh::EndpointAddr::new(f.keys[0]);
+        for p in common::udp_ports(f.cp.d.pid()) {
+            addr = addr.with_ip_addr(([127, 0, 0, 1], p).into());
+        }
+        let conn = ep.connect(addr, dine::net::FLEET_ALPN).await.unwrap();
+        MachineLink { _ep: ep, conn }
     }
-    let conn = ep.connect(addr, dine::net::FLEET_ALPN).await.unwrap();
-    let s = dine::net::open_stream(&conn).await.unwrap();
-    dine::client::Client::from_stream(s)
-        .request(req)
-        .await
-        .unwrap()
+
+    /// As the worker, compromised.
+    pub(crate) async fn worker(f: &Fleet) -> MachineLink {
+        MachineLink::open(f, &f.worker.d.home).await
+    }
+
+    pub(crate) async fn ask(&self, req: &Request) -> Response {
+        let s = dine::net::open_stream(&self.conn).await.unwrap();
+        dine::client::Client::from_stream(s)
+            .request(req)
+            .await
+            .unwrap()
+    }
 }
 
 /// A machine hands a Chrome profile back only for a sandbox of its own
@@ -1868,24 +1892,28 @@ async fn a_worker_cannot_have_another_machine_remove_its_sandboxes() {
 /// change is announced, as when a worker misses the control plane's news.
 fn oauth_in_db(f: &Fleet, value: &str, expires: u64, refused: bool) {
     dine::vault::Vault::on(common::state_db(&f.cp.d.home))
-        .add(dine::vault::Credential {
-            name: "gmail".into(),
-            env: "GOOGLE_WORKSPACE_CLI_TOKEN".into(),
-            hosts: vec!["gmail.googleapis.com".into()],
-            headers: vec!["Authorization".into()],
-            value: value.into(),
-            oauth: Some(dine::oauth::Refresh {
-                token_url: "https://oauth2.example/token".into(),
-                client_id: "1234-abc.apps.googleusercontent.com".into(),
-                client_secret: "GOCSPX-secret".into(),
-                refresh_token: "1//refresh".into(),
-                expires,
-                refused,
-                ..Default::default()
-            }),
-            ..Default::default()
-        })
+        .add(gmail(value, expires, refused))
         .unwrap();
+}
+
+fn gmail(value: &str, expires: u64, refused: bool) -> dine::vault::Credential {
+    dine::vault::Credential {
+        name: "gmail".into(),
+        env: "GOOGLE_WORKSPACE_CLI_TOKEN".into(),
+        hosts: vec!["gmail.googleapis.com".into()],
+        headers: vec!["Authorization".into()],
+        value: value.into(),
+        oauth: Some(dine::oauth::Refresh {
+            token_url: "https://oauth2.example/token".into(),
+            client_id: "1234-abc.apps.googleusercontent.com".into(),
+            client_secret: "GOCSPX-secret".into(),
+            refresh_token: "1//refresh".into(),
+            expires,
+            refused,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
 }
 
 fn got_value(f: &Fleet, value: &str) -> bool {
@@ -1932,6 +1960,173 @@ async fn a_worker_fetches_a_refreshed_access_token_it_was_never_told_of() {
         );
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
+}
+
+/// A credential its provider refused stays as it is when a sandbox on a
+/// worker opens it: the control plane does not ask the provider again (a
+/// failed refresh records its error over whatever was stored meanwhile).
+#[tokio::test]
+async fn a_worker_opening_a_refused_credential_asks_its_provider_nothing() {
+    let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let token_url = format!("http://{}/token", l.local_addr().unwrap());
+    let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    tokio::spawn(async move {
+        use tokio::io::AsyncReadExt;
+        while let Ok((mut s, _)) = l.accept().await {
+            // A token request; anything else that knocks is not one.
+            let mut head = [0u8; 5];
+            if s.read_exact(&mut head).await.is_ok() && &head == b"POST " {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+    });
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let f = fleet_env(vec![], |_| {}, |_| {});
+    let mut c = gmail("ya29.old-7f2a", now - 10, true);
+    c.oauth.as_mut().unwrap().token_url = token_url;
+    dine::vault::Vault::on(common::state_db(&f.cp.d.home))
+        .add(c)
+        .unwrap();
+    let id =
+        common::device::new_on_worker(&f, &[PROMPT, "--agent", common::SHELL, "--cred", "gmail"])
+            .await;
+    wait_running(&f.worker.d, &id).await;
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !got_value(&f, "ya29.old-7f2a") {
+        assert!(Instant::now() < deadline, "{}", f.worker.d.log());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(
+        asked.load(std::sync::atomic::Ordering::SeqCst),
+        0,
+        "{}\n--- worker ---\n{}",
+        f.cp.d.log(),
+        f.worker.d.log()
+    );
+}
+
+/// The control plane takes over a joining machine's old state and reloads
+/// what it holds from its database. A schedule saved while that reload is
+/// under way is still there after it, not undone by what the reload read
+/// before the save.
+#[tokio::test]
+async fn a_schedule_saved_during_the_reload_after_an_import_is_kept() {
+    let hold = common::TempDir::new("reload-hold");
+    std::fs::write(hold.join("hold"), b"").unwrap();
+    let env = vec![(
+        "DINE_TEST_RELOAD_HOLD".to_owned(),
+        hold.display().to_string(),
+    )];
+    let f = fleet_env(env, |_| {}, |_| {});
+    let deadline = Instant::now() + Duration::from_secs(60);
+    while !hold.join("held").exists() {
+        assert!(Instant::now() < deadline, "{}", f.cp.d.log());
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // Saved while the reload holds what it read.
+    let (done, saved) = std::sync::mpsc::channel();
+    let home = f.cp.d.home.clone();
+    let save = std::thread::spawn(move || {
+        let o = Command::new(common::BIN)
+            .args([
+                "schedule", "add", "check", "--name", "kept", "--agent", "sh",
+            ])
+            .args(["--no-creds", "--cron", "0 9 * * *"])
+            .env("DINE_HOME", &home)
+            .stdin(Stdio::null())
+            .output()
+            .unwrap();
+        let _ = done.send(());
+        o
+    });
+    // Answered at once while the reload does not stop it, or held until
+    // the reload is done.
+    let _ = saved.recv_timeout(Duration::from_secs(3));
+    std::fs::remove_file(hold.join("hold")).unwrap();
+    let o = save.join().unwrap();
+    assert!(o.status.success(), "{o:?}");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !f.cp.d.log().contains("imported the old state of") {
+        assert!(Instant::now() < deadline, "{}", f.cp.d.log());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let Response::Schedules { schedules, .. } = f.cp.d.request(Request::ScheduleList).await else {
+        panic!()
+    };
+    assert!(
+        schedules.iter().any(|s| s.name == "kept"),
+        "{schedules:?}\n{}",
+        f.cp.d.log()
+    );
+}
+
+/// The control plane sends a run's start again when the worker's answer did
+/// not reach it (the link went quiet under load, though the worker went on).
+/// The worker starts that run once: the second start answers with the
+/// agent of the first and boots nothing.
+#[tokio::test]
+async fn a_run_started_twice_on_a_worker_starts_once() {
+    let lost = common::TempDir::new("lost-answer");
+    let lose = lost.join("lose");
+    let env = vec![
+        ("DINE_SANDBOX_MEMORY".to_owned(), "256M".to_owned()),
+        (
+            "DINE_TEST_LOSE_RUN_START".to_owned(),
+            lose.display().to_string(),
+        ),
+    ];
+    let f = fleet_env(env, |_| {}, |_| {});
+    let machine = f.keys[1].to_string();
+    let o = run(
+        &f.cp.d,
+        &[
+            "schedule",
+            "add",
+            "check",
+            "--name",
+            "once",
+            "--agent",
+            "sh",
+            "--no-creds",
+            "--at",
+            "2099-12-31 09:00",
+            "--machine",
+            &machine,
+        ],
+        "",
+    );
+    assert!(o.status.success(), "{o:?}");
+    let Response::Schedules { schedules, .. } = f.cp.d.request(Request::ScheduleList).await else {
+        panic!()
+    };
+    let id = schedules.into_iter().find(|s| s.name == "once").unwrap().id;
+    std::fs::write(&lose, b"").unwrap();
+    let r =
+        f.cp.d
+            .request(Request::ScheduleRunNow { id: id.clone() })
+            .await;
+    assert_eq!(r, Response::Ok);
+    // Started again after the answer was lost, and running.
+    let deadline = Instant::now() + Duration::from_secs(60);
+    let agent = loop {
+        let Response::Schedules { runs, .. } = f.cp.d.request(Request::ScheduleList).await else {
+            panic!()
+        };
+        let run = runs.into_iter().find(|r| r.schedule == id);
+        if let Some(a) = run.as_ref().and_then(|r| r.agent.clone()) {
+            break a;
+        }
+        assert!(Instant::now() < deadline, "{run:?}\n{}", f.cp.d.log());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    };
+    assert!(!lose.exists(), "the first answer was not lost");
+    let all = f.worker.d.workspaces().await;
+    let ids: Vec<_> = all.iter().map(|w| w.id.clone()).collect();
+    assert_eq!(ids, [agent.workspace], "{}", f.worker.d.log());
 }
 
 /// Whether `r`, as it travels, carries `value`.
@@ -2194,6 +2389,7 @@ async fn a_run_started_on_a_worker_holds_its_credentials_and_the_worker_cannot_i
             delegate: 0,
             browser_profiles: vec![],
             bare: None,
+            github: None,
         },
         when: When::At { at: 1_600_000_000 },
         tz: "Europe/Lisbon".into(),

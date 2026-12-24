@@ -127,6 +127,8 @@ struct Step {
     output: Option<String>,
     /// The machine chosen to run it, which takes it from here.
     machine: Option<String>,
+    /// What it started without, and why (`Run::note`).
+    note: Option<String>,
 }
 
 impl Step {
@@ -138,6 +140,17 @@ impl Step {
             answer: None,
             output: None,
             machine: None,
+            note: None,
+        }
+    }
+
+    /// Agent `agent` of a run started on `machine`, which said `notes`.
+    fn started(agent: AgentId, machine: String, notes: Vec<String>) -> Step {
+        Step {
+            agent: Some(agent),
+            machine: Some(machine),
+            note: (!notes.is_empty()).then(|| notes.join(" ")),
+            ..Step::to(RunStatus::Running, None)
         }
     }
 }
@@ -500,6 +513,7 @@ impl Daemon {
                 r.answer = step.answer.clone().or(r.answer.take());
                 r.output = step.output.clone().or(r.output.take());
                 r.machine = step.machine.clone().or(r.machine.take());
+                r.note = step.note.clone().or(r.note.take());
                 if started {
                     r.started_ms = Some(now_m);
                 }
@@ -549,19 +563,24 @@ impl Daemon {
                         .as_ref()
                         .and_then(|id| self.agent_def(id))
                         .map(Box::new);
-                    self.grant_offer(m, run, s, def.as_deref()).await;
+                    let github = match self.grant_offer(m, run, s, def.as_deref()).await {
+                        Ok(g) => g,
+                        Err(e) => {
+                            return Some(Step::to(RunStatus::Failed, Some(&format!("{e:#}"))));
+                        }
+                    };
                     let req = Request::RunStart {
                         run: Box::new(run.clone()),
                         schedule: Box::new(s.clone()),
                         def,
+                        github,
                     };
                     match self.ask_peer(w, &req).await {
-                        Ok(Response::Created { agent, .. }) => {
-                            return Some(Step {
-                                agent: Some(agent),
-                                machine: Some(m.to_owned()),
-                                ..Step::to(RunStatus::Running, None)
-                            });
+                        Ok(Response::Created { .. }) if answer_lost() => {
+                            Err(anyhow::anyhow!("the answer was lost"))
+                        }
+                        Ok(Response::Created { agent, notes }) => {
+                            return Some(Step::started(agent, m.to_owned(), notes));
                         }
                         // The worker refused it (no room, a bad repository).
                         Ok(Response::Error { message }) => {
@@ -613,17 +632,44 @@ impl Daemon {
         run: Run,
         s: Schedule,
         def: Option<dine_proto::agents::AgentDef>,
+        github: crate::github_limit::Swap,
     ) -> anyhow::Result<Response> {
+        // The control plane sends a person's run once its own list has
+        // them: one this machine's list does not have yet (just started,
+        // or the person just added) takes the control plane's first.
+        if let Some(email) = run.started_by.as_deref().or(s.owner.as_deref())
+            && email != dine_proto::notify::OWNER
+            && self.listed_person(email).is_err()
+        {
+            self.pull_cp_people().await;
+        }
+        // The control plane sends a start again when the answer to the last
+        // did not reach it: one this machine began is not begun twice.
+        let mut started = self.runs_started.lock().await;
+        if let Some(agent) = started
+            .get(&run.id)
+            .filter(|a| self.get(&a.workspace).is_some())
+        {
+            return Ok(Response::Created {
+                agent: agent.clone(),
+                notes: Vec::new(),
+            });
+        }
         let step = match (&s.target.agent_def, def) {
             (Some(_), Some(def)) => self.boot_def_here(&run, &s, &def).await,
             (Some(id), None) => anyhow::bail!("the custom agent {id} was deleted"),
-            (None, _) => self.boot_here(&run, &s).await,
+            (None, _) => self.boot_here(&run, &s, github).await,
         };
         match (step.agent, step.status) {
-            (Some(agent), RunStatus::Running) => Ok(Response::Created {
-                agent,
-                notes: Vec::new(),
-            }),
+            (Some(agent), RunStatus::Running) => {
+                // Only runs whose sandbox is still here can be sent again.
+                started.retain(|_, a| self.get(&a.workspace).is_some());
+                started.insert(run.id.clone(), agent.clone());
+                Ok(Response::Created {
+                    agent,
+                    notes: step.note.into_iter().collect(),
+                })
+            }
             _ => anyhow::bail!(step.message.unwrap_or_else(|| "it did not start".into())),
         }
     }
@@ -752,14 +798,26 @@ impl Daemon {
                 ..Step::to(RunStatus::Queued, None)
             });
         }
-        Some(self.boot_here(run, s).await)
+        let github = match self.run_principal(run, s) {
+            Ok(who) => self.github_of_run(s, &who, false).await,
+            Err(e) => Err(anyhow::anyhow!(e)),
+        };
+        Some(match github {
+            Ok(g) => self.boot_here(run, s, g).await,
+            Err(e) => Step::to(RunStatus::Failed, Some(&format!("{e:#}"))),
+        })
     }
 
-    /// Boots a plain scheduled run's new sandbox on this machine.
-    async fn boot_here(self: &Arc<Self>, run: &Run, s: &Schedule) -> Step {
+    /// Boots a plain scheduled run's new sandbox on this machine, with
+    /// `github` in place of the GitHub connections it would get by default.
+    async fn boot_here(
+        self: &Arc<Self>,
+        run: &Run,
+        s: &Schedule,
+        github: crate::github_limit::Swap,
+    ) -> Step {
         let t = &s.target;
-        let (repos, harness, prompt, credentials, size) =
-            (&t.repos, &t.harness, &t.prompt, &t.credentials, &t.size);
+        let (repos, harness, prompt, size) = (&t.repos, &t.harness, &t.prompt, &t.size);
         let me = self.identity.public().to_string();
         let projects = repos
             .iter()
@@ -783,25 +841,9 @@ impl Daemon {
             Ok(k) => k,
             Err(e) => return Step::to(RunStatus::Failed, Some(&format!("{e:#}"))),
         };
-        // Someone it is shared with runs it with their own credentials,
-        // unless its owner lends its own.
-        let theirs = !self.owns_item(&who, s.owner.as_deref());
-        let lender = || super::lifecycle::Lent {
-            owner: s.owner.clone(),
-        };
-        let (credentials, lent) = match (theirs, s.lend_credentials, credentials) {
-            (true, false, Some(ids)) => {
-                match self.own_credentials(&s.name, ids, s.owner.as_deref(), &who, &known) {
-                    Ok(c) => (Some(c), None),
-                    Err(e) => return Step::to(RunStatus::Failed, Some(&format!("{e:#}"))),
-                }
-            }
-            (true, true, Some(ids)) => match self.lent(s.owner.as_deref(), ids) {
-                Ok(c) => (Some(c), Some(lender())),
-                Err(e) => return Step::to(RunStatus::Failed, Some(&format!("{e:#}"))),
-            },
-            (true, true, None) => (None, Some(lender())),
-            (_, _, c) => (c.clone(), None),
+        let (credentials, lent) = match self.run_credentials(s, &who, &known) {
+            Ok(c) => c,
+            Err(e) => return Step::to(RunStatus::Failed, Some(&format!("{e:#}"))),
         };
         let chrome = match self.chrome_choose_all(&t.browser_profiles, &who).await {
             Ok(c) => c,
@@ -825,16 +867,37 @@ impl Daemon {
                 proof: Some(dine_proto::control::GrantProof::Run {
                     run: run.id.clone(),
                 }),
+                github,
                 ..Default::default()
             },
         ) {
-            Ok((agent, _)) => Step {
-                agent: Some(agent),
-                machine: Some(me),
-                ..Step::to(RunStatus::Running, None)
-            },
+            Ok((agent, notes)) => Step::started(agent, me, notes),
             Err(e) => Step::to(RunStatus::Failed, Some(&format!("{e:#}"))),
         }
+    }
+
+    /// The credentials a run of `s` by `who` names, by vault name (none:
+    /// the defaults of `who`), and who lends them. Someone it is shared
+    /// with runs it with their own, unless its owner lends its own.
+    pub(super) fn run_credentials(
+        &self,
+        s: &Schedule,
+        who: &Principal,
+        known: &[crate::vault::Credential],
+    ) -> anyhow::Result<(Option<Vec<String>>, Option<super::lifecycle::Lent>)> {
+        let theirs = !self.owns_item(who, s.owner.as_deref());
+        let lender = || super::lifecycle::Lent {
+            owner: s.owner.clone(),
+        };
+        Ok(match (theirs, s.lend_credentials, &s.target.credentials) {
+            (true, false, Some(ids)) => {
+                let own = self.own_credentials(&s.name, ids, s.owner.as_deref(), who, known)?;
+                (Some(own), None)
+            }
+            (true, true, Some(ids)) => (Some(self.lent(s.owner.as_deref(), ids)?), Some(lender())),
+            (true, true, None) => (None, Some(lender())),
+            (_, _, c) => (c.clone(), None),
+        })
     }
 
     /// A queued run of a schedule that starts custom agent `id`: on the
@@ -886,11 +949,7 @@ impl Daemon {
             .start_def(def, prompt, s.files.clone(), &who, proof)
             .await
         {
-            Ok((agent, _)) => Step {
-                agent: Some(agent),
-                machine: Some(me),
-                ..Step::to(RunStatus::Running, None)
-            },
+            Ok((agent, notes)) => Step::started(agent, me, notes),
             Err(e) => Step::to(RunStatus::Failed, Some(&format!("{e:#}"))),
         }
     }
@@ -1182,4 +1241,13 @@ impl Daemon {
         let _ = child.kill().await;
         result
     }
+}
+
+/// Tests only: the worker's answer to a run's start counts as lost, once,
+/// while the file `DINE_TEST_LOSE_RUN_START` names exists (it is removed),
+/// as when the link to the worker went quiet after the worker began it.
+fn answer_lost() -> bool {
+    std::env::var_os("DINE_TEST_LOSE_RUN_START")
+        .filter(|_| cfg!(debug_assertions))
+        .is_some_and(|f| std::fs::remove_file(f).is_ok())
 }

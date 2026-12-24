@@ -73,21 +73,41 @@ impl Daemon {
     /// Refreshes every OAuth credential among `names` (all, for `None`)
     /// whose access token expires soon. Returns those refreshed.
     pub(super) async fn refresh_oauth(&self, names: Option<&[String]>) -> Vec<String> {
+        // A part of a GitHub connection that reaches more than the
+        // connection does now is due at once, however long its token lasts.
+        let due = |vault: &[Credential]| -> Vec<Credential> {
+            vault
+                .iter()
+                .filter(|c| names.is_none_or(|n| n.contains(&c.name)))
+                .filter(|c| {
+                    c.oauth.as_ref().is_some_and(|o| o.due(now()))
+                        || (c.value != crate::github_app::NO_TOKEN
+                            && crate::github_limit::outgrown(vault, c).is_some())
+                })
+                .cloned()
+                .collect()
+        };
+        // Nothing to do waits for no other's refresh.
+        if due(&self.vault.list().unwrap_or_default()).is_empty() {
+            return Vec::new();
+        }
         // One refresh at a time, reading the vault after the last one: two at
         // once would send the same refresh token twice, and a provider that
         // rotates them may take reuse as theft and revoke the whole grant.
         let _one = self.oauth_refreshing.lock().await;
-        let due: Vec<Credential> = self
-            .vault
-            .list()
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|c| names.is_none_or(|n| n.contains(&c.name)))
-            .filter(|c| c.oauth.as_ref().is_some_and(|o| o.due(now())))
-            .collect();
+        let vault = self.vault.list().unwrap_or_default();
         let mut done = Vec::new();
-        for c in due {
+        for c in due(&vault) {
             let Some(o) = &c.oauth else { continue };
+            // Whoever asks, and whatever was meant when they did: a part of
+            // a GitHub connection is minted only within its limits now, and
+            // the token it holds, which may reach more, is given up.
+            if let Some(why) = crate::github_limit::outgrown(&vault, &c) {
+                if let Err(e) = self.github_part_outgrown(&c, &why).await {
+                    tracing::error!("giving up {}'s token: {e:#}", c.name);
+                }
+                continue;
+            }
             match refresh(&self.oauth_http, o, now()).await {
                 Ok(fresh) => {
                     let lasts = fresh.expires.saturating_sub(now());
@@ -170,13 +190,16 @@ impl Daemon {
                 .cloned()
                 .collect();
             // The control plane refreshes every OAuth credential near its
-            // expiry: it cannot see which ones workers' sandboxes hold.
+            // expiry: it cannot see which ones workers' sandboxes hold. But
+            // the part of a GitHub connection an agent had goes with it.
+            let idle = self.github_idle_parts();
             let mut held: Vec<String> = self
                 .vault
                 .list()
                 .unwrap_or_default()
                 .into_iter()
                 .filter(|c| c.oauth.as_ref().is_some_and(|o| !o.refused))
+                .filter(|c| !idle.contains(&c.name))
                 .map(|c| c.name)
                 .collect();
             // A connection no sandbox holds is still refreshed daily, so a
@@ -187,7 +210,7 @@ impl Daemon {
                     .list()
                     .unwrap_or_default()
                     .into_iter()
-                    .filter(|c| c.connection.is_some())
+                    .filter(|c| c.connection.is_some() && !idle.contains(&c.name))
                     .filter(|c| {
                         c.oauth
                             .as_ref()
