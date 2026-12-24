@@ -289,7 +289,7 @@ body {
 
 /* ---------- Fields: one per surface ---------- */
 
-/* The sidebar: ember halftone rising from the bottom left, under the fleet card. */
+/* The sidebar: ember halftone in the gap above the fleet card, clear of the profile row's text. */
 #side-nav {
 	isolation: isolate;
 	overflow: hidden;
@@ -299,8 +299,8 @@ body {
 	content: "";
 	position: absolute;
 	z-index: -1;
-	left: -90px;
-	bottom: -110px;
+	left: -110px;
+	bottom: 20px;
 	width: 380px;
 	height: 380px;
 	pointer-events: none;
