@@ -1097,6 +1097,10 @@ export class DemoDine {
 		// &newagent=...: the New agent form against a slow, older or failing machine.
 		const na = param("newagent");
 		if (na === "slow" && (req.op === "presets" || req.op === "cred_list")) return new Promise<never>(() => {});
+		if (this.scenario === "empty") {
+			const none = nothingYet(req);
+			if (none) return none;
+		}
 		if (req.op.startsWith("schedule_")) return demoSchedules(req, [...this.states.values()])!;
 		const chat = await demoChat(req);
 		if (chat) return chat;
@@ -1769,6 +1773,27 @@ function demoHostCalls(row: NetSummaryRow, since: number, now: number, blockedOn
 	}
 	for (let i = 0; i < row.dns; i++) out.push({ ...base(when(i, row.dns, 4)), kind: "dns", qname: host, qtype: "A", rcode: "NOERROR", answers: [ip], dur_ms: 11 } as NetRecord);
 	return out;
+}
+
+/** The empty scenario's answer to a section's list: a first run, nothing in any of them yet. */
+function nothingYet(req: Request): Response | null {
+	switch (req.op) {
+		case "agent_def_list":
+			return { result: "agent_defs", defs: [], warnings: {}, runs: [] };
+		case "schedule_list":
+			return { result: "schedules", schedules: [], runs: [], next: {} };
+		case "artifact_list":
+			return { result: "artifacts", artifacts: [] };
+		case "transcript_list":
+			return { result: "transcripts", transcripts: [] };
+		case "call_list":
+			return { result: "calls", calls: [] };
+		case "approval_list":
+			return { result: "approvals", approvals: [] };
+		case "github_feed":
+			return { result: "github_feed", accounts: [] };
+	}
+	return null;
 }
 
 /** The one code a terminal waits with in the demo (/device?code=WXYZ-2345). */

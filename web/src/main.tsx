@@ -680,7 +680,7 @@ function AgentList({ dine, bulk, leaving, nav, filter, onFilter, onOpen, onNew }
 	const [folded, setFolded] = useState<Set<string>>(new Set());
 	const [renaming, setRenaming] = useState<Group<Row> | null>(null);
 	const [renamingAgent, setRenamingAgent] = useState<Row | null>(null);
-	const [query, setQuery] = useState("");
+	const [query, setQuery] = useState(DEMO_QUERY);
 	const found = shown.filter((r) => matches([subtitle(r), repoOf(r), r.machine.name, status(r).text], query));
 	const groups: Group<Row>[] = byRepo ? groupRows(found, reposOfRow, (r) => (isShell(r.agent.harness) ? null : bucketOf(r)), (r) => (r.workspace.group ? { name: r.workspace.group, owner: r.workspace.owner } : undefined)) : [{ key: "", repos: [], rows: found, counts: { needs: 0, working: 0, idle: 0, stopped: 0 } }];
 	const groupKey = (g: Group<Row>) => g.key;
@@ -1251,6 +1251,10 @@ function Palette({ dine, open, rows: list, lineOf, onClose, onOpen, onNav }: { d
 		</div>
 	);
 }
+
+/** The demo can open the agent list already filtered (&q=), to show a search that matches nothing. Read as the app
+ * loads: the address loses its query once the app settles on a route. */
+const DEMO_QUERY = typeof location !== "undefined" && demoScenario() ? (new URLSearchParams(location.search).get("q") ?? "") : "";
 
 /** First run: the machine's line is drawn, and its first stop is waiting. */
 function Empty({ onNew, machines }: { onNew: () => void; machines: MachineState[] }) {

@@ -137,6 +137,28 @@ test("every machine of the demo reports its OS, and every online one its CPU, me
 	}
 });
 
+// The empty scenario is a first run: every section's list has nothing yet, so each section's empty page shows.
+test("the empty demo has nothing yet in any section", async () => {
+	(globalThis as { location?: unknown }).location = { search: "?usage=still" };
+	const { startDemo } = await import("./demo.ts");
+	const demo = startDemo("empty") as unknown as { states: Map<string, MachineState>; request: Dine["request"] };
+	const m = [...demo.states.values()][0].machine;
+	const lists: [Parameters<Dine["request"]>[1], string, string][] = [
+		[{ op: "agent_def_list" }, "agent_defs", "defs"],
+		[{ op: "schedule_list" }, "schedules", "schedules"],
+		[{ op: "artifact_list" }, "artifacts", "artifacts"],
+		[{ op: "transcript_list" }, "transcripts", "transcripts"],
+		[{ op: "call_list" }, "calls", "calls"],
+		[{ op: "approval_list" }, "approvals", "approvals"],
+		[{ op: "github_feed" }, "github_feed", "accounts"],
+	];
+	for (const [req, result, key] of lists) {
+		const r = (await demo.request(m, req)) as unknown as Record<string, unknown>;
+		assert.equal(r.result, result, req.op);
+		assert.deepEqual(r[key], [], `${req.op} lists nothing`);
+	}
+});
+
 test("answering the demo agent's question moves it from needs you to working, as a real agent's state does", async () => {
 	(globalThis as { location?: unknown }).location = { search: "?usage=still" };
 	const { startDemo } = await import("./demo.ts");
