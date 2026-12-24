@@ -36,11 +36,11 @@ test("a dark ink is held to a tint light enough for the text over it", () => {
 	assert.ok(contrast(text, mean) < contrast(text, paper) - 0.3, "still printed, not left blank");
 });
 
-test("the treatment comes from the address, then the saved one", () => {
+test("the treatment comes from the address, then the saved one, else the ember to teal wash", () => {
 	assert.equal(gradFrom("?demo=agents&grad=37", null, 120), 37);
 	assert.equal(gradFrom("?demo=agents", "12", 120), 12);
 	assert.equal(gradFrom("?grad=999", "12", 120), 12);
-	assert.equal(gradFrom("?grad=x", null, 120), 1);
+	assert.equal(gradFrom("?grad=x", null, 120), 101);
 	assert.equal(gradFrom("?grad=0", null, 120), 0);
 });
 

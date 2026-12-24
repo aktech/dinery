@@ -1,4 +1,4 @@
-// Which noisy gradient the demo shows: ?grad=N in the address, else the one saved, else the first. 0 is the first
+// Which noisy gradient the demo shows: ?grad=N in the address, else the one saved, else 101 (the chosen ember to teal wash). 0 is the first
 // pass's own fields.
 
 const valid = (v: string | null, count: number) => {
@@ -8,5 +8,5 @@ const valid = (v: string | null, count: number) => {
 };
 
 export function gradFrom(search: string, stored: string | null, count: number): number {
-	return valid(new URLSearchParams(search).get("grad"), count) ?? valid(stored, count) ?? 1;
+	return valid(new URLSearchParams(search).get("grad"), count) ?? valid(stored, count) ?? 101;
 }
