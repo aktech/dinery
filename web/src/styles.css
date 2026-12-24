@@ -1419,7 +1419,7 @@ button.tag-pill:focus-visible {
 }
 
 /* The ports a stop serves, as words: the agent screen is where they open. */
-.port-chip {
+.stop-ports {
 	font-weight: var(--weight-regular);
 	white-space: nowrap;
 	color: var(--ink-3);
@@ -5255,7 +5255,7 @@ button.chrome-card:active {
 }
 
 /* The signed-in person on Profile: picture, name and email. */
-.id-card {
+.profile-card {
 	gap: var(--s4);
 }
 

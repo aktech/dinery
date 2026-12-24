@@ -467,7 +467,7 @@ export function StopFace({ s, changed }: { s: StopInfo; changed?: number }) {
 				))}
 				<span class="kind">{s.kindLabel}</span>
 				{ports.length > 0 && (
-					<span class="port-chip" title={ports.map((p) => `:${p}`).join(" ")}>
+					<span class="stop-ports" title={ports.map((p) => `:${p}`).join(" ")}>
 						{ports.slice(0, 3).map((p) => `:${p}`).join(" ")}
 						{ports.length > 3 && ` +${ports.length - 3}`}
 					</span>

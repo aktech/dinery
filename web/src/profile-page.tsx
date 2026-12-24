@@ -115,7 +115,7 @@ export function ProfilePage({ dine }: { dine: Dine }) {
 					{error}
 				</p>
 			)}
-			<div class="panel id-card">
+			<div class="panel profile-card">
 				<div class="id-head">
 					<Face class="id-avatar" image={avatar?.image ?? null} email={me?.email ?? heading} name={named} size={44} />
 					<span class="id-who">
