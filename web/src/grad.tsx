@@ -495,6 +495,7 @@ async function draw(t: Target, scale: number, paper: RGB, text: Text[], own: Tex
 		// A field on the window's picture keys its screens to the window, so its pieces on the page and its cards meet.
 		...(t.fixed ? { ox: t.box.x, oy: t.box.y } : {}),
 		// One strength over the whole field (held to the strictest text on it), so its tone never dips into holes round text.
+		flat: true,
 	});
 	// On light paper the painter gives ink multiplied onto white; as colour and alpha it lies over any ground.
 	if (!dark) {

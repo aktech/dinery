@@ -48,6 +48,8 @@ export type PaintOpts = {
 	/** CSS px rects where text sits, each with its colour and least contrast: the cap applies near these only (`free`
 	 * and `text` are not used for it). Away from every one the field prints at full strength. */
 	busy?: readonly Busy[];
+	/** Continuous tone only: no screen, tooth or fibres, because one even grain lies over the whole page instead. */
+	flat?: boolean;
 	/** Where this surface's top left sits in a larger picture, CSS px: screens, grain and tooth are keyed to the
 	 * picture, so pieces of one field painted on different elements meet without a seam. */
 	ox?: number;
@@ -387,7 +389,12 @@ export function paint(buf: Uint8ClampedArray, pw: number, ph: number, layers: re
 				let c = 0;
 				if (reach[i][gj * gw + gi]) {
 					const t = tones[i](lx, ly);
-					c = cover(l.screen, lx + ox, ly + oy, ix + oix, iy + oiy, picture[i], t, o.seed + i * 31, aa);
+					c = o.flat ? clamp(t) : cover(l.screen, lx + ox, ly + oy, ix + oix, iy + oiy, picture[i], t, o.seed + i * 31, aa);
+				}
+				if (o.flat) {
+					cov[i] = c;
+					any ||= c > 0;
+					continue;
 				}
 				if (l.tooth && c > 0 && hash(ix + oix, iy + oiy, o.seed + i * 7 + 3) < l.tooth) c = 0;
 				const f = fib[i];
