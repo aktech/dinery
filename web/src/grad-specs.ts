@@ -156,8 +156,8 @@ const mezzo = fam("Mezzotint", [
 	{ name: "Sunflower mezzotint", main: [L(I.sun, blob(0.85, 0.12, 720, 520, { wob: 0.6 }), mezz(1.5))], side: [L(I.sun, sideGap(), mezz(1.5))] },
 	{ name: "Pink mezzotint band", main: [L(I.pink, band(0.6, 0.85, 12, 360, 180), mezz(2))], side: [L(I.pink, band(0.5, 0.68, 12, 220, 80), mezz(2))] },
 	{ name: "Lake over pink mezzotint", main: [L(I.lake, blob(1, 0, 560, 420, { wob: 0.6 }), mezz(2), { k: 0.8 }), L(I.pink, blob(0.92, 0.22, 420, 320, { seed: 6, wob: 0.6 }), mezz(2), { dx: 4, dy: 3 })], side: [L(I.pink, sideGap(), mezz(2)), L(I.lake, blob(0.1, 0.62, 160, 130), mezz(2))] },
-	{ name: "Ochre ground", main: [L(I.ochre, max(flat(0.3), ramp(35, 0.4, 1)), mezz(2.5), { k: 0.9 })], side: [L(I.ochre, max(flat(0.3), sideGap()), mezz(2.5))] },
-	{ name: "Purple vignette", main: [L(I.purple, vignette(0.62, 0.66), mezz(2))], side: [L(I.purple, edge("left", 90, 40), mezz(2), { k: 0.8 })] },
+	{ name: "Ochre ground", main: [L(I.ochre, max(flat(0.16), ramp(35, 0.5, 1.1)), mezz(1.6))], side: [L(I.ochre, max(flat(0.16), sideGap()), mezz(1.6))] },
+	{ name: "Purple vignette", main: [L(I.purple, vignette(0.72, 0.74, 0.45), mezz(2))], side: [L(I.purple, edge("left", 60, 30), mezz(2), { k: 0.8 })] },
 ]);
 
 // ---------- D. Halftone: amplitude dots on a rotated screen ----------
@@ -177,7 +177,7 @@ const halftone = fam("Halftone", [
 // ---------- E. Line screens: ruled, crossed and engraved ----------
 const lined = fam("Line screen", [
 	{ name: "Ember 45 rule", main: [L(I.ember, blob(1, 1, 660, 500, { wob: 0.4 }), lines(6, 45))], side: [L(I.ember, sideGap(), lines(6, 45))] },
-	{ name: "Teal verticals", main: [L(I.teal, edge("right", 400, 100), lines(5, 90))], side: [L(I.teal, sideGap(), lines(5, 90))] },
+	{ name: "Teal slant rule", main: [L(I.teal, edge("right", 420, 160), lines(5, -62))], side: [L(I.teal, sideGap(), lines(5, -62))] },
 	{ name: "Ruled ochre", main: [L(I.ochre, edge("top", 320, 140), lines(6, 0))], side: [L(I.ochre, sideGap(), lines(6, 0))] },
 	{ name: "Pink engraving", main: [L(I.pink, blob(0, 1, 640, 480, { wob: 0.5 }), lines(5, -20, 2.5))], side: [L(I.pink, sideGap(), lines(5, -20, 2.5))] },
 	{ name: "Federal crosshatch", main: [L(I.fed, blob(1, 0, 620, 480, { wob: 0.5 }), hatch(6, 45))], side: [L(I.fed, sideGap(), hatch(6, 45))] },
@@ -223,17 +223,18 @@ const overprint = fam("Riso overprint", [
 
 // ---------- H. Paper fibre and speckle ----------
 const fibre = fam("Fibre and speckle", [
-	{ name: "Ember fleck", main: [L(I.ember, max(flat(0.08), blob(1, 0, 540, 420, { wob: 0.6 })), speck(), { fibres: 2 })], side: [L(I.ember, max(flat(0.08), sideGap()), speck(), { fibres: 2 })] },
-	{ name: "Blue fibre", main: [L(I.blue, max(flat(0.06), edge("bottom", 300, 120)), speck(1.1), { fibres: 6 })], side: [L(I.blue, max(flat(0.06), sideGap()), speck(1.1), { fibres: 6 })] },
-	{ name: "Pink confetti", main: [L(I.pink, max(flat(0.12), blob(0, 1, 520, 420)), speck(1.8))], side: [L(I.pink, max(flat(0.12), sideGap()), speck(1.8))] },
-	{ name: "Green flecks", main: [L(I.green, max(flat(0.06), edge("right", 320, 140)), speck(1.4), { fibres: 3 })], side: [L(I.green, max(flat(0.06), sideGap()), speck(1.4), { fibres: 3 })] },
-	{ name: "Kraft", main: [L(I.ochre, flat(0.32), speck(1), { fibres: 5 }), L(I.press, flat(0.025), speck(1.3))], side: [L(I.ochre, flat(0.36), speck(1), { fibres: 5 }), L(I.press, flat(0.025), speck(1.3))] },
+	{ name: "Ember fleck", main: [L(I.ember, max(flat(0.02), blob(1, 0, 540, 420, { wob: 0.6 })), speck(), { fibres: 4 })], side: [L(I.ember, max(flat(0.02), sideGap()), speck(), { fibres: 4 })] },
+	{ name: "Blue fibre", main: [L(I.blue, max(flat(0.012), edge("bottom", 300, 120)), speck(1.1), { fibres: 10 })], side: [L(I.blue, max(flat(0.012), sideGap()), speck(1.1), { fibres: 10 })] },
+	{ name: "Pink confetti", main: [L(I.pink, max(flat(0.02), blob(0, 1, 560, 460)), speck(1.8))], side: [L(I.pink, max(flat(0.02), sideGap()), speck(1.8))] },
+	{ name: "Green flecks", main: [L(I.green, max(flat(0.015), edge("right", 340, 140)), speck(1.4), { fibres: 5 })], side: [L(I.green, max(flat(0.015), sideGap()), speck(1.4), { fibres: 5 })] },
+	{ name: "Kraft", main: [L(I.ochre, max(flat(0.13), ramp(30, 0.5, 1.15)), grain(0.5), { fibres: 12 }), L(I.press, flat(0.01), speck(1.1))], side: [L(I.ochre, max(flat(0.16), sideGap()), grain(0.5), { fibres: 12 }), L(I.press, flat(0.01), speck(1.1))] },
 	{ name: "Teal fibre corner", main: [L(I.teal, blob(1, 1, 560, 440, { wob: 0.6 }), speck(1.2), { fibres: 8 })], side: [L(I.teal, sideGap(), speck(1.2), { fibres: 8 })] },
 	{ name: "Purple speckle band", main: [L(I.purple, band(0.5, 0.06, 4, 260, 120), speck(1.3), { fibres: 3 })], side: [L(I.purple, band(0.5, 0.7, 4, 200), speck(1.3), { fibres: 3 })] },
-	{ name: "Pink and teal flecks", main: [L(I.pink, max(flat(0.07), blob(1, 0, 480, 380)), speck(1.4)), L(I.teal, max(flat(0.05), blob(0, 1, 480, 380)), speck(1.4))], side: [L(I.pink, max(flat(0.07), sideGap()), speck(1.4)), L(I.teal, flat(0.05), speck(1.4))] },
-	{ name: "Newsprint", main: [L(I.press, flat(0.05), speck(1.1), { fibres: 3 }), L(I.ember, blob(1, 0, 480, 380, { wob: 0.6 }), speck(1.1))], side: [L(I.press, flat(0.05), speck(1.1), { fibres: 3 }), L(I.ember, sideGap(), speck(1.1))] },
-	{ name: "Sunflower fibres", main: [L(I.sun, max(flat(0.14), blob(0.9, 0.1, 620, 460)), speck(1.2), { fibres: 10 })], side: [L(I.sun, max(flat(0.16), sideGap()), speck(1.2), { fibres: 10 })] },
+	{ name: "Pink and teal flecks", main: [L(I.pink, max(flat(0.02), blob(1, 0, 480, 380)), speck(1.4)), L(I.teal, max(flat(0.012), blob(0, 1, 480, 380)), speck(1.4))], side: [L(I.pink, max(flat(0.02), sideGap()), speck(1.4)), L(I.teal, flat(0.012), speck(1.4))] },
+	{ name: "Newsprint", main: [L(I.press, flat(0.012), speck(1.1)), L(I.ember, blob(1, 0, 480, 380, { wob: 0.6 }), speck(1.1), { fibres: 4 })], side: [L(I.press, flat(0.012), speck(1.1)), L(I.ember, sideGap(), speck(1.1), { fibres: 4 })] },
+	{ name: "Sunflower fibres", main: [L(I.sun, max(flat(0.05), blob(0.9, 0.1, 620, 460)), speck(1.2), { fibres: 14 })], side: [L(I.sun, max(flat(0.05), sideGap()), speck(1.2), { fibres: 14 })] },
 ]);
+
 
 // ---------- I. Aurora bands ----------
 const aurora = fam("Aurora", [

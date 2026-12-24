@@ -259,9 +259,13 @@ export function paint(buf: Uint8ClampedArray, pw: number, ph: number, layers: re
 	const free = o.free ?? [];
 	// A screen prints whole dots of ink: where a dot is too dark (or, on dark paper, too light) for the text over it,
 	// the eye sees noise in the letters whatever the mean, so such an ink keeps to a light tint where text can sit.
-	const lim = inks.map((k) => {
-		const pc = contrast(o.text, mix(o.paper, [k], [1], o.dark));
-		return pc < 3 ? 0.08 : pc < 4.5 ? 0.18 : 1;
+	// A random (frequency) screen is busier behind letters than a regular one, and both more than fine grain.
+	const lim = layers.map((l, i) => {
+		const pc = contrast(o.text, mix(o.paper, [inks[i]], [1], o.dark));
+		if (pc < 3) return 0.05;
+		if (pc < 4.5) return 0.14;
+		const k = l.screen.kind;
+		return k === "grain" ? 0.7 : k === "dots" || k === "lines" || k === "hatch" || k === "rings" ? 0.5 : 0.35;
 	});
 	for (let p = 0; p < gw * gh; p++) {
 		let any = false;
@@ -374,9 +378,9 @@ function fibres(pw: number, ph: number, scale: number, w: number, h: number, ton
 	for (let f = 0; f < count; f++) {
 		const x0 = hash(f, 1, seed) * w, y0 = hash(f, 2, seed) * h;
 		const t = tone(x0, y0);
-		if (hash(f, 3, seed) > t * 1.6) continue;
-		const len = 6 + hash(f, 4, seed) * 16, a0 = hash(f, 5, seed) * Math.PI * 2, bend = (hash(f, 6, seed) - 0.5) * 2.4;
-		const wid = (0.35 + hash(f, 7, seed) * 0.4) * scale;
+		if (t <= 0 || hash(f, 3, seed) > Math.min(1, t * 12)) continue;
+		const len = 8 + hash(f, 4, seed) * 20, a0 = hash(f, 5, seed) * Math.PI * 2, bend = (hash(f, 6, seed) - 0.5) * 2.4;
+		const wid = (0.45 + hash(f, 7, seed) * 0.5) * scale;
 		const steps = Math.ceil(len * scale * 2);
 		for (let s = 0; s <= steps; s++) {
 			const u = s / steps, a = a0 + bend * u;

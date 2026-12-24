@@ -33,7 +33,7 @@ test("a dark ink is held to a tint light enough for the text over it", () => {
 		return (s / (w * h)) * paper[c];
 	}) as unknown as RGB;
 	assert.ok(contrast(text, mean) >= 6, `${contrast(text, mean)}`);
-	assert.ok(contrast(text, mean) < contrast(text, paper) - 1, "still printed, not left blank");
+	assert.ok(contrast(text, mean) < contrast(text, paper) - 0.3, "still printed, not left blank");
 });
 
 test("the treatment comes from the address, then the saved one", () => {
