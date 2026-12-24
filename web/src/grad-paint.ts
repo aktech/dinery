@@ -214,7 +214,8 @@ function cover(sc: Screen, x: number, y: number, ix: number, iy: number, tone: T
 					const cx = gx + ox, cy = gy + oy;
 					const h = hash(cx, cy, seed + 11);
 					const tc = tone((cx + 0.5) * s, (cy + 0.5) * s);
-					if (h > tc * 0.9) continue;
+					// Droplets thin out fast where the tone is light: a stray one is a blot in the text.
+					if (h > tc * tc * 1.3) continue;
 					const r = s * (0.25 + 0.75 * hash(cx, cy, seed + 12) ** 2) * 0.9;
 					const px = (cx + hash(cx, cy, seed + 13)) * s, py = (cy + hash(cx, cy, seed + 14)) * s;
 					const d = Math.hypot(x - px, y - py);
@@ -245,12 +246,16 @@ const FEATHER = 70;
 export function paint(buf: Uint8ClampedArray, pw: number, ph: number, layers: readonly Layer[], o: PaintOpts) {
 	const w = pw / o.scale, h = ph / o.scale;
 	const gw = Math.ceil(w / STEP) + 2, gh = Math.ceil(h / STEP) + 2;
-	const inks = layers.map((l) => hex(l.ink));
+	// On dark stock an ink prints a little dull and thin: it sinks into the paper instead of glowing on it.
+	const inks = layers.map((l) => {
+		const k = hex(l.ink);
+		return (o.dark ? [0, 1, 2].map((j) => k[j] * 0.8 + o.paper[j] * 0.2) : k) as unknown as RGB;
+	});
 	const n = layers.length;
 	// Tone on a coarse grid, then the cap.
 	const grid = layers.map((l) => {
 		const g = new Float32Array(gw * gh);
-		const k = l.k ?? 1;
+		const k = (l.k ?? 1) * (o.dark ? 0.8 : 1);
 		for (let j = 0; j < gh; j++)
 			for (let i = 0; i < gw; i++) g[j * gw + i] = clamp(l.shape(i * STEP - (l.dx ?? 0), j * STEP - (l.dy ?? 0), w, h) * k);
 		return g;
@@ -265,7 +270,7 @@ export function paint(buf: Uint8ClampedArray, pw: number, ph: number, layers: re
 		if (pc < 3) return 0.05;
 		if (pc < 4.5) return 0.14;
 		const k = l.screen.kind;
-		return k === "grain" ? 0.7 : k === "dots" || k === "lines" || k === "hatch" || k === "rings" ? 0.5 : 0.35;
+		return k === "grain" ? 0.7 : k === "dots" || k === "lines" || k === "hatch" || k === "rings" ? 0.5 : 0.25;
 	});
 	for (let p = 0; p < gw * gh; p++) {
 		let any = false;

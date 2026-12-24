@@ -258,7 +258,7 @@ const sunset = fam("Sunset horizon", [
 		side: [L(I.sun, horizon(0.5, 1, 40), grain()), L(I.orange, horizon(0.7, 1.05, 40, 7), grain()), L(I.pink, horizon(0.86, 1.12, 40, 9), grain())],
 	},
 	{ name: "Dither sunset", main: [L(I.sun, horizon(0.45, 1, 0), bayer(8, 2)), L(I.red, horizon(0.75, 1.1, 0), bayer(8, 2))], side: [L(I.sun, horizon(0.5, 1), bayer(8, 2)), L(I.red, horizon(0.78, 1.1), bayer(8, 2))] },
-	{ name: "Halftone sun on the line", main: [L(I.red, disc(0.78, 0.74, 150, 1, 0.5), dots(6, 45)), L(I.sun, horizon(0.6, 1, 0), lines(5, 0))], side: [L(I.red, disc(0.5, 0.74, 60, 1, 0.5), dots(5, 45)), L(I.sun, horizon(0.62, 1), lines(5, 0))] },
+	{ name: "Halftone sun on the line", main: [L(I.red, disc(0.92, 0.6, 84, 1, 0.5), dots(6, 45)), L(I.sun, horizon(0.6, 1, 0), lines(5, 0))], side: [L(I.red, disc(0.5, 0.74, 60, 1, 0.5), dots(5, 45)), L(I.sun, horizon(0.62, 1), lines(5, 0))] },
 	{ name: "Dusk stipple", main: [L(I.purple, horizon(0.4, 1.0, 80), stip(), { k: 0.7 }), L(I.pink, horizon(0.62, 1.05, 90, 3), stip()), L(I.orange, horizon(0.82, 1.1, 90, 4), stip())], side: [L(I.purple, horizon(0.45, 1), stip(), { k: 0.7 }), L(I.pink, horizon(0.66, 1.05), stip()), L(I.orange, horizon(0.84, 1.1), stip())] },
 	{ name: "Teal dawn", main: [L(I.aqua, horizon(0.45, 1, 80), grain()), L(I.mint, horizon(0.65, 1.05, 80, 4), grain()), L(I.sun, horizon(0.85, 1.1, 80, 6), grain())], side: [L(I.aqua, horizon(0.5, 1), grain()), L(I.mint, horizon(0.7, 1.05), grain()), L(I.sun, horizon(0.86, 1.1), grain())] },
 	{ name: "Desert mezzotint", main: [L(I.ochre, horizon(0.4, 1, 120), mezz(2)), L(I.orange, horizon(0.7, 1.05, 140, 3), mezz(2)), L(I.burgundy, horizon(0.9, 1.15, 140, 5), mezz(2))], side: [L(I.ochre, horizon(0.5, 1), mezz(2)), L(I.orange, horizon(0.72, 1.05), mezz(2)), L(I.burgundy, horizon(0.9, 1.15), mezz(2))] },
@@ -278,13 +278,13 @@ const sprayed = fam("Spray paint", [
 	{ name: "Blue mist", main: [L(I.blue, blob(0, 1, 640, 520, { wob: 0.6 }), spray(1.5), { k: 0.8 })], side: [L(I.blue, sideGap(), spray(1.5), { k: 0.8 })] },
 	{ name: "Purple spray cloud", main: [L(I.purple, times(cloud(220, 0.4, 0.75), blob(0.8, 0.3, 760, 620)), spray())], side: [L(I.purple, times(cloud(160, 0.4, 0.7, 5), sideGap()), spray())] },
 	{ name: "Sunflower drift", main: [L(I.sun, ribbon(0.2, 80, 220, 1, 150), spray(3))], side: [L(I.sun, ribbon(0.7, 40, 70, 1, 80), spray(3))] },
-	{ name: "Red stencil", main: [L(I.red, max(disc(0.82, 0.28, 140, 1, 0.8), scaleBy(blob(0.82, 0.28, 300, 300), 0.5)), spray(2))], side: [L(I.red, max(disc(0.5, 0.68, 56, 1, 0.8), scaleBy(blob(0.5, 0.68, 120), 0.5)), spray(2))] },
+	{ name: "Red stencil", main: [L(I.red, max(disc(0.92, 0.3, 84, 1, 0.8), scaleBy(blob(0.92, 0.3, 190, 190), 0.5)), spray(2))], side: [L(I.red, max(disc(0.5, 0.68, 56, 1, 0.8), scaleBy(blob(0.5, 0.68, 120), 0.5)), spray(2))] },
 	{ name: "Mint airbrush", main: [L(I.mint, blob(0.5, 1.1, 1000, 420, { wob: 0.4 }), spray(1.8)), L(I.lake, blob(0.5, 1.15, 700, 220), spray(1.8), { k: 0.7 })], side: [L(I.mint, horizon(0.5, 1), spray(1.8)), L(I.lake, horizon(0.8, 1.1), spray(1.8), { k: 0.7 })] },
 ]);
 
 // ---------- L. Per surface: every page its own ink, screen and shape ----------
 const VIEWS = ["chat", "list", "hosts", "network", "artifacts", "artifact", "schedules", "workflows", "transcripts", "github", "new", "config", "profile"];
-const SCREENS: Screen[] = [dots(8, 15), stip(1.3), mezz(2), lines(6, 45), bayer(8, 2), grain(1), spray(2.4), dots(6, 60, "diamond"), lines(5, 90), speck(1.3)];
+const SCREENS: Screen[] = [dots(8, 15), stip(1.3), mezz(2), lines(6, 45), bayer(8, 2), grain(1), spray(2.4), dots(6, 60, "diamond"), lines(5, -30), speck(1.3)];
 const PLACES: ((k: number) => Shape)[] = [
 	() => blob(1, 0, 600, 460, { wob: 0.5 }),
 	() => blob(0, 1, 620, 460, { wob: 0.5 }),
