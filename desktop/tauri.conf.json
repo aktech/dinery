@@ -1,6 +1,6 @@
 {
   "productName": "dine",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "identifier": "io.github.aktech.dine",
   "build": {
     "frontendDist": "dist"
