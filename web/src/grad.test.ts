@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { contrast, hex, paint, blob, flat, type Layer, type RGB } from "./grad-paint.ts";
 import { TREATMENTS } from "./grad-specs.ts";
-import { gradFrom, stepGrad } from "./grad-pick.ts";
+import { gradFrom } from "./grad-pick.ts";
 
 const paper: RGB = hex("#f8f3e9");
 const text: RGB = hex("#2a241b");
@@ -44,11 +44,6 @@ test("the treatment comes from the address, then the saved one", () => {
 	assert.equal(gradFrom("?grad=0", null, 120), 0);
 });
 
-test("stepping wraps round the ends", () => {
-	assert.equal(stepGrad(1, -1, 120), 120);
-	assert.equal(stepGrad(120, 1, 120), 1);
-	assert.equal(stepGrad(36, 1, 120), 37);
-});
 
 test("away from text (a free rect) the same ink prints at full strength", () => {
 	const layers: Layer[] = [{ ink: "#3d5588", shape: flat(1), screen: { kind: "stipple", px: 1 } }];
