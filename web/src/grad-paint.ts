@@ -270,7 +270,7 @@ export function paint(buf: Uint8ClampedArray, pw: number, ph: number, layers: re
 		if (pc < 3) return 0.05;
 		if (pc < 4.5) return 0.14;
 		const k = l.screen.kind;
-		return k === "grain" ? 0.7 : k === "dots" || k === "lines" || k === "hatch" || k === "rings" ? 0.5 : 0.25;
+		return k === "grain" ? 0.7 : k === "dots" || k === "lines" || k === "hatch" || k === "rings" ? 0.5 : 0.18;
 	});
 	for (let p = 0; p < gw * gh; p++) {
 		let any = false;
@@ -383,7 +383,8 @@ function fibres(pw: number, ph: number, scale: number, w: number, h: number, ton
 	for (let f = 0; f < count; f++) {
 		const x0 = hash(f, 1, seed) * w, y0 = hash(f, 2, seed) * h;
 		const t = tone(x0, y0);
-		if (t <= 0 || hash(f, 3, seed) > Math.min(1, t * 12)) continue;
+		// Few or none where the tone is a faint tint (behind text), every one where the ink is solid.
+		if (hash(f, 3, seed) > (t - 0.03) * 8) continue;
 		const len = 8 + hash(f, 4, seed) * 20, a0 = hash(f, 5, seed) * Math.PI * 2, bend = (hash(f, 6, seed) - 0.5) * 2.4;
 		const wid = (0.45 + hash(f, 7, seed) * 0.5) * scale;
 		const steps = Math.ceil(len * scale * 2);
