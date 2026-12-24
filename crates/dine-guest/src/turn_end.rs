@@ -18,10 +18,19 @@ use dine_proto::AgentStatus;
 /// message comes from the hook (`last_assistant_message`, Gemini CLI's
 /// `prompt_response`, Codex's `last-assistant-message`), else from the
 /// transcript it names (`transcript_path`, Claude Code's format).
+/// Claude Code's `Interrupt` (the person pressed Esc mid-turn) and
+/// `StopFailure` (an API error ended it), which run in place of `Stop`,
+/// are idle: that turn asked the person nothing.
 pub fn status(hook: &str) -> AgentStatus {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(hook) else {
         return AgentStatus::Idle;
     };
+    if matches!(
+        v["hook_event_name"].as_str(),
+        Some("Interrupt" | "StopFailure")
+    ) {
+        return AgentStatus::Idle;
+    }
     if v["background_tasks"]
         .as_array()
         .is_some_and(|t| !t.is_empty())

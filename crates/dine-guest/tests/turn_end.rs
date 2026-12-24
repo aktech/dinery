@@ -234,3 +234,38 @@ fn reads_pis_newest_session_file_for_the_agents_folder() {
     .unwrap();
     assert_eq!(dine_guest::turn_end::pi(&home, cwd), Some(Idle));
 }
+
+/// Claude Code runs `Interrupt` in place of `Stop` when the person presses
+/// Esc (or Stop in the app) mid-turn, and `StopFailure` when an API error
+/// ends the turn. Neither turn asks the person anything, whatever the
+/// transcript's last text says: the interrupt can run before Claude Code
+/// writes "[Request interrupted by user]" after a half-written question,
+/// and an error's text is the error. The agent is idle and takes the next
+/// message. Inputs as Claude Code 2.1.352 hands them over.
+#[test]
+fn an_interrupted_or_failed_claude_turn_is_idle() {
+    let dir = std::env::temp_dir().join(format!("dine-turn-cut-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("s-1.jsonl");
+    let lines = [
+        serde_json::json!({"type": "user", "timestamp": "2026-12-01T09:00:00.000Z",
+            "message": {"role": "user", "content": "render cut 3"}}),
+        serde_json::json!({"type": "assistant", "message": {"role": "assistant",
+            "content": [{"type": "text", "text": "Rendered. Should I upload it?"}]}}),
+    ];
+    let text: String = lines.iter().map(|l| format!("{l}\n")).collect();
+    std::fs::write(&path, text).unwrap();
+    let interrupt = serde_json::json!({
+        "session_id": "s-1", "transcript_path": path, "hook_event_name": "Interrupt",
+        "source": "user", "reason": "stop", "via": "terminal",
+    });
+    let failure = serde_json::json!({
+        "session_id": "s-1", "transcript_path": path, "hook_event_name": "StopFailure",
+        "error": "rate_limit", "last_assistant_message": "API Error: 429 Shall I retry?",
+    });
+    // The same transcript as a Stop's still waits for the person.
+    let stop = serde_json::json!({"hook_event_name": "Stop", "transcript_path": path});
+    assert_eq!(status(&stop.to_string()), NeedsInput);
+    assert_eq!(status(&interrupt.to_string()), Idle);
+    assert_eq!(status(&failure.to_string()), Idle);
+}
