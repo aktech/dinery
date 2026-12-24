@@ -7988,6 +7988,11 @@ form.form > .field {
 	margin-left: auto;
 }
 
+/* A pull request's number has no words to shorten: cut, #88 would read #8. */
+.foot-item.foot-pull {
+	flex: none;
+}
+
 /* Shown while the keyboard is elsewhere on the agent screen: I takes it back. Hidden, not removed, so the footer never moves. */
 .foot-jump {
 	flex: none;

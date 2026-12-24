@@ -522,7 +522,7 @@ export function AgentPull({ dine, row }: { dine: Dine; row: Row }) {
 	const it = pullOf(row, useGithub(dine).feeds)?.item;
 	if (!it) return null;
 	return (
-		<span class="foot-item">
+		<span class="foot-item foot-pull">
 			<Link to={pr(it)} class="foot-link gh-foot" label={`Pull request #${it.number}: ${it.title}`}>
 				<Icon.pull size={13} />#{it.number}
 			</Link>
