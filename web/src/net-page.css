@@ -551,7 +551,7 @@ th.sorted .net-sort > svg {
 }
 
 /* The details panel: the row's host and where, its facts, then each call with its time, newest first. */
-.net-detail {
+.net-drawer {
 	position: fixed;
 	top: 0;
 	right: 0;
@@ -565,10 +565,10 @@ th.sorted .net-sort > svg {
 	overflow-y: auto;
 	background: var(--surface);
 	box-shadow: inset 1px 0 0 var(--line-strong), -24px 0 60px -20px rgb(0 0 0 / 0.6);
-	animation: net-detail-in 220ms var(--m-out, ease-out);
+	animation: net-drawer-in 220ms var(--m-out, ease-out);
 }
 
-@keyframes net-detail-in {
+@keyframes net-drawer-in {
 	from {
 		transform: translateX(24px);
 		opacity: 0;
@@ -576,32 +576,32 @@ th.sorted .net-sort > svg {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.net-detail {
+	.net-drawer {
 		animation: none;
 	}
 }
 
-.net-detail-head {
+.net-drawer-head {
 	display: flex;
 	align-items: flex-start;
 	justify-content: space-between;
 	gap: var(--s3);
 }
 
-.net-detail-head h2 {
+.net-drawer-head h2 {
 	margin: 0;
 	font-size: var(--fs-lg);
 	font-weight: var(--weight-medium);
 	overflow-wrap: anywhere;
 }
 
-.net-detail-head p {
+.net-drawer-head p {
 	margin: 4px 0 0;
 	color: var(--ink-3);
 	font-size: var(--fs-sm);
 }
 
-.net-detail-facts {
+.net-drawer-facts {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
 	gap: 1px;
@@ -612,23 +612,23 @@ th.sorted .net-sort > svg {
 	box-shadow: inset 0 0 0 var(--seam) var(--line-strong);
 }
 
-.net-detail-facts > div {
+.net-drawer-facts > div {
 	padding: 12px 14px;
 	background: var(--surface-2);
 }
 
-.net-detail-facts dt {
+.net-drawer-facts dt {
 	color: var(--ink-3);
 	font-size: var(--fs-2xs);
 }
 
-.net-detail-facts dd {
+.net-drawer-facts dd {
 	margin: 4px 0 0;
 	font-size: var(--fs-sm);
 	font-variant-numeric: tabular-nums;
 }
 
-.net-detail-facts .bad dd {
+.net-drawer-facts .bad dd {
 	color: var(--danger);
 }
 

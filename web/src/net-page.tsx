@@ -374,8 +374,8 @@ function NetDetail({ dine, row, since, words, sandboxOf, onClose }: { dine: Dine
 	const counted = row.requests + row.conns + row.dns + row.blocked;
 	const where = [row.sandbox ? (sb ? title(sb) : row.sandbox) : plural(row.sandboxes, "sandbox", "sandboxes"), row.machine || "several machines"].join(" on ");
 	return (
-		<aside class="net-detail" role="dialog" aria-label={`Calls to ${row.host || "these hosts"}`}>
-			<header class="net-detail-head">
+		<aside class="net-drawer" role="dialog" aria-label={`Calls to ${row.host || "these hosts"}`}>
+			<header class="net-drawer-head">
 				<div>
 					<h2>{row.host || plural(row.hosts, "host", "hosts")}</h2>
 					<p>{where}</p>
@@ -384,7 +384,7 @@ function NetDetail({ dine, row, since, words, sandboxOf, onClose }: { dine: Dine
 					<Icon.close size={18} />
 				</button>
 			</header>
-			<dl class="net-detail-facts">
+			<dl class="net-drawer-facts">
 				<div>
 					<dt>First call</dt>
 					<dd>{got?.first_ms ? clock(got.first_ms, now) : "…"}</dd>
