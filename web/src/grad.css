@@ -80,3 +80,33 @@ html.grad .fleet-card::before {
 html.grad .shell-body :is(.tbl-search, .ag-arrange) {
 	background: var(--field);
 }
+
+/* A phone: the bar spans the width and wraps, never pushing the page sideways. */
+@media (max-width: 700px) {
+	.grad-bar {
+		left: calc(8px + var(--safe-l, 0px));
+		right: calc(8px + var(--safe-r));
+		bottom: calc(8px + var(--safe-b));
+		flex-wrap: wrap;
+		justify-content: space-between;
+	}
+
+	.grad-place {
+		flex: 1 1 100%;
+		max-width: none;
+		padding: 4px 8px;
+		font-size: 12px;
+	}
+
+	.grad-tex {
+		flex: 1 1 100%;
+		justify-content: space-between;
+		border-left: 0;
+		border-top: 1.5px solid var(--line-strong);
+		padding: 2px 0 0;
+	}
+
+	.grad-name {
+		min-width: 0;
+	}
+}

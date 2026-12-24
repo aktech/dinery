@@ -3,7 +3,7 @@
 // them, the inks; the rule gives the place, the shape and, for the semantic rules, the inks. This file is the pure
 // part (sections, statuses, the shortlist, dressing a texture); grad.tsx finds the places in the page.
 
-import { cloud, times, type Layer, type Screen, type Shape } from "./grad-paint.ts";
+import { type Layer, type Screen, type Shape } from "./grad-paint.ts";
 import { INK } from "./grad-specs.ts";
 
 export type Place = { name: string; rule: string };
@@ -81,14 +81,15 @@ export function stepIn(list: readonly number[], n: number, d: number): number {
 
 const clampReg = (v: number | undefined) => (v === undefined ? undefined : Math.max(-8, Math.min(8, v)));
 
-/** A texture's layers put in a placement's shape: the first ink fills it, the others pool in patches inside it,
- * each keeping its screen, strength and tooth; off register by a few px at most. `inks` (cycled) replace the
+/** A texture's layers put in a placement's shape: every ink fills exactly that shape (no patches of its own, so
+ * colour is only ever where the rule puts it), each keeping its screen, strength and tooth; off register by a few
+ * px at most. `inks` (cycled) replace the
  * texture's own. */
 export function dress(base: readonly Layer[], shape: Shape, inks?: readonly string[]): Layer[] {
 	return base.map((l, i) => ({
 		...l,
 		ink: inks ? inks[i % inks.length] : l.ink,
-		shape: i === 0 ? shape : times(shape, cloud(170 + i * 40, 0.38, 0.72, 40 + i)),
+		shape,
 		dx: clampReg(l.dx),
 		dy: clampReg(l.dy),
 	}));

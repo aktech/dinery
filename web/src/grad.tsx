@@ -5,7 +5,7 @@
 // address open one; the choice is kept in this browser.
 
 import { useEffect, useState } from "preact/hooks";
-import { blob, contrast, edge, fbm, horizon, hex, luminance, max, paint, scaleBy, smooth, type Busy, type Layer, type RGB, type Shape } from "./grad-paint";
+import { blob, contrast, edge, horizon, hex, luminance, max, paint, scaleBy, smooth, type Busy, type Layer, type RGB, type Shape } from "./grad-paint";
 import { TREATMENTS } from "./grad-specs";
 import { gradFrom } from "./grad-pick";
 import { PLACES, SECTION_INKS, SHORTLIST, STATUS_PRINT, capTarget, dress, placeFrom, sectionOf, shift, statusOf, stepIn } from "./grad-place";
@@ -64,6 +64,9 @@ type Target = {
 	layers: Layer[];
 	/** The first pass's own options (placement 0): paper and text from tokens, the cap off in its free gutters. */
 	legacy?: { paper: string; text: string; target: number; free: Rect[] };
+	/** Targets in one group print at one strength (held to the strictest text on any of them), so a field split
+	 * across elements shows no seam. */
+	group?: string;
 };
 
 const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -224,12 +227,12 @@ function masthead(n: number): Target[] {
 	if (!main) return [];
 	const inks = SECTION_INKS[sectionOf(main.dataset.view ?? "")];
 	const W = main.clientWidth;
-	const band = edge("top", MAST, 46, 11);
-	const out: Target[] = [{ key: "mast", el: main, box: { x: 0, y: 0, w: W, h: MAST + 30 }, layers: dress(texture(n), band, inks) }];
+	const band = edge("top", MAST);
+	const out: Target[] = [{ key: "mast", el: main, box: { x: 0, y: 0, w: W, h: MAST + 30 }, layers: dress(texture(n), band, inks), group: "mast" }];
 	const bar = main.querySelector<HTMLElement>(".page-bar");
 	if (bar) {
 		const at = rectIn(bar, main);
-		out.push({ key: "mast-bar", el: bar, box: sizeOf(bar), layers: dress(texture(n), shift(band, at.x, at.y, W, MAST), inks) });
+		out.push({ key: "mast-bar", el: bar, box: sizeOf(bar), layers: dress(texture(n), shift(band, at.x, at.y, W, MAST), inks), group: "mast" });
 	}
 	return out;
 }
@@ -241,7 +244,7 @@ function attention(n: number): Target[] {
 	const bar = document.querySelector<HTMLElement>(".page-bar");
 	if (bar && document.querySelector(".term-screen:is(.tone-needs, .tone-stalled)")) items.push(bar);
 	// The same ember wash on each, from its top left corner, sized to it.
-	return items.map((el, i) => whole(`att-${i}`, el, (w, h) => dress(texture(n), blob(0, 0, Math.max(w * 0.7, 60), Math.max(h * 1.25, 56), { wob: 0.4, seed: 5 }), SECTION_INKS.chat)));
+	return items.map((el, i) => whole(`att-${i}`, el, (w, h) => dress(texture(n), blob(0, 0, Math.max(w * 0.7, 60), Math.max(h * 1.25, 56)), SECTION_INKS.chat)));
 }
 
 function statuses(): Target[] {
@@ -252,7 +255,7 @@ function statuses(): Target[] {
 		const p = STATUS_PRINT[statusOf(classes)];
 		if (!p || seen.has(el)) return;
 		seen.add(el);
-		const shape = shift(blob(0, 0, 230, Math.max(el.clientHeight * 1.1, 40), { wob: 0.35 }), -at.x, -at.y, 1, 1);
+		const shape = shift(blob(0, 0, 230, Math.max(el.clientHeight * 1.1, 40), {}), -at.x, -at.y, 1, 1);
 		out.push(whole(key, el, () => [{ ink: p.ink, screen: p.screen, shape, k: 0.55 }]));
 	};
 	all(".ag-state").forEach((s, i) => {
@@ -277,7 +280,7 @@ function horizonOf(n: number): Target[] {
 	const W = innerWidth, H = innerHeight;
 	const pts: [number, number][] = [];
 	for (let x = p.left + 8; x < Math.min(p.right, W) - 4; x += 48) for (const y of [H - 2, H - HZ / 2, H - HZ + 6]) pts.push([x, y]);
-	const shape: Shape = (x, y, w, h) => horizon((h - HZ) / h, 1, 70, 5)(x, y, w, h);
+	const shape: Shape = (x, y, w, h) => horizon((h - HZ) / h, 1)(x, y, w, h);
 	return onGrounds("hz", { x: p.left, y: H - HZ - 10, w: p.width, h: HZ + 10 }, pts, shape, (s) => dress(texture(n), s));
 }
 
@@ -286,7 +289,7 @@ function spine(n: number): Target[] {
 	if (!side) return [];
 	const inks = SECTION_INKS[sectionOf(panel()?.dataset.view ?? "")];
 	// A strip down the sidebar's inner edge, and a pool at its foot.
-	return [whole("spine", side, () => dress(texture(n), max(edge("right", 78, 30, 3), scaleBy(horizon(0.58, 1.02, 50, 8), 0.9)), inks))];
+	return [whole("spine", side, () => dress(texture(n), max(edge("right", 78), scaleBy(horizon(0.58, 1.02), 0.9)), inks))];
 }
 
 const CARDS = ".chat-card, .agent-card, .ag-table, .host-card, .id-card, .fleet-card, .panel, .dock, .card, .chat-compose";
@@ -298,7 +301,7 @@ function cards(n: number): Target[] {
 	return top.map((c, i) => {
 		const w = c.clientWidth, h = c.clientHeight;
 		const bw = Math.min(w, 380), bh = Math.min(h, 240);
-		const shape = shift(blob(1, 0, 300, 170, { rot: -20, wob: 0.35, seed: 9 }), w - bw, 0, w, h);
+		const shape = shift(blob(1, 0, 300, 170, { rot: -20 }), w - bw, 0, w, h);
 		return { key: `card-${i}`, el: c, box: { x: w - bw, y: 0, w: bw, h: bh }, layers: dress(texture(n), shape) };
 	});
 }
@@ -308,7 +311,7 @@ const EMPTY = ".empty-panel, .empty-line, .chat-welcome, .plate.signin, .gh-empt
 function empties(n: number): Target[] {
 	return all(EMPTY)
 		.filter((e) => !e.parentElement?.closest(EMPTY))
-		.map((e, i) => whole(`empty-${i}`, e, (w, h) => dress(texture(n), blob(0.5, 0.42, Math.max(w * 0.5, 160), Math.max(h * 0.62, 120), { wob: 0.5, seed: 2 }))));
+		.map((e, i) => whole(`empty-${i}`, e, (w, h) => dress(texture(n), blob(0.5, 0.42, Math.max(w * 0.5, 160), Math.max(h * 0.62, 120)))));
 }
 
 /** The frame's depth from the window's edge. */
@@ -317,7 +320,7 @@ const EDGE = 30;
 function frame(n: number): Target[] {
 	const W = innerWidth, H = innerHeight;
 	const shape: Shape = (x, y, w, h) => {
-		const d = Math.min(x, y, w - x, h - y) + (fbm(x / 90, y / 90, 17) - 0.5) * 18;
+		const d = Math.min(x, y, w - x, h - y);
 		return 1 - smooth(2, EDGE, d);
 	};
 	// Only the strips along the edges are painted, each on the grounds under it.
@@ -411,7 +414,7 @@ async function draw(t: Target, scale: number, paper: RGB, text: Text[]): Promise
 		text: L ? colour(token(L.text), "#2a241b") : (strict?.text ?? colour(token("--ink"), "#2a241b")),
 		target: L ? L.target : 4.5,
 		free: L?.free.map(q8),
-		busy: L ? undefined : text,
+		// One strength over the whole field (held to the strictest text on it), so its tone never dips into holes round text.
 	});
 	// On light paper the painter gives ink multiplied onto white; as colour and alpha it lies over any ground.
 	if (!dark) {
@@ -470,6 +473,7 @@ async function repaint(force: boolean) {
 		const key = `${p}|${n}|${t.key}|${JSON.stringify(box)}|${paper.map((v) => v.toFixed(3))}|${scale}|${words}|${t.legacy ? JSON.stringify(t.legacy.free.map(q8)) : ""}`;
 		return { t: { ...t, box }, paper, text, key };
 	});
+	for (const r of read) if (r.t.group) r.text = read.filter((o) => o.t.group === r.t.group).flatMap((o) => o.text);
 	const sig = `${p}|${n}\n` + read.map((r) => r.key).join("\n");
 	if (!force && sig === lastSig) return;
 	lastSig = sig;
