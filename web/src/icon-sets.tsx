@@ -81,6 +81,8 @@ const circle = (cx: number, cy: number, r: number) => `M${cx} ${cy - r}a${r} ${r
 const rrect = (x: number, y: number, w: number, h: number, r: number) =>
 	`M${x + r} ${y}h${w - 2 * r}a${r} ${r} 0 0 1 ${r} ${r}v${h - 2 * r}a${r} ${r} 0 0 1 ${-r} ${r}h${-(w - 2 * r)}a${r} ${r} 0 0 1 ${-r} ${-r}v${-(h - 2 * r)}a${r} ${r} 0 0 1 ${r} ${-r}z`;
 
+const SKELETON_PALETTE = "M12 3c5 0 9.2 3.5 9.2 7.8 0 2.7-2 4.4-4.4 4.4h-1.6c-1.1 0-1.8 1-1.3 2 .8 1.5-.2 3.3-2.1 3.3C7 20.5 2.8 16.6 2.8 11.8 2.8 6.9 7 3 12 3z";
+
 export const SKELETON: Record<IconName, Sk> = {
 	chat: { f: "M7 4h10a4 4 0 0 1 4 4v5a4 4 0 0 1-4 4h-5.5L7 20.5V17a4 4 0 0 1-4-4V8a4 4 0 0 1 4-4z", d: [[7.4, 10.5, 1.4], [11.2, 10.5, 1.4]], m: [16, 10.5] },
 	agents: { f: rrect(4, 9, 16, 12, 4), d: [[9.4, 15, 1.5], [14.6, 15, 1.5]], l: "M12 9V7", m: [12, 4] },
@@ -96,7 +98,7 @@ export const SKELETON: Record<IconName, Sk> = {
 	},
 	github: { brand: GITHUB },
 	settings: { f: GEAR, m: [12, 12] },
-	search: { f: circle(10.5, 10.5, 7.5) + circle(10.5, 10.5, 5), e: circle(10.5, 10.5, 6.25), l: "M16.2 16.2l4.6 4.6", m: [10.5, 10.5] },
+	search: { f: circle(10.5, 10.5, 7), l: "M16.2 16.2l4.6 4.6", m: [10.5, 10.5] },
 	bell: { f: "M12 3a6 6 0 0 1 6 6v4l2.5 4h-17L6 13V9a6 6 0 0 1 6-6z", m: [12, 20.2] },
 	plus: { f: "M10 4.5a2 2 0 0 1 4 0V10h5.5a2 2 0 0 1 0 4H14v5.5a2 2 0 0 1-4 0V14H4.5a2 2 0 0 1 0-4H10z", e: "M12 5v14M5 12h14" },
 	folder: { f: "M3 7a2 2 0 0 1 2-2h4.6l2.2 2.5H19a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z", c: "M3 11h18" },
@@ -111,7 +113,7 @@ export const SKELETON: Record<IconName, Sk> = {
 	users: { f: circle(9, 7.5, 3.5) + "M2.5 20.5a6.5 6.5 0 0 1 13 0z", l: "M15.5 4.3a3.3 3.3 0 0 1 0 6.4M18 13.8c2.1.8 3.5 3 3.5 6.2" },
 	voice: { l: "M4 10v4M8 7v10M12 4v16M16 8v8", m: [20, 12] },
 	palette: {
-		f: "M12 3c5 0 9.2 3.5 9.2 7.8 0 2.7-2 4.4-4.4 4.4h-1.6c-1.1 0-1.8 1-1.3 2 .8 1.5-.2 3.3-2.1 3.3C7 20.5 2.8 16.6 2.8 11.8 2.8 6.9 7 3 12 3z",
+		f: SKELETON_PALETTE,
 		d: [[7.2, 12.2, 1.5], [9.4, 7.6, 1.5]],
 		m: [15.3, 8],
 	},
@@ -173,7 +175,8 @@ const line: Draw = (s, id) => {
 	);
 };
 
-/** Paper bodies with an ink outline, each casting a hard ink shadow down and right, like the app's buttons. */
+/** Paper bodies with an ink outline, each casting a hard ink shadow down and right, like the app's buttons; the
+ * marble outlined, without a shadow. */
 const sticker: Draw = (s, id) => {
 	if (s.brand) return <Brand d={s.brand} />;
 	const o = 1.5;
@@ -191,33 +194,32 @@ const sticker: Draw = (s, id) => {
 				{s.l && <path class="ik-ks" d={s.l} stroke-width="2" {...ROUND} />}
 				{s.d?.map(([x, y, r]) => <circle class="ik-k" cx={x} cy={y} r={r - 0.15} />)}
 			</g>
-			{s.m && <circle class="ik-k" cx={s.m[0] + o * 0.6} cy={s.m[1] + o * 0.6} r={MARBLE} />}
 			<Marble s={s} extra={{ stroke: "currentColor", "stroke-width": 1.4 } as never} r={MARBLE - 0.2} />
 		</>
 	);
 };
 
-/** A rounded ink tile; the glyph inside drawn in one paper line, the marble ember. */
+/** A rounded ink tile; the glyph inside a solid paper cut with its details in ink; the marble ember. */
 const tile: Draw = (s, id) => {
-	const k = 0.66, t = `translate(12 12) scale(${k}) translate(-12 -12)`;
+	const t = "translate(12 12) scale(.64) translate(-12 -12)";
 	return (
 		<>
 			<rect class="ik-k" x="1" y="1" width="22" height="22" rx="5.5" />
-			{s.brand ? (
-				<g transform={t}>
+			<g transform={t}>
+				{s.brand ? (
 					<Brand d={s.brand} cls="ik-p" />
-				</g>
-			) : (
-				<g transform={t}>
-					<Knock id={id} s={s} />
-					<g mask={`url(#${id})`}>
-						{s.s && <path class="ik-p" d={s.s} />}
-						<path class="ik-ps" d={`${s.e ?? s.f ?? ""}${s.c ?? ""}${s.l ?? ""}`} stroke-width="2.7" {...ROUND} />
-						{s.d?.map(([x, y, r]) => <circle class="ik-p" cx={x} cy={y} r={r * 1.1} />)}
-					</g>
-					<Marble s={s} r={MARBLE * 1.25} />
-				</g>
-			)}
+				) : (
+					<>
+						<Knock id={id} s={s} cut={2} />
+						<g mask={`url(#${id})`}>
+							{s.f && <path class="ik-p" d={s.f} fill-rule="evenodd" />}
+							{s.s && <path class="ik-p" d={s.s} />}
+							{s.l && <path class="ik-ps" d={s.l} stroke-width={s.s ? 2.4 : 3} {...ROUND} />}
+						</g>
+						<Marble s={s} r={MARBLE * 1.2} />
+					</>
+				)}
+			</g>
 		</>
 	);
 };
@@ -257,22 +259,6 @@ const clay: Draw = (s, id) => {
 	);
 };
 
-/** A pegboard: every line a row of round ink pegs; filled parts stay filled; one ember peg, larger. */
-const pegs: Draw = (s, id) => {
-	if (s.brand) return <Brand d={s.brand} />;
-	return (
-		<>
-			<Knock id={id} s={s} />
-			<g mask={`url(#${id})`}>
-				{s.s && <path class="ik-k" d={s.s} />}
-				<path class="ik-ks" d={`${s.e ?? s.f ?? ""}${s.c ?? ""}${s.l ?? ""}`} stroke-width="2.3" stroke-dasharray="0 3.3" {...ROUND} />
-				{s.d?.map(([x, y, r]) => <circle class="ik-k" cx={x} cy={y} r={r} />)}
-			</g>
-			<Marble s={s} r={MARBLE + 0.2} />
-		</>
-	);
-};
-
 /** Two inks of the wash: teal bodies with their details cut out, teal lines, the ember marble. No outline. */
 const twoInk: Draw = (s, id) => {
 	if (s.brand) return <Brand d={s.brand} cls="ik-t" />;
@@ -289,19 +275,142 @@ const twoInk: Draw = (s, id) => {
 	);
 };
 
-/** A teal tint under every body, everything drawn in a 1.75 ink line, the ember marble. */
-const tint: Draw = (s, id) => {
+/** A cartoon: pale teal bodies in a 1.6 round ink outline, details and lines in the same ink, the marble ember and
+ * outlined too. */
+const cartoon: Draw = (s, id) => {
 	if (s.brand) return <Brand d={s.brand} />;
 	return (
 		<>
 			<Knock id={id} s={s} />
 			<g mask={`url(#${id})`}>
-				{s.f && <path class="ik-tt" d={s.f} fill-rule="evenodd" />}
+				{s.f && <path class="ik-tp" d={s.f} fill-rule="evenodd" stroke="currentColor" stroke-width="1.6" {...ROUND} />}
 				{s.s && <path class="ik-k" d={s.s} />}
-				<path class="ik-ks" d={`${s.e ?? s.f ?? ""}${s.c ?? ""}${s.l ?? ""}`} stroke-width="1.75" {...ROUND} />
-				{s.d?.map(([x, y, r]) => <circle class="ik-k" cx={x} cy={y} r={r - 0.1} />)}
+				{s.c && <path class="ik-ks" d={s.c} stroke-width="1.6" {...ROUND} />}
+				{s.l && <path class="ik-ks" d={s.l} stroke-width="2.1" {...ROUND} />}
+				{s.d?.map(([x, y, r]) => <circle class="ik-k" cx={x} cy={y} r={r} />)}
+			</g>
+			<Marble s={s} r={MARBLE - 0.1} extra={{ stroke: "currentColor", "stroke-width": 1.4 } as never} />
+		</>
+	);
+};
+
+/** Dipped: solid ink bodies dipped in teal, so below the 14 line everything is teal; details cut out; one ember
+ * marble. */
+const dipped: Draw = (s, id) => {
+	if (s.brand)
+		return (
+			<>
+				<clipPath id={`${id}u`}>
+					<rect x="-2" y="-2" width="28" height="16" />
+				</clipPath>
+				<Brand d={s.brand} cls="ik-t" />
+				<g clip-path={`url(#${id}u)`}>
+					<Brand d={s.brand} />
+				</g>
+			</>
+		);
+	return (
+		<>
+			<clipPath id={`${id}u`}>
+				<rect x="-2" y="-2" width="28" height="16" />
+			</clipPath>
+			<Knock id={id} s={s} cut={1.6} />
+			<g mask={`url(#${id})`}>
+				{s.f && <path class="ik-t" d={s.f} fill-rule="evenodd" />}
+				{s.s && <path class="ik-t" d={s.s} />}
+				{s.l && <path class="ik-ts" d={s.l} stroke-width="2.5" {...ROUND} />}
+				<g clip-path={`url(#${id}u)`}>
+					{s.f && <path class="ik-k" d={s.f} fill-rule="evenodd" />}
+					{s.s && <path class="ik-k" d={s.s} />}
+					{s.l && <path class="ik-ks" d={s.l} stroke-width="2.5" {...ROUND} />}
+				</g>
 			</g>
 			<Marble s={s} />
+		</>
+	);
+};
+
+/** Hollow tubes: every line a 3.2 ink tube with a 1.2 paper core, cut open where it meets the marble's moat. */
+const tubes: Draw = (s, id) => {
+	if (s.brand) return <Brand d={s.brand} />;
+	const d = `${s.e ?? s.f ?? ""}${s.c ?? ""}${s.l ?? ""}`;
+	return (
+		<>
+			<Knock id={id} s={s} />
+			<g mask={`url(#${id})`}>
+				{s.s && <path class="ik-k" d={s.s} />}
+				<path class="ik-ks" d={d} stroke-width="3.2" {...ROUND} />
+				<path class="ik-ps" d={d} stroke-width="1.1" {...ROUND} />
+				{s.d?.map(([x, y, r]) => <circle class="ik-k" cx={x} cy={y} r={r} />)}
+			</g>
+			<Marble s={s} />
+		</>
+	);
+};
+
+// ---------- Bauhaus: drawn whole from discs, half and quarter discs, squares and triangles ----------
+
+/** One Bauhaus icon: ink shapes, teal shapes (laid first), ink inlays on the teal, and the ember disc, which cuts a
+ * moat out of whatever it sits in. */
+type Bau = { t?: string; k?: string; ti?: string; m?: [number, number] };
+const BAU_R = 2.4;
+
+const rect = (x: number, y: number, w: number, h: number, r = 1) => rrect(x, y, w, h, r);
+
+const BAUHAUS: Record<IconName, Bau> = {
+	chat: { k: rect(3, 4, 18, 11.5, 1.5), t: "M4.5 17h5l-5 4.5z", m: [16, 9.75] },
+	agents: { t: rect(4, 9.5, 16, 11.5, 1.5), k: circle(9, 15.25, 1.9) + circle(15, 15.25, 1.9), m: [12, 4.4] },
+	workflows: { k: rect(2.5, 2.5, 7, 7, 1), t: rect(14.5, 14.5, 7, 7, 1), m: [12, 12] },
+	artifacts: { k: "M6 2.5h7.6v6.4h6.4V20.5a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-17a1 1 0 0 1 1-1z", t: "M15 2.5l5 5h-5z", m: [12.4, 15.2] },
+	transcripts: { k: rect(4, 2.5, 16, 19, 1.5), ti: rect(7, 6, 10, 2.4, 0.5) + rect(7, 10.4, 10, 2.4, 0.5) + rect(12.6, 15.3, 4.4, 2.4, 0.5), m: [8.8, 16.5] },
+	schedules: { t: rect(2.5, 5, 19, 4.6, 1), k: rect(2.5, 10.8, 19, 10.2, 1) + rect(6.6, 2.5, 2.4, 4.2, 0.6) + rect(15, 2.5, 2.4, 4.2, 0.6), m: [16.4, 15.9] },
+	hosts: { t: rect(3, 13, 18, 8, 1), k: rect(3, 3, 18, 8, 1) + rect(11, 16, 7, 2, 0.5), ti: rect(11, 6, 7, 2, 0.5), m: [7, 17] },
+	network: { k: circle(5, 18, 3.2) + "M12 11l3.6 6.2H8.4z", t: circle(19, 18, 3.2), m: [12, 5.4] },
+	github: {},
+	settings: { k: GEAR, m: [12, 12] },
+	search: { t: circle(10.5, 10.5, 7.5), k: "M15.4 17.5l2.1-2.1 5 5-2.1 2.1z", m: [10.5, 10.5] },
+	bell: { t: "M5 12.6a7 7 0 0 1 14 0z", k: rect(3.5, 13.8, 17, 3.2, 1), m: [12, 20.2] },
+	plus: { k: rect(10, 3.5, 4, 17, 1), t: rect(3.5, 10, 5.2, 4, 1) + rect(15.3, 10, 5.2, 4, 1) },
+	folder: { t: rect(3, 4.5, 7.5, 3.6, 1), k: rect(3, 9.2, 18, 11, 1.2) },
+	moon: { k: "M11 3.2A8.8 8.8 0 1 0 20.8 13A7 7 0 0 1 11 3.2z", m: [18.6, 5.4] },
+	sun: {
+		t: circle(12, 12, 5),
+		k: Array.from({ length: 8 }, (_, i) => circle(+(12 + 8.6 * Math.cos((i * Math.PI) / 4)).toFixed(2), +(12 + 8.6 * Math.sin((i * Math.PI) / 4)).toFixed(2), 1.4)).join(""),
+	},
+	contrast: { t: "M11.3 3a9 9 0 0 0 0 18z", k: "M12.7 3a9 9 0 0 1 0 18z" },
+	key: { k: circle(8, 8, 5.6), t: "M11.7 13.8l2.1-2.1 8 8-2.1 2.1z", m: [8, 8] },
+	cpu: {
+		k: rect(6, 6, 12, 12, 1.5),
+		t: [8.7, 13.7].map((x) => rect(x, 2.4, 1.6, 2.6, 0.4) + rect(x, 19, 1.6, 2.6, 0.4) + rect(2.4, x, 2.6, 1.6, 0.4) + rect(19, x, 2.6, 1.6, 0.4)).join(""),
+		m: [12, 12],
+	},
+	plug: { k: "M6.5 8.5h11v2.5a5.5 5.5 0 0 1-11 0z", t: rect(8.5, 2.5, 2.2, 5, 0.5) + rect(13.3, 2.5, 2.2, 5, 0.5) + rect(10.9, 17.6, 2.2, 4, 0.5) },
+	globe: { t: circle(12, 12, 9.5), k: "M12 2.5c-3 2.7-4.3 5.9-4.3 9.5s1.3 6.8 4.3 9.5c3-2.7 4.3-5.9 4.3-9.5S15 5.2 12 2.5z" },
+	box: { t: "M12 3l7.6 4L12 11 4.4 7z", k: "M3.5 8.6l7.8 4.1v8.5l-7.8-4.1zM20.5 8.6l-7.8 4.1v8.5l7.8-4.1z" },
+	users: { k: circle(9, 7.5, 3.5) + "M2.5 20.5a6.5 6.5 0 0 1 13 0z", t: circle(16.8, 6.6, 3) + "M17 13.6a5.5 5.5 0 0 1 4.5 5.4v1.5H17z" },
+	voice: { k: rect(2.5, 10, 2, 4, 0.6) + rect(6.5, 7, 2, 10, 0.6) + rect(10.5, 4, 2, 16, 0.6), t: rect(14.5, 8, 2, 8, 0.6), m: [20, 12] },
+	palette: { t: SKELETON_PALETTE, k: circle(7.2, 12.2, 1.6) + circle(9.4, 7.6, 1.6), m: [15.3, 8] },
+	panel: { k: rect(3, 4, 5.5, 16, 1.5), t: rect(9.75, 4, 11.25, 16, 1.5) },
+	menu: { k: rect(4, 5.2, 16, 2.6, 1) + rect(4, 16.2, 16, 2.6, 1), t: rect(4, 10.7, 16, 2.6, 1) },
+};
+
+const bauhaus = (n: IconName, id: string) => {
+	if (n === "github") return <Brand d={GITHUB} />;
+	const b = BAUHAUS[n];
+	return (
+		<>
+			{b.m && (
+				<mask id={id} maskUnits="userSpaceOnUse" x="-4" y="-4" width="32" height="32">
+					<rect x="-4" y="-4" width="32" height="32" fill="#fff" />
+					<circle cx={b.m[0]} cy={b.m[1]} r={BAU_R + MOAT} fill="#000" />
+				</mask>
+			)}
+			<g mask={b.m ? `url(#${id})` : undefined}>
+				{b.t && <path class="ik-t" d={b.t} />}
+				{b.k && <path class="ik-k" d={b.k} />}
+				{b.ti && <path class="ik-t" d={b.ti} />}
+			</g>
+			{b.m && <circle class="ik-e" cx={b.m[0]} cy={b.m[1]} r={BAU_R} />}
 		</>
 	);
 };
@@ -312,11 +421,13 @@ const fromSkeleton = (draw: Draw) => (n: IconName, id: string) => draw(SKELETON[
 
 export const ICON_SETS: IconSet[] = [
 	{ name: "Marble", rule: "24 grid; solid ink bodies, details cut out 1.6 wide; one ember marble in a paper moat", draw: fromSkeleton(solid) },
-	{ name: "Chunky line", rule: "24 grid; one 2.25 round ink line for everything; only the ember marble is filled", draw: fromSkeleton(line) },
-	{ name: "Sticker", rule: "24 grid; paper bodies, 1.6 ink outline, a hard ink shadow 1.5 down and right; ember marble", draw: fromSkeleton(sticker) },
-	{ name: "Tiles", rule: "every icon a 22 unit ink tile, radius 5.5; the glyph inside in one paper line; the marble ember", draw: fromSkeleton(tile) },
+	{ name: "Cartoon", rule: "24 grid; pale teal bodies in a 1.6 round ink outline, lines 2.1; the ember marble outlined too", draw: fromSkeleton(cartoon) },
+	{ name: "Bauhaus", rule: "24 grid; only discs, squares, half discs and triangles; flat ink and teal, one ember disc; no lines", draw: bauhaus },
 	{ name: "Clay", rule: "24 grid; teal plasticine parts pressed 1.3 deep, details pressed in as grooves; one ember bead", draw: fromSkeleton(clay) },
-	{ name: "Pegboard", rule: "24 grid; every line a row of 2.3 round ink pegs on a 3.3 pitch; one larger ember peg", draw: fromSkeleton(pegs) },
+	{ name: "Sticker", rule: "24 grid; paper bodies, 1.6 ink outline, a hard ink shadow 1.5 down and right; ember marble, outlined", draw: fromSkeleton(sticker) },
+	{ name: "Chunky line", rule: "24 grid; one 2.25 round ink line for everything; only the ember marble is filled", draw: fromSkeleton(line) },
+	{ name: "Tiles", rule: "every icon a 22 unit ink tile, radius 5.5; the glyph cut inside in solid paper; the marble ember", draw: fromSkeleton(tile) },
+	{ name: "Dipped", rule: "24 grid; solid bodies dipped in teal: ink above the 14 line, teal below; details cut out; ember marble", draw: fromSkeleton(dipped) },
 	{ name: "Two ink", rule: "24 grid; only the wash's two inks: teal bodies with details cut out, one ember marble", draw: fromSkeleton(twoInk) },
-	{ name: "Tint", rule: "24 grid; 1.75 ink line over a flat teal tint in every body; one ember marble", draw: fromSkeleton(tint) },
+	{ name: "Tubes", rule: "24 grid; every line a 3.2 hollow ink tube with a paper core, cut open at the ember marble", draw: fromSkeleton(tubes) },
 ];

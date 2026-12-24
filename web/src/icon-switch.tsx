@@ -6,7 +6,7 @@ import { ICON_SETS } from "./icon-sets";
 import { iconsForKey, iconsFrom } from "./icon-pick";
 
 const KEY = "dine.icons";
-export const DEFAULT_ICONS = 1;
+export const DEFAULT_ICONS = 2;
 
 const stored = () => {
 	try {

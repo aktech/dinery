@@ -6,7 +6,7 @@
 	--ik-ember-deep: #a63a17;
 	--ik-teal: #2f6f73;
 	--ik-teal-deep: #1b4447;
-	--ik-teal-tint: rgba(47, 111, 115, 0.3);
+	--ik-teal-pale: #9ec7c2;
 	--ik-paper: var(--ri-paper, #f4efe4);
 }
 
@@ -16,7 +16,7 @@
 		--ik-ember-deep: #b5481f;
 		--ik-teal: #6fb3ae;
 		--ik-teal-deep: #2f6f6b;
-		--ik-teal-tint: rgba(111, 179, 174, 0.3);
+		--ik-teal-pale: #2f6f6b;
 	}
 }
 
@@ -25,7 +25,7 @@
 	--ik-ember-deep: #b5481f;
 	--ik-teal: #6fb3ae;
 	--ik-teal-deep: #2f6f6b;
-	--ik-teal-tint: rgba(111, 179, 174, 0.3);
+	--ik-teal-pale: #2f6f6b;
 }
 
 .ik-k {
@@ -67,8 +67,8 @@
 	stroke: var(--ik-teal-deep);
 }
 
-.ik-tt {
-	fill: var(--ik-teal-tint);
+.ik-tp {
+	fill: var(--ik-teal-pale);
 }
 
 .ik-ps {
