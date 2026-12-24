@@ -2,7 +2,7 @@
 // the page panel, the fleet card) and a small bar to step through them: the arrows, the left and right keys, or a
 // number then Enter. ?grad=N in the address opens one; the choice is kept in this browser.
 
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { blob, contrast, hex, luminance, paint, type Layer, type RGB } from "./grad-paint";
 import { TREATMENTS, type Treatment } from "./grad-specs";
 import { gradFrom, stepGrad } from "./grad-pick";
@@ -270,7 +270,13 @@ const typing = (e: KeyboardEvent) => {
 
 export function GradBar() {
 	const [n, setN] = useState(current);
-	const [typed, setTyped] = useState("");
+	const [typed, setShown] = useState("");
+	// The digits so far, for the key handler: a state update only lands a render later, after the next key.
+	const buf = useRef("");
+	const setTyped = (v: string) => {
+		buf.current = v;
+		setShown(v);
+	};
 	useEffect(() => {
 		start();
 		listeners.add(setN);
@@ -289,13 +295,13 @@ export function GradBar() {
 				setTyped("");
 				go(stepGrad(current, e.key === "ArrowLeft" ? -1 : 1, COUNT));
 			} else if (!inField && /^\d$/.test(e.key)) {
-				setTyped((s) => (s + e.key).slice(-3));
-			} else if (!inField && e.key === "Enter" && typed) {
+				setTyped((buf.current + e.key).slice(-3));
+			} else if (!inField && e.key === "Enter" && buf.current) {
 				e.preventDefault();
-				const v = Number(typed);
+				const v = Number(buf.current);
 				setTyped("");
 				if (v <= COUNT) go(v);
-			} else if (e.key === "Escape" && typed) setTyped("");
+			} else if (e.key === "Escape" && buf.current) setTyped("");
 		};
 		window.addEventListener("keydown", onKey);
 		return () => {
