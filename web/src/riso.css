@@ -189,7 +189,8 @@ h2,
 /* Printed tiles: a machine's OS on Hosts, an artifact's kind. Ink on a paper face, a misregistered plate in the
    tile's own ink behind it (--plate). */
 .host-tile.os,
-.arts-tile {
+.arts-tile,
+.def-icon {
 	--plate: var(--ri-ember);
 	position: relative;
 	isolation: isolate;
@@ -214,6 +215,11 @@ h2,
 	--plate: var(--ri-pine);
 }
 
+/* A workflow's tile: oxblood, its page's ink. */
+.def-icon {
+	--plate: var(--ri-oxblood);
+}
+
 .arts-tile:is(.is-markdown, .is-html, .is-pdf, .is-image) {
 	background: transparent;
 	box-shadow: none;
@@ -221,8 +227,8 @@ h2,
 	font-weight: 600;
 }
 
-:is(.host-tile.os, .arts-tile)::before,
-:is(.host-tile.os, .arts-tile)::after {
+:is(.host-tile.os, .arts-tile, .def-icon)::before,
+:is(.host-tile.os, .arts-tile, .def-icon)::after {
 	content: "";
 	position: absolute;
 	z-index: -1;
@@ -230,14 +236,14 @@ h2,
 	border-radius: 10px;
 }
 
-:is(.host-tile.os, .arts-tile)::before {
+:is(.host-tile.os, .arts-tile, .def-icon)::before {
 	background: var(--plate);
 	opacity: 0.85;
 	transform: translate(3px, 3px);
 	filter: url(#ri-riso);
 }
 
-:is(.host-tile.os, .arts-tile)::after {
+:is(.host-tile.os, .arts-tile, .def-icon)::after {
 	background: var(--card);
 	box-shadow: inset 0 0 0 1.5px var(--ri-ink);
 }
