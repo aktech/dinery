@@ -19,6 +19,7 @@ export const PLACES: Place[] = [
 	{ name: "Printed cards", rule: "every card washed from its top right corner; the page itself stays paper" },
 	{ name: "Empty moments", rule: "colour only where there is nothing yet: empty pages and sign in" },
 	{ name: "Frame", rule: "a printed edge round the whole window, the same on every page" },
+	{ name: "Whole page", rule: "one wash across the whole window, the same on every page; no patches" },
 ];
 
 /** The twelve textures the arrows step through, across the families (numbers in grad-specs.ts, from 1). */
@@ -69,7 +70,7 @@ const valid = (v: string | null, max: number) => (v !== null && /^\d+$/.test(v) 
 
 /** ?place=N in the address, else the saved one, else empty moments. */
 export function placeFrom(search: string, stored: string | null, max: number): number {
-	return valid(new URLSearchParams(search).get("place"), max) ?? valid(stored, max) ?? 7;
+	return valid(new URLSearchParams(search).get("place"), max) ?? valid(stored, max) ?? 9;
 }
 
 /** The next treatment in `list` after (or before) `n`, round the ends; `n` need not be in the list. */

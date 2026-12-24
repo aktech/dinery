@@ -28,14 +28,14 @@ test("a status mark's classes name its status, stalled and starting with their b
 	assert.equal(statusOf("needs-wrap"), "idle");
 });
 
-test("the placement comes from the address, then the saved one, else empty moments", () => {
+test("the placement comes from the address, then the saved one, else the whole page wash", () => {
 	const max = PLACES.length - 1;
-	assert.equal(PLACES[7].name, "Empty moments");
+	assert.equal(PLACES[9].name, "Whole page");
 	assert.equal(placeFrom("?place=3&grad=1", "5", max), 3);
 	assert.equal(placeFrom("?grad=1", "5", max), 5);
 	assert.equal(placeFrom("?place=0", null, max), 0);
-	assert.equal(placeFrom(`?place=${max + 1}`, null, max), 7);
-	assert.equal(placeFrom("?place=x", "zz", max), 7);
+	assert.equal(placeFrom(`?place=${max + 1}`, null, max), 9);
+	assert.equal(placeFrom("?place=x", "zz", max), 9);
 });
 
 test("the arrows step through the shortlist only, round the ends, from any treatment", () => {

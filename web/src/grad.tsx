@@ -416,7 +416,7 @@ function frame(n: number): Target[] {
 
 function targets(p: number, n: number): Target[] {
 	if (p === 0) return n ? scattered(n) : [];
-	return [masthead, attention, () => statuses(), horizonOf, spine, cards, () => emptyMoments(), frame][p - 1](n || 1);
+	return [masthead, attention, () => statuses(), horizonOf, spine, cards, () => emptyMoments(), frame, () => []][p - 1](n || 1);
 }
 
 // The first pass's free paper, kept for placement 0.
@@ -543,6 +543,7 @@ async function repaint(force: boolean) {
 	const root = document.documentElement;
 	root.classList.toggle("grad", p > 0 || n > 0);
 	root.dataset.place = String(p);
+	root.dataset.grad = String(n || 1);
 	const scale = Math.min(2, window.devicePixelRatio || 1);
 	const list = targets(p, n).filter((t) => t.box.w >= 1 && t.box.h >= 1);
 	for (const t of list) if (!t.el.dataset.gp) original(t.el);
