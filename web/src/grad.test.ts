@@ -79,3 +79,28 @@ test("with busy rects the cap holds behind the text and lifts away from it", () 
 	const far = Array.from({ length: h }, (_, y) => Array.from({ length: 40 }, (_, x) => buf[(y * w + 200 + x) * 4] < 200)).flat().filter(Boolean).length;
 	assert.ok(far > 40 * h * 0.95, `away from it ${far}`);
 });
+
+test("a field painted in two pieces, each told where it sits, matches the field painted whole", () => {
+	// Screens and grain keyed to the whole picture, so a field split across a card and the page shows no seam.
+	for (const screen of [{ kind: "dots", cell: 6, angle: 45 }, { kind: "lines", period: 5, angle: 30 }, { kind: "stipple", px: 1.2 }, { kind: "bayer", n: 8, px: 2 }, { kind: "spray", px: 2.4 }] as const) {
+		const shape = (x: number, y: number) => (x + y) / 200;
+		const w = 80, h = 40, full = new Uint8ClampedArray(w * h * 4), right = new Uint8ClampedArray(30 * h * 4);
+		const o = { ...opts, free: [{ x: -500, y: -500, w: 2000, h: 2000 }] };
+		paint(full, w, h, [{ ink: "#ff6b3d", shape, screen, tooth: 0.05 }], o);
+		paint(right, 30, h, [{ ink: "#ff6b3d", shape: (x, y) => shape(x + 50, y), screen, tooth: 0.05 }], { ...o, ox: 50, oy: 0 });
+		for (let y = 0; y < h; y++)
+			for (let x = 0; x < 30; x++) assert.equal(right[(y * 30 + x) * 4 + 1], full[(y * w + x + 50) * 4 + 1], `${screen.kind} at ${x},${y}`);
+	}
+});
+
+test("a faint tone prints a faint screen: line, hatch, ring and dot screens too", () => {
+	// A line or dot thinner than a pixel covers that share of it, not half of it.
+	const w = 120, h = 120;
+	for (const screen of [{ kind: "lines", period: 5, angle: 0 }, { kind: "lines", period: 4, angle: 45 }, { kind: "hatch", period: 6, angle: 45 }, { kind: "rings", period: 7, cx: 0, cy: 0 }, { kind: "dots", cell: 6, angle: 45 }] as const)
+		for (const tone of [0.02, 0.1]) {
+			const buf = new Uint8ClampedArray(w * h * 4);
+			paint(buf, w, h, [{ ink: "#ff48b0", shape: flat(tone), screen }], { ...opts, free: [{ x: -8, y: -8, w: 200, h: 200 }] });
+			const cov = Array.from({ length: w * h }, (_, i) => (255 - buf[i * 4 + 1]) / (255 - 72)).reduce((a, b) => a + b, 0) / (w * h);
+			assert.ok(cov < tone * 1.6 + 0.01, `${screen.kind} ${screen.period ?? screen.cell} at ${tone}: ${cov.toFixed(3)}`);
+		}
+});

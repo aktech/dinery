@@ -48,6 +48,10 @@ export type PaintOpts = {
 	/** CSS px rects where text sits, each with its colour and least contrast: the cap applies near these only (`free`
 	 * and `text` are not used for it). Away from every one the field prints at full strength. */
 	busy?: readonly Busy[];
+	/** Where this surface's top left sits in a larger picture, CSS px: screens, grain and tooth are keyed to the
+	 * picture, so pieces of one field painted on different elements meet without a seam. */
+	ox?: number;
+	oy?: number;
 };
 
 export type Busy = { x: number; y: number; w: number; h: number; text: RGB; target: number };
@@ -153,6 +157,10 @@ function mezzRank(m: number) {
 
 type Tone = (x: number, y: number) => number;
 
+/** A rule of a line screen at tone t, `f` the point's place across its period (-0.5 to 0.5): a rule narrower than a
+ * pixel inks that share of it. */
+const thin = (t: number, f: number, period: number, aa: number) => clamp(((t * 0.5 - Math.abs(f)) * period) / aa + 0.5) * Math.min(1, (t * period) / aa);
+
 /** Ink coverage (0 to 1) of a screen at CSS point (x, y), tone from `tone`, `aa` CSS px per device px. */
 function cover(sc: Screen, x: number, y: number, ix: number, iy: number, tone: Tone, t: number, seed: number, aa: number): number {
 	switch (sc.kind) {
@@ -197,7 +205,8 @@ function cover(sc: Screen, x: number, y: number, ix: number, iy: number, tone: T
 					d = Math.sqrt(fu * fu + fv * fv);
 					r = Math.sqrt(tc / Math.PI);
 			}
-			return clamp(((r - d) * sc.cell) / aa + 0.5);
+			// A dot narrower than a pixel inks that share of it.
+			return clamp(((r - d) * sc.cell) / aa + 0.5) * Math.min(1, (2 * r * sc.cell) / aa);
 		}
 		case "lines": {
 			const a = (sc.angle * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
@@ -205,14 +214,14 @@ function cover(sc: Screen, x: number, y: number, ix: number, iy: number, tone: T
 			let v = -x * sa + y * ca;
 			if (sc.wave) v += Math.sin(u / (sc.period * 6)) * sc.wave;
 			const f = v / sc.period - Math.floor(v / sc.period) - 0.5;
-			return clamp(((t * 0.5 - Math.abs(f)) * sc.period) / aa + 0.5);
+			return thin(t, f, sc.period, aa);
 		}
 		case "hatch": {
 			const one = (ang: number, tt: number) => {
 				const a = (ang * Math.PI) / 180;
 				const v = -x * Math.sin(a) + y * Math.cos(a);
 				const f = v / sc.period - Math.floor(v / sc.period) - 0.5;
-				return clamp(((tt * 0.5 - Math.abs(f)) * sc.period) / aa + 0.5);
+				return thin(tt, f, sc.period, aa);
 			};
 			return Math.max(one(sc.angle, Math.min(1, t * 1.5)), one(sc.angle + 90, clamp((t - 0.4) * 1.5)));
 		}
@@ -220,7 +229,7 @@ function cover(sc: Screen, x: number, y: number, ix: number, iy: number, tone: T
 			const dx = x - sc.cx, dy = y - sc.cy;
 			const v = Math.sqrt(dx * dx + dy * dy);
 			const f = v / sc.period - Math.floor(v / sc.period) - 0.5;
-			return clamp(((t * 0.5 - Math.abs(f)) * sc.period) / aa + 0.5);
+			return thin(t, f, sc.period, aa);
 		}
 		case "bayer": {
 			const qx = Math.floor(x / sc.px), qy = Math.floor(y / sc.px);
@@ -363,6 +372,8 @@ export function paint(buf: Uint8ClampedArray, pw: number, ph: number, layers: re
 	});
 	const fib = layers.map((l, i) => (l.fibres ? fibres(pw, ph, o.scale, w, h, tones[i], l.fibres, o.seed + i * 101) : null));
 	const aa = 1 / o.scale;
+	const ox = o.ox ?? 0, oy = o.oy ?? 0, oix = Math.round(ox * o.scale), oiy = Math.round(oy * o.scale);
+	const picture: Tone[] = tones.map((f) => (x, y) => f(x - ox, y - oy));
 	const paperW: RGB = [1, 1, 1];
 	for (let iy = 0; iy < ph; iy++) {
 		const y = (iy + 0.5) / o.scale;
@@ -376,9 +387,9 @@ export function paint(buf: Uint8ClampedArray, pw: number, ph: number, layers: re
 				let c = 0;
 				if (reach[i][gj * gw + gi]) {
 					const t = tones[i](lx, ly);
-					c = cover(l.screen, lx, ly, ix, iy, tones[i], t, o.seed + i * 31, aa);
+					c = cover(l.screen, lx + ox, ly + oy, ix + oix, iy + oiy, picture[i], t, o.seed + i * 31, aa);
 				}
-				if (l.tooth && c > 0 && hash(ix, iy, o.seed + i * 7 + 3) < l.tooth) c = 0;
+				if (l.tooth && c > 0 && hash(ix + oix, iy + oiy, o.seed + i * 7 + 3) < l.tooth) c = 0;
 				const f = fib[i];
 				if (f && f[iy * pw + ix] > c) c = f[iy * pw + ix];
 				cov[i] = c;
