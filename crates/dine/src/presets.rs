@@ -440,6 +440,10 @@ pub enum Contents {
     ForMachine(fn(&MachineSettings) -> Option<String>),
     /// Made from what the sandbox holds and where its projects are.
     ForSandbox(fn(&Sandbox) -> String),
+    /// Made for the version of the agent the sandbox has installed
+    /// (`Sandbox::installed`), which may be older than the pinned one: a
+    /// sandbox keeps the build its base image had.
+    ForVersion(fn(Option<Version>) -> String),
 }
 
 /// What a config file made for one sandbox depends on.
@@ -449,6 +453,21 @@ pub struct Sandbox {
     pub envs: Vec<String>,
     /// `/workspace` and each project's folder.
     pub workspaces: Vec<String>,
+    /// The version of the agent whose config is written, as installed in
+    /// the sandbox (its `--version`). `None` when it could not be told.
+    pub installed: Option<Version>,
+}
+
+/// A version as major, minor, patch.
+pub type Version = [u32; 3];
+
+/// The version a program's `--version` starts with, as Claude Code's
+/// "2.1.324 (Claude Code)".
+pub fn version(text: &str) -> Option<Version> {
+    let mut parts = text.split_whitespace().next()?.split('.');
+    let mut next = || parts.next()?.parse().ok();
+    let v = [next()?, next()?, next()?];
+    next().is_none().then_some(v)
 }
 
 impl Contents {
@@ -466,6 +485,7 @@ impl Contents {
             Contents::Text(t) => Some((*t).into()),
             Contents::ForMachine(f) => f(m).map(Into::into),
             Contents::ForSandbox(f) => Some(f(s).into()),
+            Contents::ForVersion(f) => Some(f(s.installed).into()),
         }
     }
 }
@@ -708,9 +728,7 @@ exec claude --permission-mode auto --session-id "$id""#;
 /// Claude Code hooks report status to the session through dine-guest, and
 /// UserPromptSubmit the prompt it took (`Proof::Prompt`); an older
 /// dine-guest without `claude-prompt` still reports working. A turn ends
-/// with Stop, or in its place Interrupt (Esc mid-turn, from 2.1.335) or
-/// StopFailure (an API error): each reports idle. A Claude Code older than
-/// an event name ignores it and still runs the rest (checked on 2.1.324).
+/// with Stop, or in its place another event (`CLAUDE_TURN_ENDS`).
 /// Managed settings live in /etc, so the agent user cannot remove them.
 /// The image pins Claude Code, so it never updates itself.
 /// The bypass-permissions warning is already accepted: the sandbox is
@@ -739,12 +757,35 @@ const CLAUDE_MANAGED_SETTINGS: &str = r#"{
     "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "dine-guest hook claude-prompt || dine-guest hook working"}]}],
     "PreToolUse": [{"hooks": [{"type": "command", "command": "dine-guest hook working"}]}],
     "Notification": [{"hooks": [{"type": "command", "command": "dine-guest hook claude-notification"}]}],
-    "Stop": [{"hooks": [{"type": "command", "command": "dine-guest hook idle"}]}],
-    "Interrupt": [{"hooks": [{"type": "command", "command": "dine-guest hook idle"}]}],
-    "StopFailure": [{"hooks": [{"type": "command", "command": "dine-guest hook idle"}]}]
+    "Stop": [{"hooks": [{"type": "command", "command": "dine-guest hook idle"}]}]{turn_ends}
   }
 }
 "#;
+
+/// The events Claude Code runs in place of Stop when a turn is cut short,
+/// each with the first version dine knows runs it: StopFailure when an API
+/// error ends the turn (2.1.324 has it), Interrupt when the person presses
+/// Esc mid-turn (from 2.1.335). Each reports idle; without it such a turn
+/// leaves the agent working, and every message to it queued. A version
+/// that does not know an event named in its settings skips it but stops
+/// at start on a "Settings Warning" dialog (2.1.324 does, checked live),
+/// so an event is named only for a version that runs it.
+const CLAUDE_TURN_ENDS: &[(&str, Version)] =
+    &[("StopFailure", [2, 1, 324]), ("Interrupt", [2, 1, 335])];
+
+/// `CLAUDE_MANAGED_SETTINGS` for the Claude Code `installed` in the sandbox.
+fn claude_managed(installed: Option<Version>) -> String {
+    let ends: String = CLAUDE_TURN_ENDS
+        .iter()
+        .filter(|(_, since)| installed.is_some_and(|v| v >= *since))
+        .map(|(event, _)| {
+            format!(
+                ",\n    \"{event}\": [{{\"hooks\": [{{\"type\": \"command\", \"command\": \"dine-guest hook idle\"}}]}}]"
+            )
+        })
+        .collect();
+    CLAUDE_MANAGED_SETTINGS.replace("{turn_ends}", &ends)
+}
 
 /// dine's own instructions for Claude Code in a sandbox. Claude Code reads
 /// this managed file before the person's `~/.claude/CLAUDE.md` (from the
@@ -1013,7 +1054,7 @@ event = "PermissionRequest"
 command = "/usr/local/bin/dine-guest hook needs_input"
 "#;
 
-/// Flags verified against Claude Code 2.1.324 and Codex 0.169.0, and for
+/// Flags verified against Claude Code 2.1.352 and Codex 0.169.0, and for
 /// the others against the docs and packages at the pinned versions. The
 /// agent runs inside a microVM, which is the permission boundary, so each
 /// agent's own approvals and sandbox are turned off.
@@ -1033,13 +1074,13 @@ pub const PRESETS: &[Preset] = &[
         resume: Resume::Script(RESUME_CLAUDE),
         install: Install::Baked {
             package: Package {
-                version: "2.1.324",
+                version: "2.1.352",
                 bin: "claude",
                 source: Source::Npm {
                     name: "@anthropic-ai/claude-code",
                     scripts: true,
                     optional: true,
-                    deps_before: "2026-11-14T18:42:36Z",
+                    deps_before: "2026-12-24T22:33:36Z",
                 },
             },
             warning: None,
@@ -1061,7 +1102,7 @@ pub const PRESETS: &[Preset] = &[
             File {
                 place: Place::Etc,
                 path: "/etc/claude-code/managed-settings.json",
-                contents: Contents::Text(CLAUDE_MANAGED_SETTINGS),
+                contents: Contents::ForVersion(claude_managed),
                 replace: true,
             },
             File {
@@ -2132,6 +2173,7 @@ mod codex_tests {
         let s = Sandbox {
             envs: vec![],
             workspaces: vec!["/workspace".into(), "/workspace/my \"odd\" repo".into()],
+            installed: None,
         };
         let c = codex_managed(&s);
         assert!(

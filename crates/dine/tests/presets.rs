@@ -504,23 +504,96 @@ fn json_file(id: &str, path: &str) -> serde_json::Value {
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{id} {path}: {e}"))
 }
 
-/// Every event Claude Code ends a turn with reports the agent idle: Stop
-/// for a finished turn, Interrupt for Esc mid-turn (in place of Stop since
-/// 2.1.335), StopFailure for one an API error ended. Without one, a turn
-/// that ends that way leaves the agent working for good, and every message
-/// sent to it queued.
+/// The hooks of Claude Code's managed settings, as written into a sandbox
+/// whose Claude Code is `installed`: event, then its commands.
+fn claude_hooks(installed: Option<&str>) -> Vec<(String, Vec<String>)> {
+    let p = presets::find("claude").unwrap();
+    let f = p
+        .files
+        .iter()
+        .find(|f| f.path == "/etc/claude-code/managed-settings.json")
+        .unwrap();
+    let facts = presets::Sandbox {
+        installed: installed.and_then(presets::version),
+        ..Default::default()
+    };
+    let text = f
+        .contents
+        .render_for(&dine_proto::MachineSettings::default(), &facts)
+        .unwrap();
+    let s: serde_json::Value =
+        serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}"));
+    s["hooks"]
+        .as_object()
+        .unwrap()
+        .iter()
+        .map(|(event, groups)| {
+            let commands = groups
+                .as_array()
+                .into_iter()
+                .flatten()
+                .flat_map(|g| g["hooks"].as_array().into_iter().flatten())
+                .filter_map(|h| h["command"].as_str().map(str::to_owned))
+                .collect();
+            (event.clone(), commands)
+        })
+        .collect()
+}
+
+fn events(hooks: &[(String, Vec<String>)]) -> Vec<&str> {
+    hooks.iter().map(|(e, _)| e.as_str()).collect()
+}
+
+/// Every event the pinned Claude Code ends a turn with reports the agent
+/// idle: Stop for a finished turn, Interrupt for Esc mid-turn (in place of
+/// Stop since 2.1.335), StopFailure for one an API error ended. Without
+/// one, a turn that ends that way leaves the agent working for good, and
+/// every message sent to it queued.
 #[test]
 fn every_way_a_claude_code_turn_ends_reports_the_agent_idle() {
-    let s = json_file("claude", "/etc/claude-code/managed-settings.json");
+    let pinned = presets::find("claude").unwrap().install.package().version;
+    let hooks = claude_hooks(Some(pinned));
     for event in ["Stop", "Interrupt", "StopFailure"] {
-        let commands: Vec<&str> = s["hooks"][event]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|g| g["hooks"].as_array().into_iter().flatten())
-            .filter_map(|h| h["command"].as_str())
+        let commands: Vec<&str> = hooks
+            .iter()
+            .filter(|(e, _)| e == event)
+            .flat_map(|(_, c)| c.iter().map(String::as_str))
             .collect();
-        assert_eq!(commands, ["dine-guest hook idle"], "{event}: {s:#}");
+        assert_eq!(commands, ["dine-guest hook idle"], "{event}: {hooks:?}");
+    }
+}
+
+/// A Claude Code that does not know a hook event stops at start on a
+/// "Settings Warning" dialog (2.1.324 does, for Interrupt): a sandbox's
+/// settings name only the events its own Claude Code runs, and none it
+/// might not when its version could not be told.
+#[test]
+fn claude_codes_settings_name_only_the_hook_events_its_version_runs() {
+    let always = ["UserPromptSubmit", "PreToolUse", "Notification", "Stop"];
+    let with = |more: &[&'static str]| -> Vec<&'static str> {
+        let mut v: Vec<&str> = always.iter().chain(more).copied().collect();
+        v.sort_unstable();
+        v
+    };
+    for (installed, want) in [
+        (
+            Some("2.1.352 (Claude Code)"),
+            with(&["Interrupt", "StopFailure"]),
+        ),
+        (
+            Some("2.1.335 (Claude Code)"),
+            with(&["Interrupt", "StopFailure"]),
+        ),
+        (Some("2.1.334 (Claude Code)"), with(&["StopFailure"])),
+        (Some("2.1.324 (Claude Code)"), with(&["StopFailure"])),
+        (Some("2.1.300 (Claude Code)"), with(&[])),
+        (Some("not a version"), with(&[])),
+        (None, with(&[])),
+    ] {
+        let hooks = claude_hooks(installed);
+        let mut got = events(&hooks);
+        got.sort_unstable();
+        assert_eq!(got, want, "{installed:?}");
     }
 }
 
@@ -670,6 +743,7 @@ fn agy_is_told_to_use_gemini_only_when_a_gemini_key_is_granted() {
         let facts = presets::Sandbox {
             envs: envs.iter().map(|e| e.to_string()).collect(),
             workspaces: vec!["/workspace".into(), "/workspace/app".into()],
+            installed: None,
         };
         let s = settings.contents.render_for(&m, &facts).unwrap();
         serde_json::from_str::<serde_json::Value>(&s).unwrap()
@@ -698,6 +772,7 @@ fn agy_starts_with_no_first_run_screens() {
     let facts = presets::Sandbox {
         envs: vec!["ANTIGRAVITY_OAUTH_TOKEN".into()],
         workspaces: vec!["/workspace".into(), "/workspace/app".into()],
+        installed: None,
     };
     let file = |path: &str| {
         let f = agy

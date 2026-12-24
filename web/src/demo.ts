@@ -81,7 +81,7 @@ const preset = (id: string) => ({ kind: "preset", id }) as const;
 /** The preset list a current machine sends, in the shape of crates/dine/src/presets.rs, with the version it installs. */
 const PRESETS: (PresetInfo & { version: string })[] = (
 	[
-		["claude", "Claude Code", "Anthropic", "baked", null, "claude", "2.1.324", true],
+		["claude", "Claude Code", "Anthropic", "baked", null, "claude", "2.1.352", true],
 		["codex", "Codex", "OpenAI", "baked", null, "openai", "0.169.0", true],
 		["pi", "Pi", "Earendil", "on_demand", null, "anthropic", "1.5.2", true],
 		["gemini", "Gemini CLI", "Google", "on_demand", null, "gemini", "0.68.0", true],

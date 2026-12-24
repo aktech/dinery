@@ -465,6 +465,12 @@ exec)
 			done
 		fi
 		;;
+	# The installed Claude Code's version, as dined asks it before writing
+	# its settings: the test's stand-in tells it, if it has one.
+	"claude --version ")
+		[ -x "$D/bin/claude" ] && exec "$D/bin/claude" --version
+		exit 127
+		;;
 	# The profile and guides for real when a test gives dine-guest, into
 	# the VM's home, so a test can read what the sandbox got.
 	"dine-guest profile have")

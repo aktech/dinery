@@ -2155,6 +2155,25 @@ fn sandbox_facts(w: &Workspace, held: &[crate::vault::Credential]) -> presets::S
         workspaces: std::iter::once("/workspace".to_owned())
             .chain(w.projects.iter().map(|p| format!("/workspace/{}", p.name)))
             .collect(),
+        installed: None,
+    }
+}
+
+/// The version of `p`'s program installed in `sandbox` (its `--version`),
+/// for config made for that version (`Contents::ForVersion`). `None` when
+/// it could not be told: that config then names nothing an older version
+/// would stop at.
+async fn installed_version(msb: &Backend, sandbox: &str, p: &Preset) -> Option<presets::Version> {
+    let bin = p.install.package().bin;
+    match msb.exec(sandbox, As::Agent, &[bin, "--version"]).await {
+        Ok(out) => presets::version(&out).or_else(|| {
+            tracing::warn!("{sandbox}: `{bin} --version` printed no version: {out:?}");
+            None
+        }),
+        Err(e) => {
+            tracing::warn!("{sandbox}: `{bin} --version`: {e:#}");
+            None
+        }
     }
 }
 
@@ -2179,6 +2198,21 @@ async fn write_files(
             &bare_machine
         }
         false => machine,
+    };
+    let probed;
+    let facts = match p
+        .files
+        .iter()
+        .any(|f| matches!(f.contents, presets::Contents::ForVersion(_)))
+    {
+        true => {
+            probed = presets::Sandbox {
+                installed: installed_version(msb, sandbox, p).await,
+                ..facts.clone()
+            };
+            &probed
+        }
+        false => facts,
     };
     for f in p.files {
         let Some(contents) = f.contents.render_for(machine, facts) else {

@@ -577,3 +577,20 @@ async fn a_message_after_a_turn_an_api_error_ended_is_taken() {
     let n = send(&w, &id, text).await;
     taken_once(&w, &id, n, text).await;
 }
+
+/// A sandbox made before the pin moved keeps the Claude Code it was made
+/// with. 2.1.324 does not know Interrupt, and settings naming it stop it
+/// at start with a "Settings Warning" dialog: dine writes it only the hook
+/// events its version knows, so it starts at its prompt and takes the
+/// next message.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_claude_code_older_than_a_hook_event_starts_without_a_settings_warning() {
+    let (w, id) = up().await;
+    set(&w, &id, "version", "2.1.324");
+    w.stop_and_start(&id).await;
+    let text = "the next job";
+    let n = send(&w, &id, text).await;
+    taken_once(&w, &id, n, text).await;
+    let e = events(&w, &id);
+    assert!(of(&e, "settings-warning").is_empty(), "{e:#?}");
+}

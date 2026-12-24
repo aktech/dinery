@@ -18,6 +18,10 @@ message delivery depends on, as the real one does it.
   2.1.324's does, and its turn comes once the turn under way ends.
 - Esc twice clears what the input box holds. Esc mid-turn with the box
   empty interrupts the turn; a queued prompt's turn comes next.
+- `--version` prints its version, 2.1.352 unless ~/standin/version says
+  another. Before 2.1.335 it has no Interrupt hook (an interrupted turn
+  runs none), and settings naming a hook event it does not know stop it
+  at start with 2.1.324's "Settings Warning" dialog, which Enter answers.
 
 What a test turns on, as files in ~/standin:
 - `dialog-on-resume`: a resumed conversation shows a select dialog, as
@@ -55,7 +59,19 @@ import tty
 
 HOME = os.environ["HOME"]
 ST = os.path.join(HOME, "standin")
+try:
+    VERSION = open(os.path.join(ST, "version")).read().strip()
+except OSError:
+    VERSION = "2.1.352"
+if sys.argv[1:] == ["--version"]:
+    print(f"{VERSION} (Claude Code)")
+    sys.exit(0)
 os.makedirs(ST, exist_ok=True)
+V = tuple(int(n) for n in VERSION.split("."))
+# The hook events it knows: 2.1.324's list, and Interrupt from 2.1.335.
+EVENTS = {"PreToolUse", "PostToolUse", "Notification", "UserPromptSubmit", "SessionStart", "SessionEnd", "Stop", "StopFailure", "SubagentStop", "PreCompact"}
+if V >= (2, 1, 335):
+    EVENTS.add("Interrupt")
 SETTINGS = os.path.join(HOME, "..", "..", "etc", "claude-code", "managed-settings.json")
 RULE = "─" * 60
 
@@ -119,6 +135,8 @@ def draw():
     lines = conversation[-12:]
     if mode == "dialog":
         lines += ["Resume this conversation?", "❯ 1. Resume", "  2. Start a new conversation"]
+    elif mode == "warning":
+        lines += ["Settings Warning", f"  hooks: unknown hook events {sorted(unknown)} were ignored.", "❯ 1. Continue", "  2. Fix with Claude", "  3. Exit and fix manually"]
     elif mode == "input":
         text = shown.split("\n")
         lines += [RULE, "❯" + ("\u00a0" + text[0] if shown else "")] + ["  " + t for t in text[1:]] + [RULE]
@@ -178,6 +196,13 @@ def own_turn(secs):
 
 def on_enter():
     global buf, shown, mode
+    if mode == "warning":
+        log("warning-answered")
+        mode = "input"
+        draw()
+        if prompt and not resumed:
+            submit(prompt)
+        return
     if mode == "dialog":
         log("dialog-answered", by="keyboard")
         mode = "input"
@@ -261,10 +286,16 @@ def feed(data):
             draw()
             data = data[1:]
         elif data == b"\x1b" or (data[:1] == b"\x1b" and data[1:2] != b"["):
-            global last_esc
-            if working_until is not None and not buf:
+            global last_esc, working_until
+            if mode == "warning":
+                on_enter()
+            elif working_until is not None and not buf and "Interrupt" in EVENTS:
                 conversation.append("  Interrupted · What should Claude do instead?")
                 end_turn("Interrupt", {"source": "user", "reason": "stop", "via": "terminal"})
+            elif working_until is not None and not buf:
+                log("interrupted-without-hook")
+                working_until = None
+                draw()
             elif time.time() - last_esc < 1.0 and buf:
                 buf = shown = ""
                 log("cleared")
@@ -299,8 +330,15 @@ try:
             if r:
                 log("input-dropped", mode="loading", text=os.read(fd, 65536).decode(errors="replace"))
     mode = "dialog" if resumed and flag("dialog-on-resume") is not None else "input"
+    try:
+        unknown = set(json.load(open(SETTINGS)).get("hooks", {})) - EVENTS
+    except OSError:
+        unknown = set()
+    if unknown:
+        log("settings-warning", unknown=sorted(unknown))
+        mode = "warning"
     draw()
-    if prompt and not resumed:
+    if prompt and not resumed and mode == "input":
         submit(prompt)
     turn = flag("turn-on-resume")
     if resumed and turn is not None and mode == "input":

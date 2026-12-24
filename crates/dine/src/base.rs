@@ -5,7 +5,7 @@ use crate::presets::{self, Place};
 use crate::sandbox::{Arch, As, Backend};
 
 /// Bump the member name whenever the recipe changes.
-pub const BASE: &str = "dine-base:v11";
+pub const BASE: &str = "dine-base:v12";
 /// uid and gid of `dine`, the user agents run as in a sandbox.
 pub const AGENT_ID: u32 = 1001;
 /// What starts the recipe's lines on how long each part took, which dined
@@ -590,7 +590,7 @@ fn cloud_clis(pins: &Pins) -> String {
 /// already has them.
 fn baked_files(arch: Arch) -> String {
     let mut out = String::new();
-    for f in presets::baked(arch).flat_map(|p| p.files) {
+    for (p, f) in presets::baked(arch).flat_map(|p| p.files.iter().map(move |f| (p, f))) {
         // A file made from a machine's settings is written at boot instead:
         // one in the base would be kept over the machine's.
         // dine's sandbox instructions too: a bare sandbox, made from the
@@ -600,7 +600,12 @@ fn baked_files(arch: Arch) -> String {
         {
             continue;
         }
-        let Some(contents) = f.contents.render(&Default::default()) else {
+        // The base has the pinned version of each agent.
+        let facts = presets::Sandbox {
+            installed: presets::version(p.install.package().version),
+            ..Default::default()
+        };
+        let Some(contents) = f.contents.render_for(&Default::default(), &facts) else {
             continue;
         };
         let path = match f.place {
