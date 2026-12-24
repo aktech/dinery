@@ -18,7 +18,7 @@ function darkRules(css: string) {
 	return { dark, all: rules(css) };
 }
 
-for (const sheet of ["styles.css", "changes.css"])
+for (const sheet of ["styles.css", "changes.css", "riso.css"])
 	test(`every dark rule in ${sheet} yields to a forced Light and has a forced Dark twin`, () => {
 		const { dark, all } = darkRules(readFileSync(new URL(sheet, import.meta.url), "utf8"));
 		for (const [sel, body] of dark) {

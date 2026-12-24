@@ -303,6 +303,12 @@ body {
 	mask: radial-gradient(circle at 40% 60%, #000 0, rgba(0, 0, 0, 0.55) 30%, transparent 64%);
 }
 
+/* The sidebar's foot lets the field print through (it inherited the sidebar's own ground). */
+#side-nav .side-foot,
+#side-nav .side-me {
+	background: transparent;
+}
+
 /* The fleet card: a fine ochre stipple in its top right corner. */
 .fleet-card {
 	position: relative;
@@ -490,4 +496,162 @@ body {
 .shell-body .page-bar {
 	background: color-mix(in srgb, var(--surface) 82%, transparent);
 	backdrop-filter: none;
+}
+
+/* The terminal's dark frame: its icons print in the terminal's ink. */
+.page-frame.term {
+	--ri-ink: var(--term-ink);
+	--ri-paper: var(--term-2);
+}
+
+.page-frame.term svg.ri {
+	color: var(--term-ink);
+}
+
+.page-frame.term .ri .ri-f {
+	opacity: 1;
+}
+
+/* ---------- Dark: dark paper, the same inks ---------- */
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		--ri-ink: #f1e9da;
+		--ri-paper: #26221b;
+		--paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .96  0 0 0 0 .92  0 0 0 0 .84  0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+		--canvas: #191612;
+		--surface: #1f1b16;
+		--surface-2: #26221b;
+		--surface-3: #322c24;
+		--card: #24201a;
+		--field: #1b1814;
+		--line: #3a342b;
+		--line-strong: #554c3f;
+		--key-edge: #3a342b;
+		--control-edge: #8f8471;
+		--control-edge-hover: #ada18c;
+		--btn-press: #3a342b;
+		--hover: rgba(241, 233, 218, 0.06);
+		--ink: #f1e9da;
+		--ink-2: #d6ccba;
+		--ink-3: #b8ad99;
+		--ink-4: #a39884;
+		--brand-ink: #f1e9da;
+		--accent: #ff7a4d;
+		--accent-hover: #ff9670;
+		--accent-ink: #1b1611;
+		--accent-soft: #3a2418;
+		--accent-text: #ff9670;
+		--focus: #ff7a4d;
+		--switch-on: #3f9a9f;
+		--action: #f1e9da;
+		--action-hover: #ffffff;
+		--action-ink: #1b1611;
+		--ok: #6fc2a8;
+		--ok-soft: #1b2b25;
+		--seg-track: var(--surface-3);
+		--seg-plate: var(--surface-2);
+		--shadow-1: 0 1px 0 rgba(0, 0, 0, 0.3);
+		--sb-bg: #15120f;
+		--sb-edge: #15120f;
+		--sb-row: rgba(241, 233, 218, 0.05);
+		--sb-active: rgba(255, 107, 61, 0.16);
+		--sb-text: #e6dccb;
+		--sb-strong: #f1e9da;
+		--sb-label: #b8ad99;
+		--sb-icon: #f1e9da;
+		--sb-muted: #d6ccba;
+		--sb-guide: rgba(241, 233, 218, 0.12);
+		--sb-active-ink: #f1e9da;
+		--sb-active-icon: #f1e9da;
+		--term: #14110e;
+		--term-2: #1a1713;
+		--term-3: #221e19;
+		--term-line: #332e26;
+		--term-seam: #443d32;
+	}
+
+	:root:not([data-theme="light"]) .host-tile.os > .os-chip > img {
+		filter: grayscale(1) brightness(0.6) contrast(4) invert(1);
+		mix-blend-mode: screen;
+	}
+
+	:root:not([data-theme="light"]) .host-tile.os > .os-chip.os-ubuntu > img {
+		filter: none;
+		mix-blend-mode: normal;
+	}
+
+	:root:not([data-theme="light"]) .ri .ri-f {
+		opacity: 1;
+	}
+}
+
+:root[data-theme="dark"] {
+	--ri-ink: #f1e9da;
+	--ri-paper: #26221b;
+	--paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .96  0 0 0 0 .92  0 0 0 0 .84  0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+	--canvas: #191612;
+	--surface: #1f1b16;
+	--surface-2: #26221b;
+	--surface-3: #322c24;
+	--card: #24201a;
+	--field: #1b1814;
+	--line: #3a342b;
+	--line-strong: #554c3f;
+	--key-edge: #3a342b;
+	--control-edge: #8f8471;
+	--control-edge-hover: #ada18c;
+	--btn-press: #3a342b;
+	--hover: rgba(241, 233, 218, 0.06);
+	--ink: #f1e9da;
+	--ink-2: #d6ccba;
+	--ink-3: #b8ad99;
+	--ink-4: #a39884;
+	--brand-ink: #f1e9da;
+	--accent: #ff7a4d;
+	--accent-hover: #ff9670;
+	--accent-ink: #1b1611;
+	--accent-soft: #3a2418;
+	--accent-text: #ff9670;
+	--focus: #ff7a4d;
+	--switch-on: #3f9a9f;
+	--action: #f1e9da;
+	--action-hover: #ffffff;
+	--action-ink: #1b1611;
+	--ok: #6fc2a8;
+	--ok-soft: #1b2b25;
+	--seg-track: var(--surface-3);
+	--seg-plate: var(--surface-2);
+	--shadow-1: 0 1px 0 rgba(0, 0, 0, 0.3);
+	--sb-bg: #15120f;
+	--sb-edge: #15120f;
+	--sb-row: rgba(241, 233, 218, 0.05);
+	--sb-active: rgba(255, 107, 61, 0.16);
+	--sb-text: #e6dccb;
+	--sb-strong: #f1e9da;
+	--sb-label: #b8ad99;
+	--sb-icon: #f1e9da;
+	--sb-muted: #d6ccba;
+	--sb-guide: rgba(241, 233, 218, 0.12);
+	--sb-active-ink: #f1e9da;
+	--sb-active-icon: #f1e9da;
+	--term: #14110e;
+	--term-2: #1a1713;
+	--term-3: #221e19;
+	--term-line: #332e26;
+	--term-seam: #443d32;
+}
+
+:root[data-theme="dark"] .host-tile.os > .os-chip > img {
+	filter: grayscale(1) brightness(0.6) contrast(4) invert(1);
+	mix-blend-mode: screen;
+}
+
+:root[data-theme="dark"] .host-tile.os > .os-chip.os-ubuntu > img {
+	filter: none;
+	mix-blend-mode: normal;
+}
+
+:root[data-theme="dark"] .ri .ri-f {
+	opacity: 1;
 }
