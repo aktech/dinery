@@ -14,24 +14,24 @@ import { Button, Glyph, Icon, KindTile, useMedia, type Tone } from "./ui";
 import type { Brand } from "./brand";
 import { Dialog } from "./dialog";
 import { useOnRouteChange } from "./route-change";
-import { GitHubMark } from "./logos/marks";
 import { ThemeButton } from "./theme-view";
 import "./page-header.css";
+import { Riso } from "./riso";
 
 const ICON: Record<CrumbIcon, (p: { size?: number }) => JSX.Element> = {
 	...SECTION_ICON,
-	list: Icon.list,
+	list: Riso.agents,
 	needs: Icon.alert,
 	profile: Icon.person,
-	host: Icon.server,
-	hosts: Icon.server,
-	repo: Icon.folder,
-	repos: Icon.folder,
-	agent: Icon.bot,
-	new: Icon.plus,
+	host: Riso.hosts,
+	hosts: Riso.hosts,
+	repo: Riso.folder,
+	repos: Riso.folder,
+	agent: Riso.agents,
+	new: Riso.plus,
 	device: Icon.terminal,
-	schedules: Icon.clock,
-	schedule: Icon.clock,
+	schedules: Riso.schedules,
+	schedule: Riso.schedules,
 	run: Icon.page,
 	edit: Icon.pencil,
 	settings: Icon.sliders,
@@ -39,20 +39,20 @@ const ICON: Record<CrumbIcon, (p: { size?: number }) => JSX.Element> = {
 	file: Icon.file,
 	browser: Icon.globe,
 	sandbox: Icon.sliders,
-	github: GitHubMark,
+	github: Riso.github,
 	pull: Icon.pull,
-	workflows: Icon.layers,
-	workflow: Icon.layers,
-	artifacts: Icon.file,
-	artifact: Icon.file,
-	transcripts: Icon.transcript,
-	transcript: Icon.transcript,
+	workflows: Riso.workflows,
+	workflow: Riso.workflows,
+	artifacts: Riso.artifacts,
+	artifact: Riso.artifacts,
+	transcripts: Riso.transcripts,
+	transcript: Riso.transcripts,
 	calls: Icon.phone,
 	call: Icon.phone,
 	approvals: Icon.mail,
 	approval: Icon.mail,
-	chat: Icon.comment,
-	network: Icon.network,
+	chat: Riso.chat,
+	network: Riso.network,
 };
 
 /**

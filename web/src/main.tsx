@@ -9,6 +9,10 @@ import "@fontsource/source-code-pro/400.css";
 import "@fontsource/source-code-pro/600.css";
 import "@fontsource/ibm-plex-mono/400.css";
 import "@fontsource/ibm-plex-mono/600.css";
+import "@fontsource/gabarito/400.css";
+import "@fontsource/gabarito/500.css";
+import "@fontsource/gabarito/600.css";
+import "@fontsource/gabarito/700.css";
 import "./styles.css";
 import "./motion.css";
 import { render, type ComponentChildren, type JSX } from "preact";
@@ -99,18 +103,21 @@ import { glance } from "./usage-view";
 import { ListVitals } from "./vitals-view";
 import { Dictate } from "./dictate-field";
 import { installRemoteImages } from "./markdown";
+import { Riso, RisoDefs } from "./riso";
+// Last, so the art direction overrides every sheet before it.
+import "./riso.css";
 
-/** Each sidebar row's icon (Lucide, as everywhere else in the app). */
+/** Each sidebar row's icon: the risograph set (riso.tsx). */
 const SIDE_ICON: Record<SideSectionId, JSX.Element> = {
-	chat: <Icon.comment />,
-	agents: <Icon.bot />,
-	workflows: <Icon.workflow />,
-	artifacts: <Icon.file />,
-	transcripts: <Icon.transcript />,
-	schedules: <Icon.clock />,
-	hosts: <Icon.server />,
-	network: <Icon.network />,
-	github: <GitHubMark size={18} />,
+	chat: <Riso.chat />,
+	agents: <Riso.agents />,
+	workflows: <Riso.workflows />,
+	artifacts: <Riso.artifacts />,
+	transcripts: <Riso.transcripts />,
+	schedules: <Riso.schedules />,
+	hosts: <Riso.hosts />,
+	network: <Riso.network />,
+	github: <Riso.github />,
 };
 
 /** The page each sidebar row opens, for the rows that are plain links. */
@@ -291,11 +298,11 @@ function App({ dine }: { dine: Dine }) {
 	const tools = (
 		<>
 			<button class="bar-search" onClick={() => setPalette(true)} aria-label="Search" title="Search">
-				<Icon.search size={15} />
+				<Riso.search size={18} />
 				<span class="lbl">Search agents</span>
 				<Kbd keys={[MOD, "K"]} />
 			</button>
-			<ButtonLink class="btn-primary bar-new" to={{ name: "new" }} icon={Icon.plus}>
+			<ButtonLink class="btn-primary bar-new" to={{ name: "new" }} icon={Riso.plus}>
 				<span class="lbl">New agent</span>
 			</ButtonLink>
 		</>
@@ -614,7 +621,7 @@ function Shell({ dine, bulk, leaving, view, active, palette, setPalette, selecte
 									<span class="lbl">{avatar?.login ?? me?.email?.split("@")[0] ?? "Profile"}</span>
 								</button>
 								<button class={`icon-btn side-gear ${on("config")}`} onClick={onConfig} title="Settings" aria-label="Settings">
-									<Icon.settings size={18} />
+									<Riso.settings size={22} />
 								</button>
 							</div>
 						</div>
@@ -635,7 +642,7 @@ function Shell({ dine, bulk, leaving, view, active, palette, setPalette, selecte
 						</button>
 					</span>
 				</header>
-				<div class="shell-body">
+				<div class="shell-body" data-view={view.name}>
 					<div class="page" key={`${active.kind}:${selected ? selected.machine + selected.agent : ""}`}>
 						{children}
 					</div>
@@ -1386,6 +1393,7 @@ function Root() {
 	if (!dine) return <Starting />;
 	return (
 		<>
+			<RisoDefs />
 			<App dine={dine} />
 			<UpdateBar />
 			<Toasts />

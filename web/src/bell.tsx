@@ -15,6 +15,7 @@ import { useOnRouteChange } from "./route-change";
 import { askPushOnce } from "./push-ask";
 import { ios } from "./shell";
 import "./notifications.css";
+import { Riso } from "./riso";
 import { UntrustedLabel } from "./bare-view";
 
 /** The unread count the header's bell last showed, for a page that keeps the bell elsewhere (the agent screen's More on a phone). */
@@ -184,7 +185,7 @@ export function Bell({ dine, class: cls, opener }: { dine: Dine; class?: string;
 					setOpen(!open);
 				}}
 			>
-				<Icon.bell size={18} />
+				<Riso.bell size={22} />
 				{n > 0 && (
 					<span key={bumped} class={`bell-count${bumped ? " bumped" : ""}`} aria-hidden="true">
 						{n > 99 ? "99+" : n}

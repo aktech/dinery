@@ -46,8 +46,8 @@ const blocked: Pick<Storage, "getItem" | "setItem"> = {
 	},
 };
 
-test("a device with no choice yet starts dark", () => {
-	assert.equal(savedTheme(memory()), "dark");
+test("a device with no choice yet starts light", () => {
+	assert.equal(savedTheme(memory()), "light");
 });
 
 test("the chosen theme is remembered on this device", () => {
@@ -58,12 +58,12 @@ test("the chosen theme is remembered on this device", () => {
 	}
 });
 
-test("blocked storage or a stray value falls back to Dark without throwing", () => {
-	assert.equal(savedTheme(blocked), "dark");
+test("blocked storage or a stray value falls back to Light without throwing", () => {
+	assert.equal(savedTheme(blocked), "light");
 	assert.doesNotThrow(() => saveTheme("dark", blocked));
 	const s = memory();
 	s.setItem("dine.theme", "sepia");
-	assert.equal(savedTheme(s), "dark");
+	assert.equal(savedTheme(s), "light");
 });
 
 test("the header button steps System, Light, Dark and back to System", () => {
@@ -180,10 +180,10 @@ test("a theme saved by another page of this site (the landing page around the de
 	const themes = themeControl({ store, doc: p.doc, media: system(false), events });
 	let told = 0;
 	themes.subscribe(() => told++);
-	store.setItem("dine.theme", "light");
+	store.setItem("dine.theme", "dark");
 	for (const f of fns) f({ key: "dine.theme" });
-	assert.equal(themes.get(), "light");
-	assert.equal(p.theme(), "light");
+	assert.equal(themes.get(), "dark");
+	assert.equal(p.theme(), "dark");
 	assert.equal(told, 1);
 	for (const f of fns) f({ key: "something.else" });
 	assert.equal(told, 1);

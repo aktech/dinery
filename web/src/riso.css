@@ -1,0 +1,398 @@
+/* The risograph art direction, over every earlier sheet (main.tsx imports it last).
+   Paper and ink tokens; Gabarito for every UI word, the code font kept for code and terminals;
+   print grain on the grounds; and a printed colour field per surface: each one its own ink
+   (ember, teal, ochre, pine, rose, mustard, oxblood), its own screen (halftone dots, a coarse
+   rotated screen, fine stipple, a line screen) and its own shape and place. Fields sit behind
+   content (z-index -1 in an isolated surface) and away from the reading column, so text, numbers
+   and terminals stay crisp. Never a blur or a glow. */
+
+:root:root {
+	--font-sans: "Gabarito", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+	/* Inks, as printed. --ri-* are field inks (rgb triplets so a field sets its own strength). */
+	--ri-ember: #ff6b3d;
+	--ri-teal: #2f6f73;
+	--ri-ochre: #e0a840;
+	--ri-pine: #2e5e4e;
+	--ri-rose: #e86a7f;
+	--ri-mustard: #d9a521;
+	--ri-oxblood: #8c2f39;
+	--ri-ink: #2a241b;
+	--ri-paper: #f4efe4;
+	/* Each field's colour: overridden per field below. */
+	--ri-dot: rgba(255, 107, 61, 0.6);
+
+	--paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16  0 0 0 0 .13  0 0 0 0 .09  0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+	--stipple: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 1.7'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+	/* Paper grounds. */
+	--canvas: #efe8da;
+	--surface: #f8f3e9;
+	--surface-2: #f2ecdf;
+	--surface-3: #e8dfcd;
+	--card: #fbf7ef;
+	--field: #fdfaf3;
+	--line: #e0d6c3;
+	--line-strong: #c9bca5;
+	--key-edge: #ddd2bd;
+	--control-edge: #8c806b;
+	--control-edge-hover: #6e634f;
+	--btn-press: #e6dcc8;
+	--hover: rgba(42, 36, 27, 0.055);
+
+	/* Ink: AA on every paper (ink-4 is 4.6:1 on --surface-3). */
+	--ink: #2a241b;
+	--ink-2: #4a4236;
+	--ink-3: #5f5646;
+	--ink-4: #6b6151;
+	--brand-ink: #2a241b;
+
+	/* Accent: the ember, darkened where it carries text or white. */
+	--accent: #c44a1f;
+	--accent-hover: #a83d18;
+	--accent-ink: #fffaf2;
+	--accent-soft: #f9e2d4;
+	--accent-text: #a33c17;
+	--focus: #c44a1f;
+	--switch-on: var(--ri-teal);
+	--action: #2a241b;
+	--action-hover: #40382b;
+	--action-ink: #fbf7ef;
+	--ok: #2a6a5d;
+	--ok-soft: #dcebe3;
+	--seg-track: var(--surface-3);
+	--seg-edge: var(--line);
+	--seg-plate: var(--card);
+	--seg-plate-edge: var(--line-strong);
+	--shadow-1: 0 1px 0 rgba(42, 36, 27, 0.06);
+	--shadow-2: 0 2px 0 rgba(42, 36, 27, 0.05), 0 10px 0 -6px rgba(42, 36, 27, 0.06);
+
+	/* Sidebar. */
+	--sb-bg: #ece4d3;
+	--sb-edge: #ece4d3;
+	--sb-row: rgba(42, 36, 27, 0.05);
+	--sb-active: rgba(255, 107, 61, 0.11);
+	--sb-text: #3b3428;
+	--sb-strong: #2a241b;
+	--sb-label: #5f5646;
+	--sb-icon: #2a241b;
+	--sb-muted: #4a4236;
+	--sb-guide: rgba(42, 36, 27, 0.12);
+	--sb-active-ink: #2a241b;
+	--sb-active-icon: #2a241b;
+
+	/* The terminal: warm press-black, its ANSI colours unchanged. */
+	--term: #1d1a15;
+	--term-2: #24201a;
+	--term-3: #2d2820;
+	--term-line: #3a342a;
+	--term-seam: #4a4336;
+}
+
+/* ---------- Type ---------- */
+
+body,
+button,
+input,
+select,
+textarea {
+	font-family: var(--font-sans);
+}
+
+h1,
+h2,
+.page-title,
+.fleet-title {
+	font-weight: 600;
+}
+
+/* ---------- Icons ---------- */
+
+.ri {
+	overflow: visible;
+	flex: none;
+}
+
+.ri-defs {
+	position: absolute;
+	width: 0;
+	height: 0;
+	overflow: hidden;
+}
+
+.ri-f {
+	fill: var(--ri-ember);
+}
+
+.ri-hl {
+	stroke: var(--ri-ink);
+}
+
+.ri-hl-e {
+	stroke: var(--ri-ember);
+}
+
+.ri-teal {
+	fill: var(--ri-teal);
+}
+
+.ri-paper {
+	fill: var(--ri-paper);
+}
+
+/* On an ink plate (the primary button) the line turns paper and the fill steps back. */
+.btn-primary .ri .ri-f {
+	opacity: 0.55;
+}
+
+#side-nav .side-main .side-item > svg.ri {
+	width: 26px;
+	height: 26px;
+	margin: 0 -4px;
+	color: var(--ri-ink);
+}
+
+#side-nav .side-main .side-item.active {
+	box-shadow: inset 0 0 0 1px rgba(160, 70, 30, 0.16);
+	font-weight: 600;
+}
+
+#side-nav .side-gear > svg.ri,
+.top-tools svg.ri,
+.page-bar .icon-btn > svg.ri,
+.page-bar .m-icon > svg.ri {
+	width: 22px;
+	height: 22px;
+	color: var(--ri-ink);
+}
+
+.bar-search > svg.ri {
+	width: 18px;
+	height: 18px;
+	color: var(--ri-ink);
+}
+
+/* ---------- Paper: grain on every ground ---------- */
+
+body {
+	background: var(--paper-grain) var(--canvas);
+}
+
+.side,
+#side-nav {
+	background: var(--paper-grain), linear-gradient(180deg, var(--surface-2) 0%, var(--sb-bg) 100%);
+}
+
+.shell-body {
+	background: var(--paper-grain) var(--surface);
+}
+
+/* ---------- Fields: one per surface ---------- */
+
+/* The sidebar: ember halftone rising from the bottom left, under the fleet card. */
+#side-nav {
+	isolation: isolate;
+	overflow: hidden;
+}
+
+#side-nav::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	left: -90px;
+	bottom: -110px;
+	width: 380px;
+	height: 380px;
+	pointer-events: none;
+	background: radial-gradient(circle, rgba(255, 107, 61, 0.62) 1.15px, transparent 1.5px) 0 0 / 5px 5px;
+	-webkit-mask: radial-gradient(circle at 40% 60%, #000 0, rgba(0, 0, 0, 0.55) 30%, transparent 64%);
+	mask: radial-gradient(circle at 40% 60%, #000 0, rgba(0, 0, 0, 0.55) 30%, transparent 64%);
+}
+
+/* The fleet card: a fine ochre stipple in its top right corner. */
+.fleet-card {
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	background: var(--card);
+}
+
+.fleet-card::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	right: -40px;
+	top: -50px;
+	width: 160px;
+	height: 120px;
+	pointer-events: none;
+	background: var(--ri-ochre);
+	-webkit-mask: var(--stipple), radial-gradient(ellipse 50% 50% at 50% 50%, #000 0, transparent 100%);
+	-webkit-mask-composite: source-in;
+	mask: var(--stipple) intersect, radial-gradient(ellipse 50% 50% at 50% 50%, #000 0, transparent 100%);
+	opacity: 0.7;
+}
+
+/* The page panel: its field changes with the page (data-view on .shell-body). */
+.shell-body {
+	position: relative;
+	isolation: isolate;
+}
+
+.shell-body::before,
+.shell-body::after {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	pointer-events: none;
+}
+
+/* Chat, the front door: a teal coarse halftone on a rotated screen, top right... */
+.shell-body[data-view="chat"]::before {
+	right: -140px;
+	top: -160px;
+	width: 620px;
+	height: 460px;
+	background: radial-gradient(circle, rgba(47, 111, 115, 0.5) 1.6px, transparent 2px) 0 0 / 8px 8px;
+	transform: rotate(15deg);
+	-webkit-mask: radial-gradient(ellipse 50% 46% at 62% 40%, #000 0, rgba(0, 0, 0, 0.45) 45%, transparent 100%);
+	mask: radial-gradient(ellipse 50% 46% at 62% 40%, #000 0, rgba(0, 0, 0, 0.45) 45%, transparent 100%);
+}
+
+/* ...and an ember line screen fading in from the bottom left, under the composer. */
+.shell-body[data-view="chat"]::after {
+	left: -40px;
+	bottom: -60px;
+	width: 520px;
+	height: 240px;
+	background: repeating-linear-gradient(-32deg, rgba(255, 107, 61, 0.45) 0 1.2px, transparent 1.2px 6px);
+	-webkit-mask: radial-gradient(ellipse 60% 70% at 20% 100%, #000 0, rgba(0, 0, 0, 0.35) 50%, transparent 100%);
+	mask: radial-gradient(ellipse 60% 70% at 20% 100%, #000 0, rgba(0, 0, 0, 0.35) 50%, transparent 100%);
+}
+
+/* The agent list: a pine stipple band across the top right corner, cut on a diagonal. */
+.shell-body[data-view="list"]::before {
+	right: 0;
+	top: 0;
+	width: 520px;
+	height: 300px;
+	background: var(--ri-pine);
+	-webkit-mask: var(--stipple), linear-gradient(200deg, #000 0, rgba(0, 0, 0, 0.5) 30%, transparent 62%);
+	-webkit-mask-composite: source-in;
+	mask: var(--stipple) intersect, linear-gradient(200deg, #000 0, rgba(0, 0, 0, 0.5) 30%, transparent 62%);
+	opacity: 0.55;
+}
+
+/* Hosts: mustard dots, large and loose, a disc low on the right. */
+.shell-body[data-view="hosts"]::before {
+	right: -120px;
+	bottom: -140px;
+	width: 520px;
+	height: 520px;
+	background: radial-gradient(circle, rgba(217, 165, 33, 0.7) 2.2px, transparent 2.7px) 0 0 / 11px 11px;
+	-webkit-mask: radial-gradient(circle at 50% 50%, #000 0, rgba(0, 0, 0, 0.6) 35%, transparent 60%);
+	mask: radial-gradient(circle at 50% 50%, #000 0, rgba(0, 0, 0, 0.6) 35%, transparent 60%);
+}
+
+/* Network: a teal line screen, vertical, a tall strip on the right edge. */
+.shell-body[data-view="network"]::before {
+	right: 0;
+	top: 60px;
+	width: 260px;
+	height: 640px;
+	background: repeating-linear-gradient(90deg, rgba(47, 111, 115, 0.42) 0 1.4px, transparent 1.4px 5px);
+	-webkit-mask: radial-gradient(ellipse 100% 50% at 100% 50%, #000 0, rgba(0, 0, 0, 0.4) 50%, transparent 100%);
+	mask: radial-gradient(ellipse 100% 50% at 100% 50%, #000 0, rgba(0, 0, 0, 0.4) 50%, transparent 100%);
+}
+
+/* Artifacts: a rose stipple cloud, top left, behind the title. */
+.shell-body[data-view="artifacts"]::before,
+.shell-body[data-view="artifact"]::before {
+	left: -80px;
+	top: -60px;
+	width: 520px;
+	height: 300px;
+	background: var(--ri-rose);
+	-webkit-mask: var(--stipple), radial-gradient(ellipse 50% 50% at 40% 40%, #000 0, rgba(0, 0, 0, 0.45) 45%, transparent 100%);
+	-webkit-mask-composite: source-in;
+	mask: var(--stipple) intersect, radial-gradient(ellipse 50% 50% at 40% 40%, #000 0, rgba(0, 0, 0, 0.45) 45%, transparent 100%);
+	opacity: 0.6;
+}
+
+/* Schedules: an ember line screen at 45 degrees, a slab across the bottom right. */
+.shell-body:is([data-view="schedules"], [data-view="schedule"], [data-view="schedule-new"])::before {
+	right: -40px;
+	bottom: -40px;
+	width: 600px;
+	height: 260px;
+	background: repeating-linear-gradient(45deg, rgba(255, 107, 61, 0.42) 0 1.6px, transparent 1.6px 7px);
+	-webkit-mask: radial-gradient(ellipse 70% 80% at 90% 100%, #000 0, rgba(0, 0, 0, 0.4) 50%, transparent 100%);
+	mask: radial-gradient(ellipse 70% 80% at 90% 100%, #000 0, rgba(0, 0, 0, 0.4) 50%, transparent 100%);
+}
+
+/* Workflows: oxblood halftone, a fine screen rotated the other way, top right. */
+.shell-body:is([data-view="workflows"], [data-view="workflow"], [data-view="workflow-new"], [data-view="workflow-runs"], [data-view="workflow-run"])::before {
+	right: -60px;
+	top: -80px;
+	width: 460px;
+	height: 380px;
+	background: radial-gradient(circle, rgba(140, 47, 57, 0.5) 1.1px, transparent 1.5px) 0 0 / 6px 6px;
+	transform: rotate(-20deg);
+	-webkit-mask: radial-gradient(ellipse 50% 50% at 60% 40%, #000 0, rgba(0, 0, 0, 0.4) 45%, transparent 100%);
+	mask: radial-gradient(ellipse 50% 50% at 60% 40%, #000 0, rgba(0, 0, 0, 0.4) 45%, transparent 100%);
+}
+
+/* Transcripts: an ochre line screen, horizontal, like ruled paper, from the top left. */
+.shell-body:is([data-view="transcripts"], [data-view="transcript"])::before {
+	left: 0;
+	top: 0;
+	width: 480px;
+	height: 320px;
+	background: repeating-linear-gradient(0deg, rgba(224, 168, 64, 0.55) 0 1.3px, transparent 1.3px 6px);
+	-webkit-mask: radial-gradient(ellipse 80% 70% at 0% 0%, #000 0, rgba(0, 0, 0, 0.35) 50%, transparent 100%);
+	mask: radial-gradient(ellipse 80% 70% at 0% 0%, #000 0, rgba(0, 0, 0, 0.35) 50%, transparent 100%);
+}
+
+/* GitHub: pine coarse dots, bottom left. */
+.shell-body:is([data-view="github"], [data-view="github-pr"])::before {
+	left: -100px;
+	bottom: -120px;
+	width: 480px;
+	height: 420px;
+	background: radial-gradient(circle, rgba(46, 94, 78, 0.55) 1.8px, transparent 2.3px) 0 0 / 9px 9px;
+	transform: rotate(30deg);
+	-webkit-mask: radial-gradient(circle at 45% 55%, #000 0, rgba(0, 0, 0, 0.5) 30%, transparent 62%);
+	mask: radial-gradient(circle at 45% 55%, #000 0, rgba(0, 0, 0, 0.5) 30%, transparent 62%);
+}
+
+/* New agent: ember stipple, a soft round field at the top centre right. */
+.shell-body[data-view="new"]::before {
+	right: 8%;
+	top: -80px;
+	width: 440px;
+	height: 300px;
+	background: var(--ri-ember);
+	-webkit-mask: var(--stipple), radial-gradient(ellipse 50% 50% at 50% 50%, #000 0, rgba(0, 0, 0, 0.4) 45%, transparent 100%);
+	-webkit-mask-composite: source-in;
+	mask: var(--stipple) intersect, radial-gradient(ellipse 50% 50% at 50% 50%, #000 0, rgba(0, 0, 0, 0.4) 45%, transparent 100%);
+	opacity: 0.5;
+}
+
+/* Settings and profile: teal fine stipple, bottom right. */
+.shell-body:is([data-view="config"], [data-view="profile"])::before {
+	right: -60px;
+	bottom: -60px;
+	width: 520px;
+	height: 360px;
+	background: var(--ri-teal);
+	-webkit-mask: var(--stipple), radial-gradient(ellipse 50% 50% at 70% 70%, #000 0, rgba(0, 0, 0, 0.4) 45%, transparent 100%);
+	-webkit-mask-composite: source-in;
+	mask: var(--stipple) intersect, radial-gradient(ellipse 50% 50% at 70% 70%, #000 0, rgba(0, 0, 0, 0.4) 45%, transparent 100%);
+	opacity: 0.5;
+}
+
+/* The page header lets the field show through: paper, not frosted glass. */
+.shell-body .page-bar {
+	background: color-mix(in srgb, var(--surface) 82%, transparent);
+	backdrop-filter: none;
+}

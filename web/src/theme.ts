@@ -9,13 +9,13 @@ export const THEMES: Theme[] = ["system", "light", "dark"];
 const KEY = "dine.theme";
 type Store = Pick<Storage, "getItem" | "setItem">;
 
-/** This device's choice; Dark when none was made or storage is unavailable. */
+/** This device's choice; Light (the paper) when none was made or storage is unavailable. */
 export function savedTheme(store: Store): Theme {
 	try {
 		const t = store.getItem(KEY);
-		return THEMES.includes(t as Theme) ? (t as Theme) : "dark";
+		return THEMES.includes(t as Theme) ? (t as Theme) : "light";
 	} catch {
-		return "dark";
+		return "light";
 	}
 }
 

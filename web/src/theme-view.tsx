@@ -4,10 +4,10 @@
 import { useEffect, useState } from "preact/hooks";
 import { nextTheme, themes, THEMES, type Theme } from "./theme";
 import { Segmented } from "./segmented";
-import { Icon } from "./ui";
+import { Riso } from "./riso";
 
 const NAME: Record<Theme, string> = { system: "System", light: "Light", dark: "Dark" };
-const ICON: Record<Theme, (p: { size?: number }) => preact.JSX.Element> = { system: Icon.contrast, light: Icon.sun, dark: Icon.moon };
+const ICON: Record<Theme, (p: { size?: number }) => preact.JSX.Element> = { system: Riso.contrast, light: Riso.sun, dark: Riso.moon };
 
 /** This device's theme, re-rendering on every change to it or to the system's preference. */
 export function useTheme() {
