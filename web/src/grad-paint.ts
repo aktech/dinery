@@ -126,6 +126,26 @@ const BAYER8 = (() => {
 })();
 const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
 
+/** The mezzotint's clumped noise: soft worms of value noise with a fine grit through them. */
+const mezzNoise = (x: number, y: number, px: number, seed: number) =>
+	0.62 * vnoise(x / (px * 1.6), y / (px * 0.9), seed) + 0.38 * hash(Math.floor((x / px) * 2), Math.floor((y / px) * 2), seed + 5);
+
+/** Where a value of the mezzotint noise ranks among all its values (0 to 1), from a fixed sample of it. */
+const MEZZ = (() => {
+	const s: number[] = [];
+	for (let i = 0; i < 4096; i++) s.push(mezzNoise((i % 64) * 3.7, Math.floor(i / 64) * 3.7, 2, 77));
+	return Float64Array.from(s.sort((a, b) => a - b));
+})();
+function mezzRank(m: number) {
+	let lo = 0, hi = MEZZ.length;
+	while (lo < hi) {
+		const mid = (lo + hi) >> 1;
+		if (MEZZ[mid] < m) lo = mid + 1;
+		else hi = mid;
+	}
+	return lo / MEZZ.length;
+}
+
 type Tone = (x: number, y: number) => number;
 
 /** Ink coverage (0 to 1) of a screen at CSS point (x, y), tone from `tone`, `aa` CSS px per device px. */
@@ -143,9 +163,8 @@ function cover(sc: Screen, x: number, y: number, ix: number, iy: number, tone: T
 		}
 		case "mezz": {
 			if (t <= 0) return 0;
-			const m = 0.62 * vnoise(x / (sc.px * 1.6), y / (sc.px * 0.9), seed) + 0.38 * hash(Math.floor(x / sc.px * 2), Math.floor(y / sc.px * 2), seed + 5);
-			// Spread the clumped noise back to an even 0..1 so the tone is kept.
-			return smooth(0.2, 0.8, m) < t ? 1 : 0;
+			// Ranked against the noise's own spread, so a tone of t inks t of the paper.
+			return mezzRank(mezzNoise(x, y, sc.px, seed)) < t ? 1 : 0;
 		}
 		case "dots": {
 			const a = (sc.angle * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);

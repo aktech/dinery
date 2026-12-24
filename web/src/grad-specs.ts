@@ -143,7 +143,7 @@ const stipple = fam("Stipple", [
 	{ name: "Sunflower column", main: [L(I.sun, edge("right", 440, 120), stip(1.5))], side: [L(I.sun, ramp(90, 0.15, 1), stip(1.5), { k: 0.85 })] },
 	{ name: "Oxblood coarse", main: [L(I.oxblood, blob(1, 1, 620, 480, { wob: 0.6 }), stip(2.2))], side: [L(I.oxblood, sideGap(), stip(2.2))] },
 	{ name: "Pink and blue stipple", main: [L(I.pink, horizon(0.4, 1.05, 80), stip()), L(I.blue, edge("top", 360, 120), stip(), { k: 0.8 })], side: [L(I.pink, horizon(0.5, 1), stip()), L(I.blue, edge("top", 380), stip(), { k: 0.8 })] },
-	{ name: "Aqua wash", main: [L(I.aqua, max(flat(0.2), blob(1, 0, 520, 420, { wob: 0.5 })), stip(1.5))], side: [L(I.aqua, max(flat(0.24), sideGap()), stip(1.5))] },
+	{ name: "Aqua coarse stipple", main: [L(I.aqua, blob(0, 1, 640, 500, { wob: 0.6 }), stip(2.2)), L(I.aqua, blob(1, 0.1, 300, 260, { wob: 0.6, seed: 4 }), stip(2.2), { k: 0.7 })], side: [L(I.aqua, sideGap(), stip(2.2))] },
 ]);
 
 // ---------- C. Mezzotint: a rocked plate, clumped worms of ink ----------
@@ -218,7 +218,7 @@ const overprint = fam("Riso overprint", [
 	{ name: "Red over aqua", main: [L(I.aqua, edge("right", 360, 160), stip(1.4), t1), L(I.red, blob(1, 0.2, 340, 420, { wob: 0.6 }), stip(1.4), { ...t1, dx: -5 })], side: [L(I.aqua, sideGap(), stip(1.4), t1), L(I.red, blob(0.66, 0.62, 140), stip(1.4), { ...t1, dx: 4 })] },
 	{ name: "Coral over lake", main: [L(I.lake, edge("top", 260, 160), grain(0.9), { ...t1, k: 0.75 }), L(I.coral, edge("top", 200, 200, 12), grain(0.9), { ...t1, dy: 7 })], side: [L(I.lake, sideGap(), grain(0.9), { ...t1, k: 0.75 }), L(I.coral, blob(0.5, 0.64, 200, 140), grain(0.9), { ...t1, dy: 5 })] },
 	{ name: "Yellow pink blue", main: [L(I.yellow, disc(0.7, 0.3, 230, 1, 0.7), grain(0.7), t1), L(I.pink, disc(0.8, 0.36, 200, 1, 0.5), grain(0.7), { ...t1, dx: 4 }), L(I.blue, disc(0.9, 0.24, 160, 1, 0.5), grain(0.7), { ...t1, dy: 4, k: 0.8 })], side: [L(I.yellow, disc(0.35, 0.66, 80), grain(0.7), t1), L(I.pink, disc(0.6, 0.7, 70), grain(0.7), t1), L(I.blue, disc(0.45, 0.78, 54), grain(0.7), { ...t1, k: 0.8 })] },
-	{ name: "Mint over burgundy", main: [L(I.burgundy, horizon(0.6, 1.05, 140), mezz(2), t1), L(I.mint, horizon(0.48, 0.95, 160, 11), mezz(2), { ...t1, dy: -6 })], side: [L(I.burgundy, horizon(0.62, 1), mezz(2), t1), L(I.mint, horizon(0.52, 0.95), mezz(2), { ...t1, dy: -4 })] },
+	{ name: "Mint over burgundy", main: [L(I.burgundy, horizon(0.62, 1.05, 140), grain(0.9), { ...t1, k: 0.85 }), L(I.mint, horizon(0.5, 0.96, 160, 11), grain(0.9), { ...t1, dy: -8 })], side: [L(I.burgundy, horizon(0.64, 1), grain(0.9), { ...t1, k: 0.85 }), L(I.mint, horizon(0.52, 0.95), grain(0.9), { ...t1, dy: -6 })] },
 ]);
 
 // ---------- H. Paper fibre and speckle ----------

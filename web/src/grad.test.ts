@@ -57,3 +57,15 @@ test("away from text (a free rect) the same ink prints at full strength", () => 
 	const inked = Array.from({ length: w * h }, (_, i) => buf[i * 4] < 200).filter(Boolean).length;
 	assert.ok(inked > w * h * 0.95, `${inked}`);
 });
+
+test("each screen inks about as much paper as its tone asks", () => {
+	const w = 160, h = 160;
+	for (const tone of [0.15, 0.5])
+		for (const screen of [{ kind: "mezz", px: 2 }, { kind: "stipple", px: 1.2 }, { kind: "dots", cell: 8, angle: 15 }, { kind: "bayer", n: 8, px: 2 }] as const) {
+			const buf = new Uint8ClampedArray(w * h * 4);
+			paint(buf, w, h, [{ ink: "#ff48b0", shape: flat(tone), screen }], { ...opts, free: [{ x: -8, y: -8, w: 200, h: 200 }] });
+			// Fluoro pink's green channel is 72: the share of the way from paper white to it is the coverage.
+			const cov = Array.from({ length: w * h }, (_, i) => (255 - buf[i * 4 + 1]) / (255 - 72)).reduce((a, b) => a + b, 0) / (w * h);
+			assert.ok(Math.abs(cov - tone) < 0.04, `${screen.kind} at ${tone}: ${cov.toFixed(3)}`);
+		}
+});
