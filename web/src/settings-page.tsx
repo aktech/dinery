@@ -24,10 +24,10 @@ import { Button, Command, Icon, OsMark, toast } from "./ui";
 import { Segmented } from "./segmented";
 import { Fold } from "./fold";
 import { SettingsCard, SettingsRow, Status } from "./settings-row";
-import { SECTION_ICON } from "./section-icons";
 import { useCreds } from "./cred-name";
 import { credTitle, needsAttention } from "./cred-identity";
 import "./settings.css";
+import { RISO_SECTION } from "./riso";
 
 
 export function SettingsPage({ dine, section, machine, file, off, channel }: { dine: Dine; section: SectionId; machine?: string; file?: string; off?: EventKind; channel?: Channel }) {
@@ -55,7 +55,7 @@ export function SettingsSideNav({ dine, current, onBack }: { dine: Dine; current
 					</h3>
 					<nav class="nav side-main" aria-labelledby={`side-set-${g}`}>
 						{SECTIONS.filter((s) => s.group === g).map((s) => {
-							const I = SECTION_ICON[s.id];
+							const I = RISO_SECTION[s.id];
 							return (
 								<Link key={s.id} to={{ name: "config", section: s.id }} class={`side-item${current === s.id ? " active" : ""}`} current={current === s.id} label={s.label}>
 									<I size={16} />

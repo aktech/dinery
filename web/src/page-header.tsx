@@ -7,7 +7,6 @@ import { isEdit } from "./unsaved";
 import { createContext, type ComponentChildren, type JSX } from "preact";
 import { createPortal } from "preact/compat";
 import { useContext, useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { SECTION_ICON } from "./section-icons";
 import { depthOf, formatRoute, type Route } from "./route";
 import { collapse, parentOf, trail, type Crumb, type CrumbIcon, type Names } from "./trail";
 import { Button, Glyph, Icon, KindTile, useMedia, type Tone } from "./ui";
@@ -16,10 +15,10 @@ import { Dialog } from "./dialog";
 import { useOnRouteChange } from "./route-change";
 import { ThemeButton } from "./theme-view";
 import "./page-header.css";
-import { Riso } from "./riso";
+import { Riso, RISO_SECTION } from "./riso";
 
 const ICON: Record<CrumbIcon, (p: { size?: number }) => JSX.Element> = {
-	...SECTION_ICON,
+	...RISO_SECTION,
 	list: Riso.agents,
 	needs: Icon.alert,
 	profile: Icon.person,

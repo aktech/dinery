@@ -33,6 +33,7 @@ import { copy } from "./copy";
 import { ownerZone, showTime } from "./schedules-view";
 import type { ChatItem, CredInfo, Decision, Harness, MachineInfo, Orchestrator, PresetInfo, Response } from "./types";
 import "./chat.css";
+import { RisoDesk } from "./riso";
 
 const WAIT_MS = 25_000;
 /** Each message sent from this page, numbered, so its bubble can go when it fails. */
@@ -281,6 +282,7 @@ export function ChatPage({ dine }: { dine: Dine }) {
 			<OrchestratorHead dine={dine} cp={cp} orch={orch} row={mine} away={away} />
 			{empty ? (
 				<div class="chat-welcome">
+					<RisoDesk />
 					<h2>{welcomeOf(avatar?.login ?? me?.email?.split("@")[0] ?? null, new Date().getHours())}</h2>
 					<p class="sub">Ask about your agents or have it start new ones.</p>
 				</div>
