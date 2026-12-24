@@ -601,11 +601,11 @@ fn baked_files(arch: Arch) -> String {
             continue;
         }
         // The base has the pinned version of each agent.
-        let facts = presets::Sandbox {
-            installed: presets::version(p.install.package().version),
-            ..Default::default()
-        };
-        let Some(contents) = f.contents.render_for(&Default::default(), &facts) else {
+        let pinned = presets::version(p.install.package().version);
+        let Some(contents) =
+            f.contents
+                .render_for(&Default::default(), &Default::default(), pinned)
+        else {
             continue;
         };
         let path = match f.place {

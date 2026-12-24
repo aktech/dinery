@@ -440,9 +440,9 @@ pub enum Contents {
     ForMachine(fn(&MachineSettings) -> Option<String>),
     /// Made from what the sandbox holds and where its projects are.
     ForSandbox(fn(&Sandbox) -> String),
-    /// Made for the version of the agent the sandbox has installed
-    /// (`Sandbox::installed`), which may be older than the pinned one: a
-    /// sandbox keeps the build its base image had.
+    /// Made for the version of the agent the sandbox has installed, which
+    /// may be older than the pinned one: a sandbox keeps the build its base
+    /// image had. `None` when it could not be told.
     ForVersion(fn(Option<Version>) -> String),
 }
 
@@ -453,9 +453,6 @@ pub struct Sandbox {
     pub envs: Vec<String>,
     /// `/workspace` and each project's folder.
     pub workspaces: Vec<String>,
-    /// The version of the agent whose config is written, as installed in
-    /// the sandbox (its `--version`). `None` when it could not be told.
-    pub installed: Option<Version>,
 }
 
 /// A version as major, minor, patch.
@@ -472,20 +469,22 @@ pub fn version(text: &str) -> Option<Version> {
 
 impl Contents {
     pub fn render(&self, m: &MachineSettings) -> Option<std::borrow::Cow<'static, str>> {
-        self.render_for(m, &Sandbox::default())
+        self.render_for(m, &Sandbox::default(), None)
     }
 
-    /// As written into sandbox `s`.
+    /// As written into sandbox `s`, whose agent of this file is version
+    /// `installed` (`ForVersion`).
     pub fn render_for(
         &self,
         m: &MachineSettings,
         s: &Sandbox,
+        installed: Option<Version>,
     ) -> Option<std::borrow::Cow<'static, str>> {
         match self {
             Contents::Text(t) => Some((*t).into()),
             Contents::ForMachine(f) => f(m).map(Into::into),
             Contents::ForSandbox(f) => Some(f(s).into()),
-            Contents::ForVersion(f) => Some(f(s.installed).into()),
+            Contents::ForVersion(f) => Some(f(installed).into()),
         }
     }
 }
@@ -2173,7 +2172,6 @@ mod codex_tests {
         let s = Sandbox {
             envs: vec![],
             workspaces: vec!["/workspace".into(), "/workspace/my \"odd\" repo".into()],
-            installed: None,
         };
         let c = codex_managed(&s);
         assert!(

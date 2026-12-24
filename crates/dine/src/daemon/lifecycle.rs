@@ -2155,7 +2155,6 @@ fn sandbox_facts(w: &Workspace, held: &[crate::vault::Credential]) -> presets::S
         workspaces: std::iter::once("/workspace".to_owned())
             .chain(w.projects.iter().map(|p| format!("/workspace/{}", p.name)))
             .collect(),
-        installed: None,
     }
 }
 
@@ -2199,23 +2198,16 @@ async fn write_files(
         }
         false => machine,
     };
-    let probed;
-    let facts = match p
+    let by_version = p
         .files
         .iter()
-        .any(|f| matches!(f.contents, presets::Contents::ForVersion(_)))
-    {
-        true => {
-            probed = presets::Sandbox {
-                installed: installed_version(msb, sandbox, p).await,
-                ..facts.clone()
-            };
-            &probed
-        }
-        false => facts,
+        .any(|f| matches!(f.contents, presets::Contents::ForVersion(_)));
+    let installed = match by_version {
+        true => installed_version(msb, sandbox, p).await,
+        false => None,
     };
     for f in p.files {
-        let Some(contents) = f.contents.render_for(machine, facts) else {
+        let Some(contents) = f.contents.render_for(machine, facts, installed) else {
             continue;
         };
         let contents: std::borrow::Cow<str> = match bare {

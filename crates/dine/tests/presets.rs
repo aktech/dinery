@@ -513,13 +513,13 @@ fn claude_hooks(installed: Option<&str>) -> Vec<(String, Vec<String>)> {
         .iter()
         .find(|f| f.path == "/etc/claude-code/managed-settings.json")
         .unwrap();
-    let facts = presets::Sandbox {
-        installed: installed.and_then(presets::version),
-        ..Default::default()
-    };
     let text = f
         .contents
-        .render_for(&dine_proto::MachineSettings::default(), &facts)
+        .render_for(
+            &dine_proto::MachineSettings::default(),
+            &presets::Sandbox::default(),
+            installed.and_then(presets::version),
+        )
         .unwrap();
     let s: serde_json::Value =
         serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}"));
@@ -743,9 +743,8 @@ fn agy_is_told_to_use_gemini_only_when_a_gemini_key_is_granted() {
         let facts = presets::Sandbox {
             envs: envs.iter().map(|e| e.to_string()).collect(),
             workspaces: vec!["/workspace".into(), "/workspace/app".into()],
-            installed: None,
         };
-        let s = settings.contents.render_for(&m, &facts).unwrap();
+        let s = settings.contents.render_for(&m, &facts, None).unwrap();
         serde_json::from_str::<serde_json::Value>(&s).unwrap()
     };
     assert_eq!(with(&["GEMINI_API_KEY"])["modelProvider"], "gemini");
@@ -772,7 +771,6 @@ fn agy_starts_with_no_first_run_screens() {
     let facts = presets::Sandbox {
         envs: vec!["ANTIGRAVITY_OAUTH_TOKEN".into()],
         workspaces: vec!["/workspace".into(), "/workspace/app".into()],
-        installed: None,
     };
     let file = |path: &str| {
         let f = agy
@@ -780,7 +778,7 @@ fn agy_starts_with_no_first_run_screens() {
             .iter()
             .find(|f| f.path == path)
             .unwrap_or_else(|| panic!("{path}"));
-        serde_json::from_str::<serde_json::Value>(&f.contents.render_for(&m, &facts).unwrap())
+        serde_json::from_str::<serde_json::Value>(&f.contents.render_for(&m, &facts, None).unwrap())
             .unwrap()
     };
     let onboarding = file(".gemini/antigravity-cli/cache/onboarding.json");
