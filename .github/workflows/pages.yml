@@ -83,6 +83,19 @@ jobs:
         run: |
           (cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build)
           scripts/build-site.sh
+      # Every label of the landing page's feature diagrams keeps 8 user units clear inside its box and none crosses
+      # its diagram (web/tests/site-diagrams.mjs): measured in the runner's own Chrome with the site's fonts, desktop
+      # and phone, light and dark. A failure stops the deploy and keeps the diagrams' screenshots.
+      - name: Diagram labels fit their boxes
+        run: |
+          mkdir -p "$RUNNER_TEMP/site-diagrams"
+          CHROMIUM="$(command -v google-chrome || command -v chromium)" node web/tests/site-diagrams.mjs site "$RUNNER_TEMP/site-diagrams"
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site-diagrams
+          path: ${{ runner.temp }}/site-diagrams
+          retention-days: 7
       - name: Docs
         run: scripts/docs-site.sh build "${SITE_URL}docs/"
       - name: Every docs link resolves
