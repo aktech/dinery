@@ -103,7 +103,8 @@ import { glance } from "./usage-view";
 import { ListVitals } from "./vitals-view";
 import { Dictate } from "./dictate-field";
 import { installRemoteImages } from "./markdown";
-import { Riso, RisoDefs } from "./riso";
+import { Riso } from "./riso";
+import { IconBar } from "./icon-switch";
 import { GradBar } from "./grad";
 // Last, so the art direction overrides every sheet before it.
 import "./riso.css";
@@ -572,7 +573,7 @@ function Shell({ dine, bulk, leaving, view, active, palette, setPalette, selecte
 								<Logo height={24} />
 							</a>
 							<button class="collapse-btn" aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!collapsed} onClick={toggle}>
-								<Icon.panel size={18} />
+								<Riso.panel size={18} />
 							</button>
 						</div>
 						{SIDE_GROUPS.map((g, gi) => (
@@ -633,7 +634,7 @@ function Shell({ dine, bulk, leaving, view, active, palette, setPalette, selecte
 			<div class="app-col">
 				<header class="top">
 					<button class="icon-btn menu-btn" aria-label="Open menu" aria-controls="side-nav" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-						<Icon.list size={20} />
+						<Riso.menu size={20} />
 					</button>
 					<Logo height={22} />
 					<span class="top-tools">
@@ -1398,11 +1399,11 @@ function Root() {
 	if (!dine) return <Starting />;
 	return (
 		<>
-			<RisoDefs />
 			<App dine={dine} />
 			<UpdateBar />
 			<Toasts />
 			<GradBar />
+			<IconBar />
 		</>
 	);
 }

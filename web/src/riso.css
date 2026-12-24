@@ -113,38 +113,6 @@ h2,
 	flex: none;
 }
 
-.ri-defs {
-	position: absolute;
-	width: 0;
-	height: 0;
-	overflow: hidden;
-}
-
-.ri-f {
-	fill: var(--ri-ember);
-}
-
-.ri-hl {
-	stroke: var(--ri-ink);
-}
-
-.ri-hl-e {
-	stroke: var(--ri-ember);
-}
-
-.ri-teal {
-	fill: var(--ri-teal);
-}
-
-.ri-paper {
-	fill: var(--ri-paper);
-}
-
-/* On an ink plate (the primary button) the line turns paper and the fill steps back. */
-.btn-primary .ri .ri-f {
-	opacity: 0.55;
-}
-
 #side-nav .side-main .side-item > svg.ri {
 	width: 26px;
 	height: 26px;
@@ -514,10 +482,6 @@ body {
 	color: var(--term-ink);
 }
 
-.page-frame.term .ri .ri-f {
-	opacity: 1;
-}
-
 /* ---------- Dark: dark paper, the same inks ---------- */
 
 @media (prefers-color-scheme: dark) {
@@ -586,10 +550,6 @@ body {
 		filter: none;
 		mix-blend-mode: normal;
 	}
-
-	:root:not([data-theme="light"]) .ri .ri-f {
-		opacity: 1;
-	}
 }
 
 :root[data-theme="dark"] {
@@ -656,8 +616,4 @@ body {
 :root[data-theme="dark"] .host-tile.os > .os-chip.os-ubuntu > img {
 	filter: none;
 	mix-blend-mode: normal;
-}
-
-:root[data-theme="dark"] .ri .ri-f {
-	opacity: 1;
 }
