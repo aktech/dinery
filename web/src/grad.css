@@ -1,0 +1,74 @@
+/* The noisy gradient demo (grad.tsx). With a treatment on (html.grad), every field is one painted sheet the size
+   of its surface: the first pass's shapes, masks and screens are cleared and the painted image takes their place. */
+
+html.grad #side-nav::before,
+html.grad .shell-body[data-view]::before,
+html.grad .fleet-card::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: 0;
+	width: auto;
+	height: auto;
+	transform: none;
+	-webkit-mask: none;
+	mask: none;
+	opacity: 1;
+	filter: none;
+	background: none;
+	pointer-events: none;
+}
+
+html.grad .shell-body[data-view]::after {
+	content: none;
+}
+
+.grad-bar {
+	position: fixed;
+	z-index: 9000;
+	right: calc(16px + var(--safe-r));
+	bottom: calc(16px + var(--safe-b));
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	padding: 3px;
+	border: 1.5px solid var(--ink);
+	border-radius: 10px;
+	background: var(--card);
+	box-shadow: 3px 3px 0 var(--ink);
+	color: var(--ink);
+	font: 600 13px/1 var(--font-sans);
+}
+
+.grad-name {
+	min-width: 190px;
+	padding: 0 8px;
+	text-align: center;
+	white-space: nowrap;
+	font-variant-numeric: tabular-nums;
+}
+
+.grad-step {
+	width: 28px;
+	height: 28px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: inherit;
+	font: 600 20px/1 var(--font-sans);
+	cursor: pointer;
+}
+
+.grad-step:hover {
+	background: var(--hover);
+}
+
+.grad-step:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 1px;
+}
+
+/* Controls that sit on a field keep a solid ground. */
+html.grad .shell-body :is(.tbl-search, .ag-arrange) {
+	background: var(--field);
+}

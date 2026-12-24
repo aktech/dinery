@@ -104,6 +104,7 @@ import { ListVitals } from "./vitals-view";
 import { Dictate } from "./dictate-field";
 import { installRemoteImages } from "./markdown";
 import { Riso, RisoDefs } from "./riso";
+import { GradBar } from "./grad";
 // Last, so the art direction overrides every sheet before it.
 import "./riso.css";
 
@@ -1397,6 +1398,7 @@ function Root() {
 			<App dine={dine} />
 			<UpdateBar />
 			<Toasts />
+			<GradBar />
 		</>
 	);
 }
