@@ -951,3 +951,143 @@ th.sorted .net-sort > svg {
 		border-top: 1px solid var(--line);
 	}
 }
+
+/* A phone: six columns do not fit, and a table that scrolls sideways leaves the host and the reason off to the right.
+   Each row stacks its cells instead: the sandbox and the host on lines of their own, then the figures (by sandbox and
+   host) or the reason (Blocked only). */
+@media (max-width: 719px) {
+	.net-page .net-table {
+		overflow-x: hidden;
+	}
+
+	.net-page .net-table :is(table, thead, tbody, td) {
+		display: block;
+	}
+
+	.net-page .net-table tbody tr {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 6px 16px;
+		padding: 12px 14px;
+	}
+
+	.net-page .net-table tbody tr + tr {
+		border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+	}
+
+	.net-page .net-table td,
+	.net-page .net-table tbody tr + tr td {
+		min-width: 0;
+		max-width: none;
+		padding: 0;
+		border: 0;
+	}
+
+	.net-page .net-table tbody tr:is(:hover, .is-open) {
+		background: color-mix(in srgb, var(--ink) 3%, transparent);
+	}
+
+	.net-page .net-table tbody tr:is(:hover, .is-open) td {
+		background: transparent;
+	}
+
+	.net-page .net-table :is(.net-sbcell, .net-why) {
+		flex: 1 0 100%;
+	}
+
+	.net-page .net-table .net-hostcell {
+		flex: 1 1 0;
+	}
+
+	.net-page .net-sb,
+	.net-page .net-sandbox {
+		max-width: none;
+	}
+
+	/* By sandbox and host: the sort keys stay, as buttons over the list. Each card: the sandbox, the host with its
+	   credential, then (after a break, ::after) the figures. */
+	.net-page .net-counts thead tr {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 2px;
+		padding: 6px;
+		border-bottom: 1px solid var(--line);
+	}
+
+	.net-page .net-counts thead th {
+		position: static;
+		flex: none;
+		height: auto;
+		padding: 0;
+		border: 0;
+		background: transparent;
+	}
+
+	.net-page .net-counts :is(.net-reqs, .net-blocks, .net-down)::before {
+		margin-right: 6px;
+		color: var(--ink-4);
+		font-family: var(--font-sans);
+		font-size: var(--fs-2xs);
+	}
+
+	.net-page .net-counts .net-reqs::before {
+		content: "Requests";
+	}
+
+	.net-page .net-counts .net-blocks::before {
+		content: "Blocked";
+	}
+
+	.net-page .net-counts .net-down {
+		display: flex;
+		align-items: center;
+	}
+
+	.net-page .net-counts .net-down::before {
+		content: "Down";
+	}
+
+	.net-page .net-counts .net-down .net-bar-track {
+		flex: none;
+		width: 40px;
+		margin: 0 0 0 8px;
+	}
+
+	.net-page .net-counts .net-cred {
+		margin: 0 0 0 4px;
+	}
+
+	.net-page .net-counts tbody tr::after {
+		content: "";
+		order: 1;
+		flex: 1 0 100%;
+		margin-top: -6px;
+	}
+
+	.net-page .net-counts :is(.net-reqs, .net-blocks, .net-down) {
+		order: 2;
+	}
+
+	/* Blocked only: the host and when, the reason, the sandbox, then the address it called and its machine. */
+	.net-page .net-refusals thead {
+		display: none;
+	}
+
+	.net-page .net-refusals .net-hostcell {
+		order: -3;
+		color: var(--ink);
+	}
+
+	.net-page .net-refusals .net-when {
+		order: -2;
+	}
+
+	.net-page .net-refusals .net-why {
+		order: -1;
+	}
+
+	.net-page .net-refusals .net-machine {
+		order: 1;
+	}
+}

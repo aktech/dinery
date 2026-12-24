@@ -246,7 +246,7 @@ function Counts({ parts, q, words, sandboxOf, view, setView, open, onOpen, onRev
 					Nothing matches {q.trim() ? `"${q.trim()}" and ` : ""}these filters {words}.
 				</p>
 			) : (
-				<div class="net-table scroll" role="region" aria-label="Calls by sandbox and host" tabIndex={0}>
+				<div class="net-table net-counts scroll" role="region" aria-label="Calls by sandbox and host" tabIndex={0}>
 					<table>
 						<thead>
 							<tr>
@@ -270,8 +270,8 @@ function Counts({ parts, q, words, sandboxOf, view, setView, open, onOpen, onRev
 									<td class={`net-ellip net-hostcell mono${h.host ? "" : " none"}`} title={h.host}>
 										{view.group === "sandbox" && !h.host ? <span class="net-many">{plural(h.hosts, "host", "hosts")}</span> : h.host || "no name"}
 									</td>
-									<td class="num mono">{h.requests.toLocaleString()}</td>
-									<td class={`num mono${h.blocked ? " net-refused" : " net-zero"}`}>{h.blocked.toLocaleString()}</td>
+									<td class="num mono net-reqs">{h.requests.toLocaleString()}</td>
+									<td class={`num mono net-blocks${h.blocked ? " net-refused" : " net-zero"}`}>{h.blocked.toLocaleString()}</td>
 									<td class="net-down">
 										<span class="mono">{sizeText(h.down)}</span>
 										<span class="net-bar-track" aria-hidden="true">
@@ -305,7 +305,7 @@ function Blocked({ parts, q, words, sandboxOf }: { parts: NetPart[]; q: string; 
 			<p class="net-count">
 				{shown.length} {shown.length === 1 ? "call" : "calls"} blocked {words}
 			</p>
-			<div class="net-table scroll" role="region" aria-label="Blocked calls" tabIndex={0}>
+			<div class="net-table net-refusals scroll" role="region" aria-label="Blocked calls" tabIndex={0}>
 				<table>
 					<thead>
 						<tr>
@@ -324,7 +324,7 @@ function Blocked({ parts, q, words, sandboxOf }: { parts: NetPart[]; q: string; 
 									{ago(b.at_ms / 1000)}
 								</td>
 								<td class="net-machine">{b.machine}</td>
-								<td>
+								<td class="net-sbcell">
 									<Sandbox r={sandboxOf(b.machine, b.sandbox)} id={b.sandbox} />
 								</td>
 								<td class={`net-ellip net-hostcell${b.host ? "" : " none"}`} title={b.host}>
