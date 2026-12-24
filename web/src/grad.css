@@ -120,6 +120,7 @@ html.grad .shell-body :is(.tbl-search, .ag-arrange) {
 /* One grain over the whole window, the same everywhere: paper, colour fields, cards and sidebar alike. The colour
    fields are continuous tone, so nothing on the page is grainier than anything else. */
 html.grad body::after {
+	/* safe-area: the grain is meant to cover the whole window, notch and home bar included */
 	content: "";
 	position: fixed;
 	inset: 0;
