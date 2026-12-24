@@ -289,7 +289,7 @@ export function paint(buf: Uint8ClampedArray, pw: number, ph: number, layers: re
 	// A screen prints whole dots of ink: where a dot is too dark (or, on dark paper, too light) for the text over it,
 	// the eye sees noise in the letters whatever the mean, so such an ink keeps to a light tint where text can sit.
 	// A random (frequency) screen is busier behind letters than a regular one, and both more than fine grain.
-	const limFor = (text: RGB) =>
+	const limFor = (text: RGB): number[] =>
 		layers.map((l, i) => {
 			const pc = contrast(text, mix(o.paper, [inks[i]], [1], o.dark));
 			if (pc < 3) return 0.05;
