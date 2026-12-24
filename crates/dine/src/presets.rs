@@ -707,7 +707,10 @@ exec claude --permission-mode auto --session-id "$id""#;
 
 /// Claude Code hooks report status to the session through dine-guest, and
 /// UserPromptSubmit the prompt it took (`Proof::Prompt`); an older
-/// dine-guest without `claude-prompt` still reports working.
+/// dine-guest without `claude-prompt` still reports working. A turn ends
+/// with Stop, or in its place Interrupt (Esc mid-turn, from 2.1.335) or
+/// StopFailure (an API error): each reports idle. A Claude Code older than
+/// an event name ignores it and still runs the rest (checked on 2.1.324).
 /// Managed settings live in /etc, so the agent user cannot remove them.
 /// The image pins Claude Code, so it never updates itself.
 /// The bypass-permissions warning is already accepted: the sandbox is
@@ -736,7 +739,9 @@ const CLAUDE_MANAGED_SETTINGS: &str = r#"{
     "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "dine-guest hook claude-prompt || dine-guest hook working"}]}],
     "PreToolUse": [{"hooks": [{"type": "command", "command": "dine-guest hook working"}]}],
     "Notification": [{"hooks": [{"type": "command", "command": "dine-guest hook claude-notification"}]}],
-    "Stop": [{"hooks": [{"type": "command", "command": "dine-guest hook idle"}]}]
+    "Stop": [{"hooks": [{"type": "command", "command": "dine-guest hook idle"}]}],
+    "Interrupt": [{"hooks": [{"type": "command", "command": "dine-guest hook idle"}]}],
+    "StopFailure": [{"hooks": [{"type": "command", "command": "dine-guest hook idle"}]}]
   }
 }
 "#;

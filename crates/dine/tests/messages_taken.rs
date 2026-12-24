@@ -527,3 +527,53 @@ async fn enter_goes_only_when_the_box_holds_this_one_paste() {
         "the agent got it with something else: {e:#?}"
     );
 }
+
+/// Esc mid-turn (Stop in the app, `dine interrupt`): Claude Code runs its
+/// Interrupt hook, not Stop. The agent goes idle and the next message goes
+/// in. Without that hook it stayed working, and every later message stayed
+/// queued.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_after_an_interrupted_turn_is_taken() {
+    let (w, id) = up().await;
+    set(&w, &id, "turn-secs", "600");
+    send(&w, &id, "a long job").await;
+    until("working on the long job", &w, &id, async || {
+        submitted(&w, &id, "a long job") == 1
+            && w.d.agent(&id).await.1.status == AgentStatus::Working
+    })
+    .await;
+    assert_eq!(
+        w.d.request(Request::Interrupt { agent: id.clone() }).await,
+        Response::Ok
+    );
+    until("the turn interrupted, and idle", &w, &id, async || {
+        of(&events(&w, &id), "turn-ended")
+            .iter()
+            .any(|v| v["hook"] == "Interrupt")
+            && w.d.agent(&id).await.1.status == AgentStatus::Idle
+    })
+    .await;
+    let text = "the corrected question";
+    let n = send(&w, &id, text).await;
+    taken_once(&w, &id, n, text).await;
+}
+
+/// A turn an API error ends runs Claude Code's StopFailure hook, not Stop:
+/// the agent is idle too, and takes the next message.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_after_a_turn_an_api_error_ended_is_taken() {
+    let (w, id) = up().await;
+    set(&w, &id, "api-error", "");
+    set(&w, &id, "turn-secs", "2");
+    let first = "a job the API fails";
+    send(&w, &id, first).await;
+    until("the turn failed", &w, &id, async || {
+        of(&events(&w, &id), "turn-ended")
+            .iter()
+            .any(|v| v["hook"] == "StopFailure")
+    })
+    .await;
+    let text = "try it again";
+    let n = send(&w, &id, text).await;
+    taken_once(&w, &id, n, text).await;
+}

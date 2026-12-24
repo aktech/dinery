@@ -11,10 +11,13 @@ message delivery depends on, as the real one does it.
 - Hooks from the managed settings dine writes (/etc/claude-code in the
   sandbox): UserPromptSubmit with {"prompt": ...} on stdin when a prompt
   is submitted, PreToolUse when it works on its own, Stop when a turn ends;
-  none for a command to itself (a line starting with "/" or "!").
+  none for a command to itself (a line starting with "/" or "!"). As
+  2.1.352 does, a turn cut short runs another hook in place of Stop:
+  Interrupt for Esc mid-turn, StopFailure for an API error.
 - A prompt submitted while it works is queued: its hook runs at once, as
   2.1.324's does, and its turn comes once the turn under way ends.
-- Esc twice clears what the input box holds.
+- Esc twice clears what the input box holds. Esc mid-turn with the box
+  empty interrupts the turn; a queued prompt's turn comes next.
 
 What a test turns on, as files in ~/standin:
 - `dialog-on-resume`: a resumed conversation shows a select dialog, as
@@ -27,6 +30,9 @@ What a test turns on, as files in ~/standin:
 - `turn-on-paste`: the same, once, as a paste arrives in the input box: a
   prompt submitted then waits for the end of that turn.
 - `hook-delay`: that many seconds between taking a prompt and its hook.
+- `turn-secs`: each turn takes that many seconds (1 otherwise).
+- `api-error`: the next turn ends on an API error (once: the flag goes
+  with it).
 - `crash-on-paste`: it exits with code 1 as a paste arrives (once: the
   flag goes with it).
 - `paste-waits`: a paste shows in the input box late, as a busy program
@@ -146,7 +152,18 @@ def submit(text, hooked=False):
         run_hook(text)
     conversation.append("❯ " + text.split("\n")[0])
     conversation.append("● Done.")
-    working_until = time.time() + 1.0
+    working_until = time.time() + (flag("turn-secs") or 1.0)
+    draw()
+
+
+def end_turn(hook, payload):
+    """Ends the turn under way with `hook`; a queued prompt's turn is next."""
+    global working_until
+    working_until = None
+    hooks(hook, payload)
+    log("turn-ended", hook=hook)
+    if queue:
+        submit(queue.pop(0), hooked=True)
     draw()
 
 
@@ -245,7 +262,10 @@ def feed(data):
             data = data[1:]
         elif data == b"\x1b" or (data[:1] == b"\x1b" and data[1:2] != b"["):
             global last_esc
-            if time.time() - last_esc < 1.0 and buf:
+            if working_until is not None and not buf:
+                conversation.append("  Interrupted · What should Claude do instead?")
+                end_turn("Interrupt", {"source": "user", "reason": "stop", "via": "terminal"})
+            elif time.time() - last_esc < 1.0 and buf:
                 buf = shown = ""
                 log("cleared")
                 draw()
@@ -297,12 +317,12 @@ try:
             if resumed and turn is not None:
                 own_turn(turn)
         if working_until is not None and time.time() >= working_until:
-            working_until = None
-            hooks("Stop", {})
-            log("turn-ended")
-            if queue:
-                submit(queue.pop(0), hooked=True)
-            draw()
+            if flag("api-error") is not None:
+                os.remove(os.path.join(ST, "api-error"))
+                conversation.append("● API Error: 500 Internal server error")
+                end_turn("StopFailure", {"error": "server_error", "last_assistant_message": "API Error: 500 Internal server error"})
+            else:
+                end_turn("Stop", {})
         r, _, _ = select.select([fd], [], [], 0.05)
         if r:
             chunk = os.read(fd, 65536)

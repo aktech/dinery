@@ -504,6 +504,26 @@ fn json_file(id: &str, path: &str) -> serde_json::Value {
     serde_json::from_str(&text).unwrap_or_else(|e| panic!("{id} {path}: {e}"))
 }
 
+/// Every event Claude Code ends a turn with reports the agent idle: Stop
+/// for a finished turn, Interrupt for Esc mid-turn (in place of Stop since
+/// 2.1.335), StopFailure for one an API error ended. Without one, a turn
+/// that ends that way leaves the agent working for good, and every message
+/// sent to it queued.
+#[test]
+fn every_way_a_claude_code_turn_ends_reports_the_agent_idle() {
+    let s = json_file("claude", "/etc/claude-code/managed-settings.json");
+    for event in ["Stop", "Interrupt", "StopFailure"] {
+        let commands: Vec<&str> = s["hooks"][event]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .flat_map(|g| g["hooks"].as_array().into_iter().flatten())
+            .filter_map(|h| h["command"].as_str())
+            .collect();
+        assert_eq!(commands, ["dine-guest hook idle"], "{event}: {s:#}");
+    }
+}
+
 /// The sandbox is the boundary: Claude Code reads and edits anywhere in it
 /// without asking, since every path is in a working directory. Its auto
 /// mode classifier still reviews shell commands.
