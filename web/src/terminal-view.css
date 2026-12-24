@@ -403,15 +403,8 @@ html.term-pinned .bell-panel {
 	box-shadow: var(--shadow-2), inset 0 0 0 var(--seam) var(--line);
 }
 
-/* A selection made by touch (term-touch-view.ts): a handle at each end to drag, as on iOS, and the Copy toolbar. The
-   long press is the terminal's, so the browser's own callout and text selection stay off it. */
-@media (hover: none) {
-	.term-host {
-		-webkit-touch-callout: none;
-		-webkit-user-select: none;
-		user-select: none;
-	}
-}
+/* A selection made by touch (term-touch-view.ts): a handle at each end to drag, as on iOS, and the Copy toolbar
+   (the terminal keeps the long press: styles.css .term-host). */
 .tsel-handle {
 	position: fixed;
 	/* safe-area: placed on a cell of the terminal by script, inside it */

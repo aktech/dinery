@@ -16,6 +16,14 @@
 	transition: background var(--t-fast), border-color var(--t-fast);
 }
 
+/* Fingers need room: on a touch screen the box is 24px. */
+@media (pointer: coarse) {
+	.pick {
+		width: 24px;
+		height: 24px;
+	}
+}
+
 .pick::before {
 	content: "";
 	width: 11px;
@@ -90,7 +98,7 @@
 }
 
 /* Holding a row on a phone picks it instead of selecting its text. */
-.ag-row-btn {
+.pick-row > .ag-row-btn {
 	-webkit-touch-callout: none;
 	-webkit-user-select: none;
 	user-select: none;

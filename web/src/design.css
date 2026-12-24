@@ -83,7 +83,7 @@ select.input {
 }
 
 /* Fingers need room. On a touch screen a small text button takes a press 8px beyond its words on every side, so it
-   looks the same and its target is at least 36px tall; the select boxes grow to 24px. */
+   looks the same and its target is at least 36px tall (the select boxes grow to 24px: bulk.css). */
 @media (pointer: coarse) {
 	:is(.na-settings-toggle, .net-review) {
 		position: relative;
@@ -93,11 +93,6 @@ select.input {
 		content: "";
 		position: absolute;
 		inset: -8px;
-	}
-
-	.pick {
-		width: 24px;
-		height: 24px;
 	}
 }
 
@@ -291,12 +286,8 @@ select.input {
 
 /* ---------- Dropdowns (combobox.tsx) in the newer menus' look (filter-chip.tsx): a plain panel with a hairline and a
    soft shadow, a slim search, compact rows, the row under the pointer a faint tint (no boxed card), the chosen one
-   ticked. A phone's bottom sheet keeps its thumb-sized rows and 16px search (no iOS zoom). ---------- */
-.cbx-pop {
-	border-radius: 12px;
-	box-shadow: inset 0 0 0 var(--seam) var(--line-strong), var(--shadow-2);
-}
-
+   ticked (the panel's corner, shadow and tick colour: styles.css .cbx-pop, .cbx-check). A phone's bottom sheet keeps
+   its thumb-sized rows and 16px search (no iOS zoom). ---------- */
 .cbx-pop .cbx-search input {
 	height: 40px;
 	font-size: var(--fs-sm);
@@ -316,8 +307,4 @@ select.input {
 
 .cbx-pop .cbx-detail {
 	font-size: var(--fs-xs);
-}
-
-.cbx-check {
-	color: var(--ink);
 }

@@ -193,7 +193,10 @@ html .shell-body .content.settings-page.set-section {
 }
 
 .cred-filter {
+	display: flex;
+	align-items: center;
 	gap: 6px;
+	margin: 0 0 12px;
 }
 
 .cred-filter button.tag-pill {
@@ -213,7 +216,8 @@ html .shell-body .content.settings-page.set-section {
 }
 
 .scard-list {
-	gap: 0;
+	display: flex;
+	flex-direction: column;
 	overflow: hidden;
 	border: 1px solid var(--line);
 	border-radius: 12px;

@@ -436,6 +436,7 @@ h1.sched-title {
 	gap: 8px;
 	color: var(--ink-3);
 	font-size: var(--fs-xs);
+	overflow-wrap: anywhere;
 }
 
 .sched-acts {

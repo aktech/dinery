@@ -3343,17 +3343,6 @@ button.stop-btn:active .stop-body {
 	--needs-soft: #2b2010;
 }
 
-.term-sub {
-	display: flex;
-	align-items: center;
-	gap: var(--s2);
-	min-width: 0;
-	margin-top: 2px;
-	font-size: var(--fs-2xs);
-	line-height: 16px;
-	color: var(--ink-3);
-}
-
 .term-sub .line-badge {
 	flex: none;
 	max-width: 60%;
@@ -3440,6 +3429,16 @@ button.stop-btn:active .stop-body {
 @media (max-width: 760px) {
 	.term-host {
 		padding: var(--s2) 0 0 calc(var(--s2) + var(--safe-l));
+	}
+}
+
+/* A long press is the terminal's (term-touch-view.ts selects by touch), so the browser's own callout and text
+   selection stay off it. */
+@media (hover: none) {
+	.term-host {
+		-webkit-touch-callout: none;
+		-webkit-user-select: none;
+		user-select: none;
 	}
 }
 
@@ -4906,18 +4905,6 @@ button.chrome-card:active {
 	font-weight: var(--weight-medium);
 }
 
-/* Name and token side by side once there is room. */
-.field-pair {
-	display: grid;
-	gap: var(--s3);
-}
-
-@media (min-width: 560px) {
-	.field-pair {
-		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	}
-}
-
 /* On a phone the host gets the whole row; Block and Allow share the next. */
 @media (max-width: 479px) {
 	.host-form {
@@ -5315,13 +5302,6 @@ button.chrome-card:active {
 .id-avatar {
 	border-radius: var(--r-control);
 	font-size: var(--fs-xl);
-}
-
-.sched-owner {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	overflow-wrap: anywhere;
 }
 
 .user-email {
@@ -8578,14 +8558,6 @@ form.form > .field {
 	}
 }
 
-.crumb-branch {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	margin-left: 4px;
-	color: var(--term-ink-3);
-}
-
 /* The Repository field: a dark list under the field, like the menu, while choosing. */
 .repo-pick {
 	position: relative;
@@ -8845,9 +8817,9 @@ form.form > .field {
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
-	border-radius: var(--r-plate);
+	border-radius: 12px;
 	background: var(--surface);
-	box-shadow: inset 0 0 0 var(--seam) var(--line-strong), var(--shadow-3);
+	box-shadow: inset 0 0 0 var(--seam) var(--line-strong), var(--shadow-2);
 	color: var(--ink);
 	transform-origin: top center;
 	animation: cbx-in 140ms var(--ease);
@@ -8948,7 +8920,7 @@ form.form > .field {
 	display: grid;
 	place-items: center;
 	width: 16px;
-	color: var(--accent-text);
+	color: var(--ink);
 }
 
 .cbx-empty {
@@ -9485,15 +9457,7 @@ a.btn-primary {
 	pointer-events: none;
 }
 
-/* The Credentials page's tag filter, and a credential's tag field. */
-.cred-filter {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 6px;
-	margin: 0 0 12px;
-}
-
+/* The Credentials page's tag filter (its row: settings.css), and a credential's tag field. */
 .cred-filter .hint {
 	margin: 0 4px 0 0;
 }
