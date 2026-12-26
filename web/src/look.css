@@ -1759,3 +1759,935 @@
 		padding-bottom: 112px;
 	}
 }
+
+/* ---------- 4: Tactile ----------
+   Calm ink on warm paper under the one grain. Colour only where it means something: the ember for the action, teal
+   for an agent that needs you; everything else is ink. White cards on hairlines with a soft low shadow; controls are
+   raised chips with a crisp bottom edge, so they look pressable and go down when pressed; shortcuts are drawn as real
+   keys. Heavy, tight headlines over friendly body text; big figures with small units. One module per page (the
+   machines) is set on a warm ink panel. */
+:root[data-look="4"] {
+	--teal: #00838a;
+	--paper: #efe8da;
+	--card: #fffcf7;
+	--chip: #fbf8f2;
+	--chip-edge: #c7baa3;
+	--panel: #2a241b;
+	--panel-2: #362f24;
+	--panel-ink: #efe8da;
+	--panel-ink-2: #cfc5b3;
+	--panel-line: rgb(239 232 218 / 0.13);
+	--r: 10px;
+	--r-card: 14px;
+	--canvas: var(--paper);
+	--surface: var(--card);
+	--surface-2: #e6ddcc;
+	--surface-3: #dcd2bf;
+	--field: var(--card);
+	--line: #d9cfbc;
+	--line-strong: #b4a78f;
+	--hover: rgb(42 36 27 / 0.05);
+	--ink: #2a241b;
+	--ink-2: #4a4235;
+	--ink-3: #5a5143;
+	--ink-4: #645a4b;
+	--focus: #2a241b;
+	--grain-k: 0.4;
+	--needs: #00666c;
+	--needs-mark: #00838a;
+	--needs-mark-ink: #ffffff;
+	--needs-soft: #dcebe6;
+	--needs-line: #9cc9c4;
+	--seg-track: var(--surface-2);
+	--seg-edge: transparent;
+	--seg-plate: var(--card);
+	--seg-plate-edge: var(--line-strong);
+	--shadow-1: 0 1px 2px rgb(42 36 27 / 0.06);
+	--card-shadow: 0 1px 2px rgb(42 36 27 / 0.05), 0 8px 22px -14px rgb(42 36 27 / 0.28);
+	--lift: 0 1px 0 var(--chip-edge), 0 2px 4px -2px rgb(42 36 27 / 0.18);
+	--inset: inset 0 1px 2px rgb(42 36 27 / 0.08);
+}
+
+:root[data-look="4"][data-scheme="dark"] {
+	--paper: #1d1913;
+	--card: #2a241b;
+	--chip: #342d23;
+	--chip-edge: #0c0a07;
+	--panel: #12100c;
+	--panel-2: #221d16;
+	--panel-line: rgb(239 232 218 / 0.1);
+	--surface-2: #16130e;
+	--surface-3: #3d352a;
+	--line: #3e362a;
+	--line-strong: #5e5242;
+	--hover: rgb(239 232 218 / 0.06);
+	--ink: #efe8da;
+	--ink-2: #d6ccba;
+	--ink-3: #c0b5a1;
+	--ink-4: #ab9f8b;
+	--focus: #efe8da;
+	--needs: #5fcdc6;
+	--needs-mark: #2fb5b0;
+	--needs-mark-ink: #0f1f1e;
+	--needs-soft: #17302e;
+	--needs-line: #2a5a57;
+	--card-shadow: inset 0 1px 0 rgb(239 232 218 / 0.04), 0 1px 0 rgb(0 0 0 / 0.35), 0 10px 26px -16px rgb(0 0 0 / 0.7);
+	--lift: inset 0 1px 0 rgb(239 232 218 / 0.06), 0 1px 0 var(--chip-edge), 0 2px 4px -2px rgb(0 0 0 / 0.6);
+	--inset: inset 0 1px 2px rgb(0 0 0 / 0.35);
+}
+
+/* One flat ground: the page and the sidebar are the same paper. */
+:root[data-look="4"] :is(body, .app, .shell-body) {
+	background: var(--paper);
+}
+
+:root[data-look="4"] :is(.side, #side-nav) {
+	border: 0;
+	border-right: 1px solid var(--line);
+	background: var(--paper);
+}
+
+/* Calm rows; the page you are on is a raised chip. */
+:root[data-look="4"] #side-nav .side-item {
+	border: 1px solid transparent;
+	border-radius: var(--r);
+	color: var(--ink-2);
+	font-weight: 500;
+	transition: background-color 160ms ease, color 160ms ease;
+}
+
+:root[data-look="4"] #side-nav .side-item:hover {
+	background: var(--hover);
+	color: var(--ink);
+}
+
+:root[data-look="4"] #side-nav .side-main .side-item.active {
+	border-color: var(--line-strong);
+	background: var(--chip);
+	box-shadow: var(--lift);
+	color: var(--ink);
+	font-weight: 600;
+}
+
+:root[data-look="4"] #side-nav .side-label {
+	color: var(--ink-3);
+	font-weight: 500;
+}
+
+:root[data-look="4"] #side-nav .side-rule {
+	border-color: var(--line);
+}
+
+:root[data-look="4"] #side-nav .fleet-card {
+	border: 1px solid var(--line);
+	border-radius: var(--r-card);
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+
+:root[data-look="4"] #side-nav .fleet-dot {
+	background: var(--teal);
+}
+
+:root[data-look="4"] #side-nav .side-foot {
+	box-shadow: none;
+}
+
+/* The bar: paper, a hairline under it, its controls raised. */
+:root[data-look="4"] :is(.page-bar, header.top) {
+	border-bottom: 1px solid var(--line);
+	border-radius: 0;
+	background: var(--paper);
+	backdrop-filter: none;
+}
+
+:root[data-look="4"] .page-bar .bar-search {
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: var(--card);
+	box-shadow: var(--inset);
+	color: var(--ink-3);
+}
+
+:root[data-look="4"] :is(.page-bar, header.top) :is(.theme-btn, .bell-btn) {
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r);
+	background: var(--chip);
+	box-shadow: var(--lift);
+	color: var(--ink);
+}
+
+:root[data-look="4"] :is(.page-bar, header.top) .bell-count {
+	background: var(--ink);
+	color: var(--paper);
+	box-shadow: 0 0 0 2px var(--paper);
+}
+
+/* Keys drawn as keys: each its own cap with a bottom edge. */
+:root[data-look="4"] .kbd {
+	gap: 3px;
+	min-width: 0;
+	height: auto;
+	padding: 0;
+	border: 0;
+	background: none;
+}
+
+:root[data-look="4"] .kbd > kbd {
+	display: inline-grid;
+	place-items: center;
+	box-sizing: border-box;
+	min-width: 22px;
+	height: 22px;
+	padding: 0 5px;
+	border: 1px solid var(--line-strong);
+	border-radius: 6px;
+	background: var(--chip);
+	box-shadow: 0 1px 0 var(--chip-edge);
+	color: var(--ink-2);
+	font: 600 12px/1 var(--font-sans);
+}
+
+/* Buttons are chips: a light fill, a hairline, a crisp edge under them; pressed, they go down onto it. */
+:root[data-look="4"] .btn {
+	border: 1px solid var(--line-strong);
+	border-radius: var(--r);
+	background: var(--chip);
+	box-shadow: var(--lift);
+	color: var(--ink);
+	font-weight: 600;
+	transition: transform 140ms ease, box-shadow 140ms ease, background-color 160ms ease;
+}
+
+:root[data-look="4"] .btn:hover {
+	background: var(--card);
+}
+
+:root[data-look="4"] .btn:active {
+	transform: translateY(1px);
+	box-shadow: 0 0 0 var(--chip-edge);
+}
+
+:root[data-look="4"] .btn:is(.btn-quiet, .card-act) {
+	border-color: transparent;
+	background: transparent;
+	box-shadow: none;
+}
+
+:root[data-look="4"] .btn:is(.btn-quiet, .card-act):hover {
+	background: var(--hover);
+}
+
+/* The one action colour. */
+:root[data-look="4"] .btn-primary {
+	border-color: var(--ember-deep);
+	background: var(--ember);
+	box-shadow: 0 2px 0 var(--ember-deep), 0 3px 8px -4px rgb(var(--ember-rgb) / 0.6);
+	color: var(--ember-on);
+}
+
+:root[data-look="4"] .btn-primary:hover {
+	background: var(--ember-hover);
+}
+
+:root[data-look="4"] .btn-primary:active {
+	transform: translateY(2px);
+	box-shadow: 0 0 0 var(--ember-deep);
+}
+
+:root[data-look="4"] :is(.page-bar, header.top) .icon-btn:active {
+	transform: translateY(1px);
+	box-shadow: none;
+}
+
+/* Fields sit in the paper: an inset, never raised. */
+:root[data-look="4"] :is(.tbl-search, .input, .textarea, input[type="text"], input[type="search"]) {
+	border-color: var(--line);
+	border-radius: var(--r);
+	background: var(--card);
+	box-shadow: var(--inset);
+}
+
+:root[data-look="4"] .tbl-search input {
+	box-shadow: none;
+	background: transparent;
+}
+
+/* The page's headline: heavy and tight. */
+:root[data-look="4"] .main > .page-head h1 {
+	color: var(--ink);
+	font-size: 52px;
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: -0.035em;
+}
+
+:root[data-look="4"] .main > .page-head h1 > :is(svg, .host-avatar) {
+	display: none;
+}
+
+:root[data-look="4"] .main > .page-head {
+	margin-bottom: 20px;
+}
+
+/* The tabs: a track pressed into the paper, the chosen one a raised chip in it. */
+:root[data-look="4"] .segmented {
+	padding: 3px;
+	border: 0;
+	border-radius: 12px;
+	background: var(--surface-2);
+	box-shadow: var(--inset);
+}
+
+:root[data-look="4"] .segmented button {
+	height: 32px;
+	padding: 0 12px;
+	border-radius: 9px;
+	color: var(--ink-2);
+	font-weight: 500;
+}
+
+:root[data-look="4"] .segmented button:is([aria-checked="true"], [aria-pressed="true"]) {
+	color: var(--ink);
+	font-weight: 600;
+}
+
+:root[data-look="4"] :is(.segmented-thumb, .segmented:not(.measured) button[aria-checked="true"]) {
+	border-radius: 9px;
+	background: var(--card);
+	box-shadow: 0 0 0 1px var(--line-strong), 0 1px 0 1px var(--chip-edge);
+}
+
+:root[data-look="4"] .segmented.pills button b {
+	color: var(--ink-3);
+	font: 500 13px var(--font-sans);
+	font-variant-numeric: tabular-nums;
+}
+
+:root[data-look="4"] .ag-arrange {
+	border-radius: var(--r);
+}
+
+/* The list: one white card on a hairline. */
+:root[data-look="4"] .ag-table {
+	overflow: hidden;
+	border: 1px solid var(--line);
+	border-radius: var(--r-card);
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+
+:root[data-look="4"] :is(.plate, .chat-card, .dialog, .menu, .pal) {
+	border-color: var(--line);
+	border-radius: var(--r-card);
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+
+/* The rows on the card, the groups a soft band of paper between them, no rules between the columns. */
+:root[data-look="4"] .ag-table :is(.tbl-head, .ag-row) {
+	background: var(--card);
+	box-shadow: none;
+}
+
+:root[data-look="4"] .ag-table .ag-rows {
+	border: 0;
+	border-radius: 0;
+	background: var(--card);
+	box-shadow: none;
+}
+
+:root[data-look="4"] .ag-table .ag-row {
+	border-radius: 0;
+	border-color: var(--line);
+}
+
+:root[data-look="4"] .ag-table .ag-row:hover {
+	background: color-mix(in srgb, var(--card), var(--ink) 3%);
+}
+
+:root[data-look="4"] .tbl-head {
+	color: var(--ink-3);
+	font-size: 14px;
+	font-weight: 500;
+}
+
+:root[data-look="4"] :is(.tbl-head > span + span, .ag-table .ag-row-btn > * + *) {
+	border-left: 0;
+}
+
+:root[data-look="4"] .ag-table .repo-title {
+	background: color-mix(in srgb, var(--paper) 40%, var(--card));
+	color: var(--ink-2);
+}
+
+/* ---- The agents page's desk: the counts, and the machines on warm ink ---- */
+.tx-desk {
+	display: grid;
+	flex: 1 1 100%;
+	grid-template-columns: minmax(0, 1fr) minmax(320px, 400px);
+	gap: 16px;
+	margin-top: 24px;
+}
+
+.tx-stats {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tx-stat {
+	display: flex;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px;
+	min-width: 0;
+	padding: 16px 20px;
+	border: 1px solid var(--line);
+	border-radius: var(--r-card, 14px);
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+
+.tx-label {
+	display: inline-flex;
+	align-self: flex-start;
+	align-items: center;
+	gap: 8px;
+	color: var(--ink-2);
+	font-size: 15px;
+	font-weight: 500;
+}
+
+.tx-label .glyph {
+	width: 16px;
+	height: 16px;
+	color: var(--ink-3);
+}
+
+.tx-fig {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+	color: var(--ink);
+	font-variant-numeric: tabular-nums;
+}
+
+.tx-fig b {
+	font-size: 48px;
+	font-weight: 800;
+	line-height: 0.9;
+	letter-spacing: -0.03em;
+}
+
+.tx-fig span {
+	color: var(--ink-3);
+	font-size: 15px;
+	font-weight: 500;
+}
+
+/* Only the agents that need you carry a colour. */
+.tx-stat.t-needs .tx-fig b {
+	color: var(--needs);
+}
+
+.tx-panel {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	min-width: 0;
+	padding: 16px 18px;
+	border-radius: var(--r-card, 14px);
+	background: var(--panel);
+	box-shadow: 0 1px 0 rgb(0 0 0 / 0.25), 0 12px 28px -16px rgb(20 16 10 / 0.6);
+	color: var(--panel-ink);
+	--ink: var(--panel-ink);
+	--ink-2: var(--panel-ink-2);
+	--ink-3: var(--panel-ink-2);
+}
+
+:root[data-scheme="dark"] .tx-panel {
+	outline: 1px solid var(--panel-line);
+	outline-offset: -1px;
+}
+
+.tx-panel-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
+}
+
+.tx-panel-title {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.tx-live {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--panel-ink-2);
+	font-size: 14px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.tx-live i {
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: #2fb5b0;
+	box-shadow: 0 0 0 3px rgb(47 181 176 / 0.22);
+}
+
+.tx-live.off i {
+	background: var(--panel-ink-2);
+	box-shadow: none;
+}
+
+.tx-machines {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.tx-machines li {
+	display: grid;
+	grid-template-columns: minmax(96px, 9em) minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 12px;
+	min-height: 34px;
+	border-top: 1px solid var(--panel-line);
+}
+
+.tx-m-name {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: 15px;
+	font-weight: 600;
+}
+
+.tx-m-name > span:last-child {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tx-cells {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 3px;
+	min-width: 0;
+}
+
+.tx-cells i {
+	width: 8px;
+	height: 14px;
+	border-radius: 2px;
+	box-sizing: border-box;
+	border: 1.5px solid var(--panel-ink-2);
+}
+
+.tx-cells .c-working {
+	border-color: var(--panel-ink);
+	background: var(--panel-ink);
+}
+
+.tx-cells .c-needs {
+	border-color: #2fb5b0;
+	background: #2fb5b0;
+}
+
+.tx-cells .c-stopped {
+	border-style: dashed;
+	opacity: 0.6;
+}
+
+.tx-m-count {
+	color: var(--panel-ink);
+	font-size: 15px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.tx-m-count span {
+	color: var(--panel-ink-2);
+	font-weight: 500;
+}
+
+.tx-mem {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	color: var(--panel-ink-2);
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.tx-bar {
+	flex: 1 1 auto;
+	min-width: 40px;
+	height: 6px;
+	overflow: hidden;
+	border-radius: 3px;
+	background: var(--panel-line);
+}
+
+.tx-bar i {
+	display: block;
+	height: 100%;
+	border-radius: 3px;
+	background: var(--panel-ink);
+}
+
+/* ---- The empty agents page: one heavy headline, the action, the command as a card, the machine beside ---- */
+:root[data-look="4"] .main:has(.nothing-yet) > .page-head {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+:root[data-look="4"] .empty-map {
+	display: none;
+}
+
+:root[data-look="4"] .empty-line.nothing-yet {
+	display: grid;
+	grid-template-columns: minmax(0, 1.25fr) minmax(300px, 400px);
+	align-items: start;
+	gap: 48px;
+	padding-top: 56px;
+}
+
+:root[data-look="4"] .empty-line .empty-copy {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 0;
+	max-width: none;
+}
+
+:root[data-look="4"] .empty-line .empty-copy > * {
+	grid-column: auto;
+}
+
+:root[data-look="4"] .empty-line .empty-copy h2 {
+	max-width: 14ch;
+	margin: 0 0 20px;
+	color: var(--ink);
+	font-size: clamp(44px, 5.4vw, 76px);
+	font-weight: 900;
+	line-height: 0.95;
+	letter-spacing: -0.04em;
+}
+
+:root[data-look="4"] .empty-line .empty-copy .lead {
+	max-width: 36ch;
+	margin: 0 0 28px;
+	color: var(--ink-2);
+	font-size: 19px;
+	line-height: 1.6;
+}
+
+:root[data-look="4"] .empty-line .btn-large {
+	height: 48px;
+	padding: 0 20px;
+	font-size: 17px;
+}
+
+:root[data-look="4"] .empty-line .hero-or {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	width: 100%;
+	max-width: 680px;
+	margin-top: 40px;
+}
+
+:root[data-look="4"] .empty-line .hero-or > span {
+	color: var(--ink-3);
+	font-size: 15px;
+	font-weight: 500;
+}
+
+:root[data-look="4"] .empty-line .tx-panel {
+	margin-top: 8px;
+}
+
+/* The command as a card: the line in the code font, its copy button a chip with its keys. */
+:root[data-look="4"] .code {
+	border: 1px solid var(--line);
+	border-radius: var(--r-card);
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+
+:root[data-look="4"] .code.code-keys {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 14px;
+	padding: 16px 16px 14px 18px;
+}
+
+:root[data-look="4"] .code.code-keys code {
+	font-size: 14px;
+	line-height: 1.6;
+}
+
+.code-keys .copy-chip {
+	display: inline-flex;
+	align-self: flex-end;
+	align-items: center;
+	gap: 8px;
+	height: 34px;
+	padding: 0 6px 0 12px;
+	font-size: 14px;
+}
+
+.code-keys .copy-chip .swap {
+	display: inline-flex;
+}
+
+/* ---- The chat: the conversation on paper, its cards white, the composer a raised card ---- */
+:root[data-look="4"] .chat-own {
+	border: 1px solid var(--line);
+	border-radius: 16px 16px 6px 16px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+
+:root[data-look="4"] .chat-box {
+	border: 1px solid var(--line-strong);
+	border-radius: 16px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+
+:root[data-look="4"] .chat-box .textarea {
+	box-shadow: none;
+	background: transparent;
+}
+
+/* ---- Sign-in: the machine's name, heavy, and the moments on warm ink; the steps on a white card ---- */
+:root[data-look="4"] .signin-screen {
+	display: grid;
+	grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+	align-items: center;
+	min-height: 100dvh;
+	padding: 0;
+	background: var(--paper);
+}
+
+.tx-signin {
+	grid-row: 1;
+	grid-column: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+	padding: 56px 32px 56px 64px;
+	color: var(--ink);
+}
+
+.tx-signin-to {
+	margin: 0 0 6px;
+	color: var(--ink-2);
+	font-size: 19px;
+	font-weight: 500;
+}
+
+.tx-signin-name {
+	margin: 0 0 32px;
+	font-size: clamp(56px, 7vw, 104px);
+	font-weight: 900;
+	line-height: 0.92;
+	letter-spacing: -0.045em;
+	overflow-wrap: anywhere;
+}
+
+.tx-signin .tx-panel {
+	padding: 12px;
+}
+
+.tx-signin .moments {
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 8px;
+}
+
+.tx-signin .mo {
+	min-height: 96px;
+	border-radius: 10px;
+	background: var(--panel-2);
+	color: var(--panel-ink);
+}
+
+.tx-signin .mo-icon {
+	border-radius: 8px;
+	background: rgb(239 232 218 / 0.08);
+}
+
+.tx-signin .mo-ok {
+	color: #5fcdc6;
+}
+
+.tx-signin .mo-state .glyph {
+	color: var(--panel-ink);
+}
+
+:root[data-look="4"] .signin-screen .plate-stage {
+	grid-row: 1;
+	grid-column: 2;
+	justify-self: center;
+	padding: 48px 32px;
+}
+
+:root[data-look="4"] .signin-screen .plate-rule {
+	display: none;
+}
+
+:root[data-look="4"] .signin-screen h1 {
+	font-size: 40px;
+	font-weight: 800;
+	letter-spacing: -0.03em;
+	line-height: 1;
+}
+
+:root[data-look="4"] .signin-code {
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: var(--surface-2);
+	box-shadow: var(--inset);
+}
+
+/* ---- The switcher: a raised card of chips ---- */
+:root[data-look="4"] .look-bar {
+	border: 1px solid var(--line-strong);
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: 0 1px 0 var(--chip-edge), 0 10px 24px -12px rgb(42 36 27 / 0.4);
+}
+
+:root[data-look="4"] .look-step {
+	border: 1px solid var(--line);
+	border-radius: 8px;
+	background: var(--chip);
+	box-shadow: 0 1px 0 var(--chip-edge);
+	transition: transform 140ms ease, background-color 160ms ease;
+}
+
+:root[data-look="4"] .look-step:active {
+	transform: translateY(1px);
+	box-shadow: none;
+}
+
+:root[data-look="4"] .look-row + .look-row {
+	margin-top: 4px;
+	padding-top: 4px;
+}
+
+@media (min-width: 761px) {
+	:root[data-look="4"] #side-nav {
+		padding-bottom: 112px;
+	}
+
+	:root[data-look="4"] .look-bar {
+		left: 14px;
+		bottom: 14px;
+		width: 212px;
+	}
+}
+
+/* A phone: the counts two by two, the machines under them; one column for the empty page and the sign-in. */
+@media (max-width: 760px) {
+	:root[data-look="4"] .shell-body .page-head > .head-text > h1 {
+		display: flex;
+	}
+
+	:root[data-look="4"] .main > .page-head h1 {
+		font-size: 40px;
+	}
+
+	.tx-desk {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 10px;
+		margin-top: 16px;
+	}
+
+	.tx-stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 10px;
+	}
+
+	.tx-stat {
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 10px;
+		padding: 12px 14px 14px;
+	}
+
+	.tx-fig {
+		white-space: nowrap;
+	}
+
+	.tx-fig b {
+		font-size: 36px;
+	}
+
+	/* The list comes soon after the counts: the machines are in the drawer's foot and on Hosts. */
+	.tx-desk > .tx-panel {
+		display: none;
+	}
+
+	:root[data-look="4"] .empty-line.nothing-yet {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 28px;
+		padding-top: 16px;
+	}
+
+	:root[data-look="4"] .empty-line .empty-copy .lead {
+		font-size: 17px;
+	}
+
+	:root[data-look="4"] .signin-screen {
+		grid-template-columns: minmax(0, 1fr);
+		align-items: start;
+	}
+
+	.tx-signin {
+		padding: calc(28px + var(--safe-t, 0px)) 16px 0;
+	}
+
+	.tx-signin .tx-panel {
+		display: none;
+	}
+
+	.tx-signin-name {
+		margin-bottom: 0;
+	}
+
+	:root[data-look="4"] .signin-screen .plate-stage {
+		grid-row: 2;
+		grid-column: 1;
+		padding: 20px 16px 120px;
+	}
+
+	:root[data-look="4"] .app {
+		padding-bottom: 112px;
+	}
+}

@@ -1,5 +1,5 @@
 // The demo's design directions, shown on the real app: <html data-look="N"> switches the sheets (look.css). The keys 1
-// to 3 or the bar's arrows pick one; ?look=N in the address opens one; the choice is kept in this browser. Its second
+// to 4 or the bar's arrows pick one; ?look=N in the address opens one; the choice is kept in this browser. Its second
 // row picks the ember's shade (ember.ts) the same way: Shift and 1 to 9 or the arrows, ?ember=N. The page's
 // resolved theme rides along as data-scheme, so each direction writes its dark rules once.
 
@@ -12,9 +12,13 @@ export const LOOKS = [
 	{ name: "Ember field", rule: "every page opens on a solid ember field with its subject drawn from real data; paper below, ink sidebar" },
 	{ name: "Machine room", rule: "an isometric room of your machines, their sandboxes lit by state, calls leaving through the key gate" },
 	{ name: "Poster", rule: "the ember to teal wash fills the window; the title set over it like a poster, cut off by paper cards" },
+	{ name: "Tactile", rule: "calm ink on paper, white cards on hairlines, raised chips you can press; ember only for the action, teal only for state" },
 ] as const;
 
-const KEY = "dine.look";
+/** The direction a browser that has not chosen one opens on: the newest. */
+const DEFAULT_LOOK = 4;
+// A new key, so a choice kept from before the newest direction existed does not hide it.
+const KEY = "dine.look.4";
 const EMBER = "dine.ember";
 
 const stored = (k: string) => {
@@ -33,7 +37,7 @@ const keep = (k: string, v: number) => {
 	}
 };
 
-let current = lookFrom(location.search, stored(KEY), LOOKS.length);
+let current = lookFrom(location.search, stored(KEY), LOOKS.length, DEFAULT_LOOK);
 let shade = emberFrom(location.search, stored(EMBER));
 const listeners = new Set<(n: number) => void>();
 const root = document.documentElement;

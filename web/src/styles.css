@@ -804,6 +804,11 @@ th {
 	color: var(--ink-3);
 }
 
+/* Its keys, one <kbd> each, read as one hint here (a direction may draw them apart). */
+.kbd > kbd {
+	font: inherit;
+}
+
 @media (hover: none), (pointer: coarse) {
 	.kbd {
 		display: none;

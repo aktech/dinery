@@ -85,7 +85,7 @@ check(!(await p.locator(".bell-panel").isVisible()), "the notifications panel cl
 
 // In every design direction and both themes, the open drawer is a solid sheet: its ground is opaque and nothing of the
 // page under it shows through. Hiding the page must leave the drawer's pixels exactly as they were.
-for (const look of [1, 2, 3])
+for (const look of [1, 2, 3, 4])
 	for (const scheme of ["light", "dark"]) {
 		const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: scheme });
 		await c.addInitScript((t) => localStorage.setItem("dine.theme", t), scheme);

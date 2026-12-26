@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, ALargeSmall, Maximize, Minimize, AudioLines, ChevronDown, Mic, MicOff, Building2, ChevronsUpDown, CircleDot, Eye, SearchX, CircleCheck, CircleDashed, CircleX, GitMerge, GitPullRequest, GitPullRequestDraft, MessageSquare, AtSign, Bot, Box, Brain, ChartLine, Cpu, FileText, HardDrive, Hash, KeyRound, KeySquare, Layers, Lock, Mail, Paperclip, Link as LinkIcon, Monitor, Network, Palette, Puzzle, Save, ScrollText, Share2, Shapes, Sparkles, Tag, UserPlus, Users, AppWindow, CalendarClock, Info, ArrowUpRight, Bell, BookMarked, Check, ChevronLeft, Clipboard, ChevronRight, Contrast, Copy, Delete, Download, Ellipsis, EthernetPort, Folder, Gauge, GitBranch, Globe, List, LogOut, Minus, Moon, PanelRight, Pencil, Pause, Phone, PhoneOff, Play, Plug, Plus, Power, RefreshCw, Search, Server, Settings, SlidersHorizontal, Smartphone, Square, SquareDashed, SquareTerminal, Sun, Trash2, TriangleAlert, Unplug, User, Workflow, Waypoints, Database, X, type LucideIcon } from "lucide-preact";
 // Shared building blocks: icons, the status pictograms, line badges, stops and the command block.
 
-import type { ComponentChildren, JSX } from "preact";
+import { Fragment, type ComponentChildren, type JSX } from "preact";
 import { forwardRef } from "preact/compat";
 import { useEffect, useState } from "preact/hooks";
 import type { Brand } from "./brand";
@@ -393,9 +393,29 @@ export function LineStop({ s, line, machine, os, blank, progress }: { s: StopInf
 	);
 }
 
-/** A shell command, highlighted, with a copy button. */
-export function Command({ text }: { text: string }) {
+/** A shell command, highlighted, with a copy button. With `shortcut`, the button names itself and its keys, and the
+ * copy shortcut copies the command while nothing on the page is selected. */
+export function Command({ text, shortcut }: { text: string; shortcut?: boolean }) {
 	const [copied, setCopied] = useState(false);
+	const doCopy = () =>
+		// A plain http page (the LAN app on a phone) has no navigator.clipboard: copy falls back.
+		void copy(text).then((ok) => {
+			if (!ok) return toast("This browser would not copy. Select the command and copy it.", "bad");
+			setCopied(true);
+			toast("Copied the command");
+			setTimeout(() => setCopied(false), 1500);
+		});
+	useEffect(() => {
+		if (!shortcut) return;
+		const on = (e: KeyboardEvent) => {
+			if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== "c" || typing(e.target)) return;
+			if (String(getSelection() ?? "") !== "") return;
+			e.preventDefault();
+			doCopy();
+		};
+		window.addEventListener("keydown", on);
+		return () => window.removeEventListener("keydown", on);
+	}, [shortcut, text]);
 	// A quoted string stays one token, spaces and all.
 	const parts = text.split(/("[^"]*"|'[^']*'|\s+)/).filter(Boolean).map((p, i) => {
 		if (i === 0) return <span class="tok-cmd">{p}</span>;
@@ -404,25 +424,23 @@ export function Command({ text }: { text: string }) {
 		return p;
 	});
 	return (
-		<div class="code">
+		<div class={shortcut ? "code code-keys" : "code"}>
 			<code>{parts}</code>
-			<button
-				class="icon-btn copy"
-				aria-label={copied ? "Copied" : "Copy command"}
-				onClick={() => {
-					// A plain http page (the LAN app on a phone) has no navigator.clipboard: copy falls back.
-					void copy(text).then((ok) => {
-						if (!ok) return toast("This browser would not copy. Select the command and copy it.", "bad");
-						setCopied(true);
-						toast("Copied the command");
-						setTimeout(() => setCopied(false), 1500);
-					});
-				}}
-			>
-				<span key={copied ? "y" : "n"} class="swap">
-					{copied ? <Icon.check size={18} /> : <Icon.copy size={18} />}
-				</span>
-			</button>
+			{shortcut ? (
+				<button type="button" class="btn copy-chip" aria-label={copied ? "Copied" : "Copy command"} onClick={doCopy}>
+					<span key={copied ? "y" : "n"} class="swap">
+						{copied ? <Icon.check size={16} /> : <Icon.copy size={16} />}
+					</span>
+					{copied ? "Copied" : "Copy"}
+					<Kbd keys={[MOD, "C"]} />
+				</button>
+			) : (
+				<button class="icon-btn copy" aria-label={copied ? "Copied" : "Copy command"} onClick={doCopy}>
+					<span key={copied ? "y" : "n"} class="swap">
+						{copied ? <Icon.check size={18} /> : <Icon.copy size={18} />}
+					</span>
+				</button>
+			)}
 		</div>
 	);
 }
@@ -482,10 +500,17 @@ export const MOD = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(na
 
 /** A keyboard shortcut hint. Hidden from screen readers, and on touch screens. */
 export function Kbd({ keys }: { keys: string[] }) {
-	// One small key hint: symbols run together (⌘K), words keep a space (Ctrl K).
+	// One small key hint: symbols run together (⌘K), words keep a space (Ctrl K). Each key is its own <kbd> inside, so
+	// a direction can draw them as separate keys.
+	const sep = keys.every((k) => k.length === 1) ? "" : " ";
 	return (
 		<kbd class="kbd" aria-hidden="true">
-			{keys.join(keys.every((k) => k.length === 1) ? "" : " ")}
+			{keys.map((k, i) => (
+				<Fragment key={i}>
+					{i > 0 && sep}
+					<kbd>{k}</kbd>
+				</Fragment>
+			))}
 		</kbd>
 	);
 }

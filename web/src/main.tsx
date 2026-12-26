@@ -13,6 +13,8 @@ import "@fontsource/gabarito/400.css";
 import "@fontsource/gabarito/500.css";
 import "@fontsource/gabarito/600.css";
 import "@fontsource/gabarito/700.css";
+import "@fontsource/gabarito/800.css";
+import "@fontsource/gabarito/900.css";
 import "./styles.css";
 import "./motion.css";
 import { render, type ComponentChildren, type JSX } from "preact";
@@ -104,7 +106,7 @@ import { ListVitals } from "./vitals-view";
 import { Dictate } from "./dictate-field";
 import { installRemoteImages } from "./markdown";
 import { Riso } from "./riso";
-import { LookBar, gradDemo } from "./look";
+import { LookBar, gradDemo, useLook } from "./look";
 import { LookArt, LookHero } from "./look-art";
 import { GradBar } from "./grad";
 // Last, so the art direction overrides every sheet before it, and the design directions override that.
@@ -1263,6 +1265,7 @@ const DEMO_QUERY = typeof location !== "undefined" && demoScenario() ? (new URLS
 /** First run: the machine's line is drawn, and its first stop is waiting. */
 function Empty({ onNew, machines }: { onNew: () => void; machines: MachineState[] }) {
 	const one = machines.length === 1 ? machines[0].machine.name : null;
+	const look = useLook();
 	return (
 		<section class="empty-line nothing-yet">
 			<div class="empty-map" aria-hidden="true">
@@ -1282,10 +1285,10 @@ function Empty({ onNew, machines }: { onNew: () => void; machines: MachineState[
 				</Button>
 				<div class="hero-or">
 					<span>Or from a terminal on {one ?? "any machine"}</span>
-					<Command text={`dine new https://github.com/owner/repo --agent claude "fix the failing test"`} />
+					<Command text={`dine new https://github.com/owner/repo --agent claude "fix the failing test"`} shortcut={look === 4} />
 				</div>
 			</div>
-			<LookArt where="empty" machine={one ?? undefined} />
+			<LookArt where="empty" machine={one ?? undefined} machines={machines} />
 		</section>
 	);
 }
