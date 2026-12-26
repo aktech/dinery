@@ -1,6 +1,6 @@
 // The demo's design directions, shown on the real app: <html data-look="N"> switches the sheets (look.css). The keys 1
 // to 3 or the bar's arrows pick one; ?look=N in the address opens one; the choice is kept in this browser. Its second
-// row picks the ember's shade (ember.ts) the same way: Shift and 1 to 8, ?ember=N. The page's
+// row picks the ember's shade (ember.ts) the same way: Shift and 1 to 9 or the arrows, ?ember=N. The page's
 // resolved theme rides along as data-scheme, so each direction writes its dark rules once.
 
 import { useEffect, useState } from "preact/hooks";
@@ -156,7 +156,7 @@ export function LookBar() {
 				<button type="button" class="look-step" aria-label="Previous shade" onClick={() => stepShade(-1)}>
 					<Chevron back />
 				</button>
-				<span class="look-name" aria-live="polite" title="Shift and 1 to 8 pick a shade">
+				<span class="look-name" aria-live="polite" title="Shift and 1 to 9 or the arrows pick a shade">
 					<i class="look-swatch" aria-hidden="true" />
 					{e} {sh.name}
 				</span>

@@ -1,4 +1,4 @@
-// The ember, the UI's one warm colour, in eight shades to choose between: ?ember=N in the address, else the one this
+// The ember, the UI's one warm colour, in many shades to choose between: ?ember=N in the address, else the one this
 // browser chose, else the brand's own. Every variant the sheets use (hover, soft, text, the words on it, its lit and
 // deep faces) is derived here from the one shade, and set as tokens on the page's root, so a change reaches every
 // field, button and picture at once. The logo's chevron keeps its official colour.
@@ -14,6 +14,38 @@ export const SHADES = [
 	{ name: "Rust", hex: "#a8421c" },
 	{ name: "Apricot", hex: "#f7944d" },
 	{ name: "Safety orange", hex: "#ff5f00" },
+	// A grid round the brand ember: six hues from red to yellow orange, each deep, rich, bright, light and muted
+	// (OKLCH lightness and chroma), every one light or dark enough to carry ink or white words at AA.
+	{ name: "Scarlet, deep", hex: "#d02f14" },
+	{ name: "Scarlet, rich", hex: "#fe4a2d" },
+	{ name: "Scarlet, bright", hex: "#ff664b" },
+	{ name: "Scarlet, light", hex: "#ff927c" },
+	{ name: "Scarlet, muted", hex: "#d17563" },
+	{ name: "Flame, deep", hex: "#c54300" },
+	{ name: "Flame, rich", hex: "#f75702" },
+	{ name: "Flame, bright", hex: "#ff692d" },
+	{ name: "Flame, light", hex: "#ff936d" },
+	{ name: "Flame, muted", hex: "#d07758" },
+	{ name: "Blaze, deep", hex: "#ba5002" },
+	{ name: "Blaze, rich", hex: "#ea6700" },
+	{ name: "Blaze, bright", hex: "#fb6e00" },
+	{ name: "Blaze, light", hex: "#ff945e" },
+	{ name: "Blaze, muted", hex: "#cd794e" },
+	{ name: "Pumpkin, deep", hex: "#b15901" },
+	{ name: "Pumpkin, rich", hex: "#df7203" },
+	{ name: "Pumpkin, bright", hex: "#ee7a06" },
+	{ name: "Pumpkin, light", hex: "#fe964a" },
+	{ name: "Pumpkin, muted", hex: "#ca7c45" },
+	{ name: "Saffron, deep", hex: "#a86003" },
+	{ name: "Saffron, rich", hex: "#d47a05" },
+	{ name: "Saffron, bright", hex: "#e38305" },
+	{ name: "Saffron, light", hex: "#fe9823" },
+	{ name: "Saffron, muted", hex: "#c6803c" },
+	{ name: "Marigold, deep", hex: "#a06604" },
+	{ name: "Marigold, rich", hex: "#cb8100" },
+	{ name: "Marigold, bright", hex: "#d98b08" },
+	{ name: "Marigold, light", hex: "#f69e05" },
+	{ name: "Marigold, muted", hex: "#c18434" },
 ] as const;
 
 const valid = (v: string | null) => {
@@ -26,7 +58,7 @@ export function emberFrom(search: string, stored: string | null): number {
 	return valid(new URLSearchParams(search).get("ember")) ?? valid(stored) ?? 1;
 }
 
-/** Shift with a digit key picks a shade (by the key's place, so a layout's shifted symbol does not matter). */
+/** Shift with a digit key picks one of the first nine shades (by the key's place, so a layout's shifted symbol does not matter). */
 export function emberForKey(e: { code: string; shiftKey: boolean }): number | null {
 	const m = /^Digit(\d)$/.exec(e.code);
 	return e.shiftKey && m ? valid(m[1]) : null;

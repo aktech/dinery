@@ -3,24 +3,27 @@ import assert from "node:assert/strict";
 import { SHADES, emberFrom, emberForKey, tokens } from "./ember.ts";
 import { contrast, hex } from "./grad-paint.ts";
 
-test("eight named shades, the brand's ember first", () => {
-	assert.equal(SHADES.length, 8);
+test("38 named shades, the brand's ember first", () => {
+	assert.equal(SHADES.length, 38);
 	assert.deepEqual(SHADES[0], { name: "Ember", hex: "#ff6b3d" });
-	assert.equal(new Set(SHADES.map((s) => s.name)).size, 8);
+	assert.equal(new Set(SHADES.map((s) => s.name)).size, 38);
+	assert.equal(new Set(SHADES.map((s) => s.hex)).size, 38);
 });
 
 test("the address picks a shade, then this browser's choice, then the first", () => {
 	assert.equal(emberFrom("?demo=agents&ember=4", "2"), 4);
 	assert.equal(emberFrom("?demo=agents", "2"), 2);
 	assert.equal(emberFrom("", null), 1);
-	assert.equal(emberFrom("?ember=9", "0"), 1);
+	assert.equal(emberFrom("?ember=38", null), 38);
+	assert.equal(emberFrom("?ember=39", "0"), 1);
 });
 
-test("Shift with a digit 1 to 8 picks a shade by its key, whatever the layout prints", () => {
+test("Shift with a digit 1 to 9 picks a shade by its key, whatever the layout prints", () => {
 	assert.equal(emberForKey({ code: "Digit3", shiftKey: true }), 3);
 	assert.equal(emberForKey({ code: "Digit8", shiftKey: true }), 8);
 	assert.equal(emberForKey({ code: "Digit3", shiftKey: false }), null);
-	assert.equal(emberForKey({ code: "Digit9", shiftKey: true }), null);
+	assert.equal(emberForKey({ code: "Digit9", shiftKey: true }), 9);
+	assert.equal(emberForKey({ code: "Digit0", shiftKey: true }), null);
 	assert.equal(emberForKey({ code: "KeyA", shiftKey: true }), null);
 });
 
