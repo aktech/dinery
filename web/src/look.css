@@ -1962,6 +1962,9 @@
 	font-weight: 600;
 	--ink-2: var(--blue-tint-ink);
 	--ink-3: var(--blue-tint-ink);
+	--sb-muted: var(--blue-tint-ink);
+	--sb-label: var(--blue-tint-ink);
+	--sb-icon: var(--blue-tint-ink);
 }
 
 :root[data-look="4"] #side-nav .side-label {
@@ -1978,6 +1981,14 @@
 	border-radius: var(--r-card);
 	background: var(--card);
 	box-shadow: var(--card-shadow);
+}
+
+:root[data-look="4"] #side-nav .fleet-card {
+	transition: border-color 160ms ease;
+}
+
+:root[data-look="4"] #side-nav .fleet-card:hover {
+	border-color: var(--line-strong);
 }
 
 :root[data-look="4"] #side-nav .fleet-dot {
@@ -2054,8 +2065,21 @@
 	transition: transform 140ms ease, box-shadow 140ms ease, background-color 160ms ease;
 }
 
-:root[data-look="4"] .btn:hover {
-	background: var(--card);
+:root[data-look="4"] :is(.btn, .look-step):hover,
+:root[data-look="4"] :is(.page-bar, header.top) :is(.theme-btn, .bell-btn):hover {
+	background: color-mix(in srgb, var(--chip), var(--ink) 5%);
+}
+
+:root[data-look="4"] .page-bar .bar-search {
+	transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+:root[data-look="4"] .page-bar .bar-search:hover {
+	border-color: var(--line-strong);
+}
+
+:root[data-look="4"] #side-nav .side-main .side-item.active:hover {
+	background: color-mix(in srgb, var(--blue-tint), var(--blue-tint-ink) 6%);
 }
 
 :root[data-look="4"] .btn:active {
@@ -2183,7 +2207,6 @@
 	color: inherit;
 	font: 500 13px var(--font-sans);
 	font-variant-numeric: tabular-nums;
-	opacity: 0.8;
 }
 
 :root[data-look="4"] .ag-toolbar .segmented.pills {
@@ -2527,6 +2550,11 @@
 	height: 1px;
 	overflow: hidden;
 	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+:root[data-look="4"] .main:has(.nothing-yet) > .page-head h1 {
+	white-space: nowrap;
 }
 
 :root[data-look="4"] .empty-map {
@@ -2859,6 +2887,10 @@
 		grid-template-columns: minmax(0, 1fr);
 		gap: 28px;
 		padding-top: 16px;
+	}
+
+	:root[data-look="4"] .empty-line .empty-copy h2 {
+		font-size: 40px;
 	}
 
 	:root[data-look="4"] .empty-line .empty-copy .lead {
