@@ -3,6 +3,7 @@
 
 import { useEffect, useRef } from "preact/hooks";
 import { MachineRoom } from "./look-iso";
+import { Glyph, Icon, KindTile, OsMark } from "./ui";
 import { useLook } from "./look";
 import type { Dine } from "./dine";
 import { agentRows, bucketOf, type Row } from "./model";
@@ -146,7 +147,62 @@ export function LookHero({ dine, empty }: { dine: Dine; empty: boolean }) {
 	const look = useLook();
 	if (look === 1) return <FieldShelves dine={dine} empty={empty} />;
 	if (look === 2) return <Room dine={dine} empty={empty} />;
+	if (look === 3) return empty ? <Moments machine={[...dine.states.values()][0]?.machine.name ?? "workstation"} /> : <Tally cells={fleet(dine).items} cube />;
 	return null;
+}
+
+// ---------- 3: Poster ----------
+
+const UBUNTU = { id: "ubuntu", like: ["debian"], name: "Ubuntu 24.04.1 LTS", version: "24.04", arch: "x86_64" };
+
+/** Four moments from a day with dine, as the app draws them, set in a strict grid: an agent at work, a call let out,
+ * a secret swapped on the way out, a machine and its sandboxes. */
+function Moments({ machine }: { machine: string }) {
+	return (
+		<div class="moments" aria-hidden="true">
+			<article class="mo mo-agent">
+				<KindTile brand="claude" />
+				<span class="mo-main">
+					<b>Fix the flaky checkout test</b>
+					<span>claude on {machine}</span>
+				</span>
+				<span class="mo-state">
+					<Glyph tone="working" />
+					Working
+				</span>
+			</article>
+			<article class="mo">
+				<span class="mo-icon">{Icon.globe({ size: 20 })}</span>
+				<span class="mo-main">
+					<b>api.github.com</b>
+					<span>GET /repos/acme/web/pulls</span>
+				</span>
+				<span class="mo-state mo-ok">
+					{Icon.check({ size: 16 })}
+					Allowed
+				</span>
+			</article>
+			<article class="mo">
+				<span class="mo-icon">{Icon.key({ size: 20 })}</span>
+				<span class="mo-main">
+					<b>
+						<code>GITHUB_TOKEN</code>
+					</b>
+					<span>Swapped in on the way out</span>
+				</span>
+			</article>
+			<article class="mo mo-machine">
+				<span class="mo-icon">
+					<OsMark os={UBUNTU} size={20} />
+				</span>
+				<span class="mo-main">
+					<b>{machine}</b>
+					<span>3 sandboxes</span>
+				</span>
+				<span class="mo-state mo-ok">Online</span>
+			</article>
+		</div>
+	);
 }
 
 // ---------- 2: Machine room ----------
@@ -173,6 +229,12 @@ function Room({ dine, empty }: { dine: Dine; empty: boolean }) {
 /** The chat's head in a direction: the orchestrator's machine and the sandboxes on it. */
 export function LookChatHead({ dine, machine }: { dine: Dine; machine: { id: string; name: string } }) {
 	const look = useLook();
+	if (look === 3)
+		return (
+			<header class="poster-chat">
+				<h1>{machine.name}</h1>
+			</header>
+		);
 	if (look !== 1 && look !== 2) return null;
 	const f = fleet(dine);
 	const bay = f.bays.find((b) => b.id === machine.id) ?? { id: machine.id, name: machine.name, cells: [] };
@@ -202,8 +264,17 @@ function ChatShelf({ bay }: { bay: Bay }) {
 /** What a direction shows beside the sign-in's steps. */
 export function LookArt({ where, machine }: { where: "empty" | "signin"; machine?: string }) {
 	const look = useLook();
-	if (where !== "signin" || (look !== 1 && look !== 2)) return null;
+	if (where !== "signin") return null;
 	const name = machine ?? "your machine";
+	if (look === 3)
+		return (
+			<aside class="field-signin poster-signin" aria-hidden="true">
+				<p class="field-signin-name" style={{ "--n": name.length }}>
+					{name}
+				</p>
+				<Moments machine={name} />
+			</aside>
+		);
 	return (
 		<aside class={look === 1 ? "field-signin" : "field-signin room-signin"} aria-hidden="true">
 			<p class="field-signin-to">Signing in to</p>

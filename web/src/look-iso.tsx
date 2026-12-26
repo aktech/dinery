@@ -188,7 +188,7 @@ export function MachineRoom({ bays, lit, open, big, host = "api.github.com" }: {
 			<path class="iso-arrow" d={`M${outX - 12} ${gateY - 6} L${outX - 2} ${gateY} L${outX - 12} ${gateY + 6} Z`} />
 			<Gate P={iso(s, gateX - 14, gateY)} part="front" />
 			<Key x={gateX - 22} y={gateY - 2.6 * s} />
-			{(!narrow || big) && (
+			{!narrow && (
 				<text class="iso-label iso-host" x={gateX + 46} y={gateY - 12}>
 					{host}
 				</text>

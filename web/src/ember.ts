@@ -41,11 +41,12 @@ const ROOM = "#1f1a14";
 const toHex = (c: RGB) => `#${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, "0")).join("")}`;
 const mix = (a: RGB, b: RGB, t: number): RGB => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-/** The shade moved toward `to` in small steps until it holds 4.5:1 on every ground. */
+/** The shade moved toward `to` in small steps until it holds 6:1 on every ground: AA's 4.5 with room for the
+ * page's grain, which darkens light grounds and lightens dark ones a little. */
 function readable(c: RGB, to: RGB, grounds: string[]): string {
 	for (let t = 0; t <= 1; t += 0.02) {
 		const m = mix(c, to, t);
-		if (grounds.every((g) => contrast(m, hex(g)) >= 4.5)) return toHex(m);
+		if (grounds.every((g) => contrast(m, hex(g)) >= 6)) return toHex(m);
 	}
 	return toHex(to);
 }
