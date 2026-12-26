@@ -1,18 +1,20 @@
 // The demo's design directions, shown on the real app: <html data-look="N"> switches the sheets (look.css). The keys 1
 // to 4 or the bar's arrows pick one; ?look=N in the address opens one; the choice is kept in this browser. Its second
-// row picks the ember's shade (ember.ts) the same way: Shift and 1 to 9 or the arrows, ?ember=N. The page's
+// row picks the ember's shade (ember.ts) the same way: Shift and 1 to 9 or the arrows, ?ember=N; in direction 4, which
+// has no orange, it picks the blue (blue.ts) instead, ?blue=N. The page's
 // resolved theme rides along as data-scheme, so each direction writes its dark rules once.
 
 import { useEffect, useState } from "preact/hooks";
 import { lookForKey, lookFrom } from "./look-pick";
 import { SHADES, emberForKey, emberFrom, tokens } from "./ember";
+import { BLUES, blueFrom, tokens as blueTokens } from "./blue";
 import { pinWash } from "./grad";
 
 export const LOOKS = [
 	{ name: "Ember field", rule: "every page opens on a solid ember field with its subject drawn from real data; paper below, ink sidebar" },
 	{ name: "Machine room", rule: "an isometric room of your machines, their sandboxes lit by state, calls leaving through the key gate" },
 	{ name: "Poster", rule: "the ember to teal wash fills the window; the title set over it like a poster, cut off by paper cards" },
-	{ name: "Tactile", rule: "calm ink on paper, white cards on hairlines, raised chips you can press; ember only for the action, teal only for state" },
+	{ name: "Tactile", rule: "near-black on a flat off-white, no grain; black pill actions, raised chips and keys you can press; one blue family for state and the feature card" },
 ] as const;
 
 /** The direction a browser that has not chosen one opens on: the newest. */
@@ -20,6 +22,9 @@ const DEFAULT_LOOK = 4;
 // A new key, so a choice kept from before the newest direction existed does not hide it.
 const KEY = "dine.look.4";
 const EMBER = "dine.ember";
+const BLUE = "dine.blue";
+/** The direction whose colour is the blue, not the ember. */
+const BLUE_LOOK = 4;
 
 const stored = (k: string) => {
 	try {
@@ -39,6 +44,7 @@ const keep = (k: string, v: number) => {
 
 let current = lookFrom(location.search, stored(KEY), LOOKS.length, DEFAULT_LOOK);
 let shade = emberFrom(location.search, stored(EMBER));
+let blue = blueFrom(location.search, stored(BLUE));
 const listeners = new Set<(n: number) => void>();
 const root = document.documentElement;
 root.dataset.look = String(current);
@@ -47,7 +53,9 @@ root.dataset.look = String(current);
 const dark = matchMedia("(prefers-color-scheme: dark)");
 /** The chosen shade's tokens for the page's theme, on the root, over every sheet's own. */
 const paint = () => {
-	for (const [k, v] of Object.entries(tokens(SHADES[shade - 1].hex, root.dataset.scheme === "dark" ? "dark" : "light"))) root.style.setProperty(k, v);
+	const scheme = root.dataset.scheme === "dark" ? "dark" : "light";
+	const t = current === BLUE_LOOK ? blueTokens(BLUES[blue - 1].hex, scheme) : tokens(SHADES[shade - 1].hex, scheme);
+	for (const [k, v] of Object.entries(t)) root.style.setProperty(k, v);
 	root.dataset.ember = String(shade);
 };
 const scheme = () => {
@@ -75,6 +83,7 @@ export function setLook(n: number) {
 	if (n === current) return;
 	current = n;
 	root.dataset.look = String(n);
+	paint();
 	keep(KEY, n);
 	address("look", n);
 	for (const l of listeners) l(n);
@@ -88,6 +97,15 @@ export function setEmber(n: number) {
 	paint();
 	keep(EMBER, n);
 	address("ember", n);
+	for (const l of shadeListeners) l(n);
+}
+
+export function setBlue(n: number) {
+	if (n === blue) return;
+	blue = n;
+	paint();
+	keep(BLUE, n);
+	address("blue", n);
 	for (const l of shadeListeners) l(n);
 }
 
@@ -123,7 +141,8 @@ export function LookBar() {
 			const sh = emberForKey(e);
 			if (sh !== null) {
 				e.preventDefault();
-				setEmber(sh);
+				if (current === BLUE_LOOK) setBlue(Math.min(sh, BLUES.length));
+				else setEmber(sh);
 				return;
 			}
 			if (e.shiftKey) return;
@@ -135,11 +154,14 @@ export function LookBar() {
 		window.addEventListener("keydown", on, true);
 		return () => window.removeEventListener("keydown", on, true);
 	}, []);
-	const e = useEmber();
+	useEmber();
 	const look = LOOKS[n - 1];
-	const sh = SHADES[e - 1];
+	// The second row: the blues in direction 4, the ember's shades in the rest.
+	const [list, at, set] = n === BLUE_LOOK ? [BLUES, blue, setBlue] : [SHADES, shade, setEmber];
+	const e = at;
+	const sh = list[e - 1];
 	const step = (d: number) => setLook(((n - 1 + d + LOOKS.length) % LOOKS.length) + 1);
-	const stepShade = (d: number) => setEmber(((e - 1 + d + SHADES.length) % SHADES.length) + 1);
+	const stepShade = (d: number) => set(((e - 1 + d + list.length) % list.length) + 1);
 	return (
 		<div class="look-bar" role="group" aria-label="Design direction and shade">
 			<div class="look-row">
