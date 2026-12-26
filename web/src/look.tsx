@@ -5,7 +5,7 @@
 // resolved theme rides along as data-scheme, so each direction writes its dark rules once.
 
 import { useEffect, useState } from "preact/hooks";
-import { lookForKey, lookFrom } from "./look-pick";
+import { fromSet, lookForKey, lookFrom, toSet } from "./look-pick";
 import { SHADES, emberForKey, emberFrom, tokens } from "./ember";
 import { BLUES, blueFrom, tokens as blueTokens } from "./blue";
 import { pinWash } from "./grad";
@@ -19,8 +19,10 @@ export const LOOKS = [
 
 /** The direction a browser that has not chosen one opens on: the newest. */
 const DEFAULT_LOOK = 4;
-// A new key, so a choice kept from before the newest direction existed does not hide it.
-const KEY = "dine.look.4";
+const KEY = "dine.look";
+/** The set of directions and shades shown now. Change it with a redesign: choices kept from an older set are then
+ * ignored, so every browser opens the new set on its default once. */
+const SET = "tactile-blue-1";
 const EMBER = "dine.ember";
 const BLUE = "dine.blue";
 /** The direction whose colour is the blue, not the ember. */
@@ -28,7 +30,7 @@ const BLUE_LOOK = 4;
 
 const stored = (k: string) => {
 	try {
-		return localStorage.getItem(k);
+		return fromSet(localStorage.getItem(k), SET);
 	} catch {
 		return null;
 	}
@@ -36,7 +38,7 @@ const stored = (k: string) => {
 
 const keep = (k: string, v: number) => {
 	try {
-		localStorage.setItem(k, String(v));
+		localStorage.setItem(k, toSet(v, SET));
 	} catch {
 		// Private windows: the choice lasts this page only.
 	}

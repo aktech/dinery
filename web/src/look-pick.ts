@@ -14,3 +14,13 @@ export function lookFrom(search: string, stored: string | null, count: number, f
 export function lookForKey(key: string, count: number): number | null {
 	return /^\d$/.test(key) ? valid(key, count) : null;
 }
+
+/** A choice as this browser keeps it: stamped with the set of directions it was made in. */
+export const toSet = (n: number, set: string) => `${set}:${n}`;
+
+/** The kept choice, or null when it was made in an older set (or kept before choices were stamped). */
+export function fromSet(stored: string | null, set: string): string | null {
+	if (stored === null) return null;
+	const at = stored.lastIndexOf(":");
+	return at > 0 && stored.slice(0, at) === set ? stored.slice(at + 1) : null;
+}
