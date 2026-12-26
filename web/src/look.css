@@ -838,3 +838,509 @@
 		gap: 0;
 	}
 }
+
+/* ---------- 3: Prompt ---------- */
+
+/* Flat paper and warm ink, the same even grain, no wash. The sidebar is one ink field; the page is paper. Every
+   page's headline is a command line: the logo's own chevron as the prompt (the official mark, cropped by a mask so it
+   takes the text's colour) and a still ember block cursor. One small radius, hairlines, no shadows. */
+:root[data-look="3"] {
+	--paper: #efe8da;
+	--ink-field: #2a241b;
+	--ember: #ff6b3d;
+	--on-ember: #2a241b;
+	--r: 4px;
+	--r-control: 4px;
+	--r-panel: 4px;
+	--r-plate: 4px;
+	--r-sheet: 4px;
+	--canvas: var(--paper);
+	--surface: var(--paper);
+	--card: var(--paper);
+	--surface-2: #e8e0d0;
+	--surface-3: #ded4c1;
+	--field: #f5f0e6;
+	--line: #d3c8b4;
+	--line-strong: #a99c85;
+	--key-edge: #cfc3ad;
+	--hover: rgb(42 36 27 / 0.06);
+	--seg-track: var(--surface-2);
+	--seg-plate: var(--paper);
+	--shadow-1: none;
+	--shadow-2: none;
+	--grain-k: 0.45;
+	/* The sidebar's field. */
+	--sb-bg: var(--ink-field);
+	--sb-edge: var(--ink-field);
+	--sb-row: rgb(239 232 218 / 0.06);
+	--sb-active: transparent;
+	--sb-text: #d9d0bf;
+	--sb-strong: #efe8da;
+	--sb-label: #b7ac98;
+	--sb-icon: #d9d0bf;
+	--sb-muted: #d9d0bf;
+	--sb-guide: rgb(239 232 218 / 0.14);
+	--sb-active-ink: #efe8da;
+	--sb-active-icon: #efe8da;
+}
+
+:root[data-look="3"][data-scheme="dark"] {
+	--paper: #2a241b;
+	--ink-field: #17130e;
+	--canvas: var(--paper);
+	--surface: var(--paper);
+	--card: var(--paper);
+	--surface-2: #332c22;
+	--surface-3: #3d352a;
+	--field: #231e17;
+	--line: #463d31;
+	--line-strong: #6a5e4d;
+	--key-edge: #4d4336;
+	--hover: rgb(239 232 218 / 0.06);
+	--ink: #efe8da;
+	--ink-2: #ddd4c4;
+	--ink-3: #c2b7a4;
+	--ink-4: #ada18d;
+}
+
+/* The grounds are flat: the wash steps aside. */
+:root[data-look="3"] :is(body, .app, .shell-body) {
+	background: var(--paper);
+}
+
+:root[data-look="3"] :is(.side, #side-nav) {
+	border: 0;
+	background: var(--ink-field);
+	color: var(--sb-text);
+	--logo-ink: #ffffff;
+	--ink: #efe8da;
+	--ink-2: #d9d0bf;
+	--ink-3: #b7ac98;
+	--hover: rgb(239 232 218 / 0.07);
+	--line: rgb(239 232 218 / 0.14);
+}
+
+/* The prompt: the logo's chevron, cut from the official mark by a mask and printed in the text's own colour. */
+:root[data-look="3"] .page-head h1,
+:root[data-look="3"] .empty-line .empty-copy h2 {
+	position: relative;
+	padding-left: 0.6em;
+}
+
+/* The chevron is 30 by 48 of the mark's 84 by 64 units, 16 units down: at a height of 0.54em that is a 0.945em by
+   0.72em mask moved up 0.18em. */
+:root[data-look="3"] .page-head h1::before,
+:root[data-look="3"] .empty-line .empty-copy h2::before,
+:root[data-look="3"] #side-nav .side-main .side-item.active::before {
+	content: "";
+	position: absolute;
+	left: 0;
+	top: 0.25em;
+	width: 0.3375em;
+	height: 0.54em;
+	background: currentColor;
+	-webkit-mask: url("../public/brand/dine-mark.svg") no-repeat 0 -0.18em / 0.945em 0.72em;
+	mask: url("../public/brand/dine-mark.svg") no-repeat 0 -0.18em / 0.945em 0.72em;
+}
+
+/* The cursor: an ember block after the last word, still. */
+:root[data-look="3"] .page-head h1::after,
+:root[data-look="3"] .empty-line .empty-copy h2::after,
+:root[data-look="3"] .signin-screen h1::after {
+	content: "";
+	display: inline-block;
+	width: 0.25em;
+	height: 0.54em;
+	margin-left: 0.12em;
+	border-radius: 0.05em;
+	background: var(--ember);
+	vertical-align: -0.02em;
+}
+
+:root[data-look="3"] .page-head h1 {
+	margin: 0 0 24px;
+	font-size: 64px;
+	font-weight: 600;
+	line-height: 1.04;
+	letter-spacing: -0.035em;
+}
+
+:root[data-look="3"] .page-head h1.head-with-icon > svg {
+	display: none;
+}
+
+/* The chat's cards and code keep the one small radius. */
+:root[data-look="3"] :is(.chat-card, .chat-card-code, .chat-card-prompt pre, .chat-files li, .chat-sent-files li, .chat-box) {
+	border-radius: var(--r);
+}
+
+:root[data-look="3"] .chat-bubble {
+	border-radius: 6px 6px 2px 6px;
+}
+
+/* The bar: flat paper, one hairline. */
+:root[data-look="3"] .page-bar {
+	border-bottom: 1px solid var(--line);
+	border-radius: 0;
+	background: var(--paper);
+	backdrop-filter: none;
+}
+
+/* One small radius for every control. */
+:root[data-look="3"] :is(.btn, .bar-search, .tbl-search, .ag-arrange, .ag-arrange .icon-btn, .icon-btn, .segmented, .segmented-thumb, .code, .kbd, .signin-code, input, textarea) {
+	border-radius: var(--r);
+}
+
+:root[data-look="3"] .btn-primary {
+	border: 0;
+	background: var(--ember);
+	box-shadow: none;
+	color: var(--on-ember);
+	font-weight: 600;
+	transition: background-color 160ms ease, transform 160ms ease;
+}
+
+:root[data-look="3"] .btn-primary:hover {
+	background: #ff8259;
+	color: var(--on-ember);
+}
+
+:root[data-look="3"] .btn-primary:active {
+	transform: translateY(1px);
+}
+
+:root[data-look="3"] .btn-primary svg {
+	color: var(--on-ember);
+}
+
+:root[data-look="3"] :is(.bar-search, .tbl-search, .ag-arrange) {
+	border: 1px solid var(--line);
+	background: var(--field);
+	box-shadow: none;
+	transition: border-color 160ms ease;
+}
+
+:root[data-look="3"] :is(.bar-search, .tbl-search):hover {
+	border-color: var(--line-strong);
+}
+
+:root[data-look="3"] .ag-arrange .icon-btn[aria-pressed="true"] {
+	background: var(--paper);
+	box-shadow: inset 0 0 0 1px var(--line-strong);
+}
+
+/* The table: no card, hairline rules, the group heads set in ink on paper. */
+:root[data-look="3"] .ag-table {
+	border: 0;
+	border-top: 2px solid var(--ink);
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+:root[data-look="3"] .ag-table .ag-rows {
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+}
+
+:root[data-look="3"] :is(.tbl-head, .repo-title, .ag-row) {
+	border-radius: 0;
+	background: transparent;
+}
+
+:root[data-look="3"] .repo-title {
+	border-top: 1px solid var(--line);
+	border-bottom: 1px solid var(--line);
+}
+
+:root[data-look="3"] .repo-names {
+	font-weight: 600;
+}
+
+:root[data-look="3"] :is(.ag-row-btn, .repo-fold, .fleet-card, .brand-home, #side-nav .side-item) {
+	transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+
+:root[data-look="3"] :is(.ag-row, .ag-row-btn):hover {
+	background: var(--hover);
+}
+
+/* The sidebar: rows in paper on ink, the chosen one marked by the prompt, never a fill. */
+:root[data-look="3"] #side-nav .side-item {
+	border-radius: var(--r);
+	color: var(--sb-text);
+}
+
+:root[data-look="3"] #side-nav .side-item:hover {
+	background: var(--sb-row);
+	color: #efe8da;
+}
+
+:root[data-look="3"] #side-nav .side-main .side-item {
+	position: relative;
+}
+
+:root[data-look="3"] #side-nav .side-main .side-item.active {
+	background: transparent;
+	box-shadow: none;
+	color: #efe8da;
+	font-weight: 600;
+}
+
+:root[data-look="3"] #side-nav .side-main .side-item.active::before {
+	left: -4px;
+	top: 50%;
+	font-size: 22px;
+	transform: translateY(-50%);
+	background: var(--ember);
+}
+
+:root[data-look="3"] #side-nav .side-label {
+	color: var(--sb-label);
+}
+
+:root[data-look="3"] #side-nav .fleet-card {
+	border: 1px solid rgb(239 232 218 / 0.16);
+	border-radius: var(--r);
+	background: transparent;
+	box-shadow: none;
+	color: #efe8da;
+}
+
+:root[data-look="3"] #side-nav .fleet-card:hover {
+	background: var(--sb-row);
+}
+
+:root[data-look="3"] #side-nav .fleet-sub {
+	color: #c9bfad;
+}
+
+:root[data-look="3"] #side-nav .side-foot {
+	box-shadow: none;
+}
+
+:root[data-look="3"] .brand-home:hover {
+	opacity: 0.8;
+}
+
+/* An empty page: the statement as a command line, then the command itself on an ink slab, the terminal it runs in. */
+:root[data-look="3"] .main:has(.empty-line) > .page-head,
+:root[data-look="3"] .empty-map {
+	display: none;
+}
+
+:root[data-look="3"] .empty-line {
+	position: relative;
+	margin-top: 32px;
+}
+
+:root[data-look="3"] .empty-line .empty-copy {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 18px;
+	max-width: 760px;
+}
+
+:root[data-look="3"] .empty-line .empty-copy h2 {
+	font-size: 72px;
+	font-weight: 600;
+	line-height: 1.02;
+	letter-spacing: -0.035em;
+	text-wrap: balance;
+}
+
+:root[data-look="3"] .empty-line .empty-copy .lead {
+	max-width: 52ch;
+	font-size: 18px;
+	line-height: 1.55;
+}
+
+:root[data-look="3"] .empty-line .hero-or {
+	order: 3;
+	margin-top: 12px;
+	font-size: 14px;
+}
+
+:root[data-look="3"] .empty-line .empty-copy .btn {
+	order: 4;
+	margin-top: 8px;
+}
+
+:root[data-look="3"] .empty-line .hero-or .code {
+	padding: 14px 10px 14px 22px;
+	background: var(--ink-field);
+	box-shadow: none;
+}
+
+:root[data-look="3"] .empty-line .hero-or .code code {
+	color: #efe8da;
+	font-size: 17px;
+	line-height: 28px;
+}
+
+:root[data-look="3"] .empty-line .hero-or .code .tok-flag {
+	color: #ff9670;
+}
+
+:root[data-look="3"] .empty-line .hero-or .code .tok-str {
+	color: #8fd0c8;
+}
+
+:root[data-look="3"] .empty-line .hero-or .code .icon-btn {
+	color: #efe8da;
+}
+
+:root[data-look="3"] .empty-line .hero-or .code .icon-btn:hover {
+	background: rgb(239 232 218 / 0.1);
+}
+
+/* Sign-in: the steps flat on paper, the code on the ink slab, one large chevron of the mark cut off by the window. */
+:root[data-look="3"] .signin-screen {
+	background: var(--paper);
+	overflow: hidden;
+}
+
+:root[data-look="3"] .signin-screen .plate-stage {
+	position: relative;
+	z-index: 1;
+	align-items: flex-start;
+	max-width: 560px;
+}
+
+:root[data-look="3"] .signin-screen .plate {
+	padding: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	overflow: visible;
+}
+
+:root[data-look="3"] .signin-screen .plate-rule {
+	display: none;
+}
+
+:root[data-look="3"] .signin-screen h1 {
+	font-size: 56px;
+	font-weight: 600;
+	line-height: 1.04;
+	letter-spacing: -0.035em;
+}
+
+:root[data-look="3"] .signin-code {
+	border: 0;
+	background: var(--ink-field);
+	box-shadow: none;
+	color: #efe8da;
+}
+
+@media (min-width: 900px) {
+	:root[data-look="3"] .signin-screen {
+		align-items: flex-start;
+		padding-left: 12vw;
+	}
+
+	/* The logo keeps the corner; the big chevron is the page's prompt. */
+	:root[data-look="3"] .signin-screen .plate-stage > .brand-logo {
+		position: fixed;
+		/* safe-area: desktop only, clear of every inset */
+		top: 36px;
+		left: 40px;
+	}
+
+	:root[data-look="3"] .signin-screen::after {
+		/* safe-area: a shape cut off by the window's edge on purpose */
+		content: "";
+		position: fixed;
+		right: -6vw;
+		top: 50%;
+		width: 36vh;
+		height: 96vh;
+		transform: translateY(-50%);
+		background: var(--ink-field);
+		-webkit-mask: url("../public/brand/dine-mark.svg") no-repeat 0 -32vh / 168vh 128vh;
+		mask: url("../public/brand/dine-mark.svg") no-repeat 0 -32vh / 168vh 128vh;
+		pointer-events: none;
+	}
+
+	:root[data-look="3"] .empty-line::after {
+		content: "";
+		position: absolute;
+		right: -40px;
+		top: 24px;
+		width: 225px;
+		height: 360px;
+		background: var(--line);
+		-webkit-mask: url("../public/brand/dine-mark.svg") no-repeat 0 -120px / 630px 480px;
+		mask: url("../public/brand/dine-mark.svg") no-repeat 0 -120px / 630px 480px;
+		pointer-events: none;
+	}
+}
+
+/* A desktop: the sidebar's field runs the window's height; the switcher sits in its foot. */
+@media (min-width: 761px) {
+	:root[data-look="3"] #side-nav {
+		padding-bottom: 72px;
+	}
+
+	:root[data-look="3"] .main {
+		padding: 48px 48px 64px;
+	}
+
+	:root[data-look="3"] .look-bar {
+		left: 14px;
+		bottom: 14px;
+		width: 212px;
+		justify-content: space-between;
+		border-radius: var(--r);
+		box-shadow: none;
+	}
+}
+
+:root[data-look="3"] .look-bar,
+:root[data-look="3"] .look-step {
+	border-radius: var(--r);
+}
+
+/* A phone: the bar on paper, the headline one size down, the lists ruled. */
+@media (max-width: 760px) {
+	:root[data-look="3"] .shell-body .main > .page-head:not(:has(> :not(.head-text))),
+	:root[data-look="3"] .shell-body .page-head > .head-text > h1 {
+		display: block;
+	}
+
+	:root[data-look="3"] .shell-body .main:has(.empty-line) > .page-head {
+		display: none;
+	}
+
+	:root[data-look="3"] .page-head h1 {
+		font-size: 40px;
+		margin-bottom: 16px;
+	}
+
+	:root[data-look="3"] .empty-line .empty-copy h2 {
+		font-size: 44px;
+	}
+
+	:root[data-look="3"] .empty-line .empty-copy .lead {
+		font-size: 16px;
+	}
+
+	:root[data-look="3"] .empty-line .hero-or .code code {
+		font-size: 15px;
+		line-height: 24px;
+	}
+
+	:root[data-look="3"] .signin-screen h1 {
+		font-size: 40px;
+	}
+
+	:root[data-look="3"] .app {
+		padding-bottom: 64px;
+	}
+
+	:root[data-look="3"] .shell-body:has(.chat) {
+		height: calc(100dvh - 64px);
+	}
+}
