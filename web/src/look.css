@@ -573,3 +573,268 @@
 		font-size: 32px;
 	}
 }
+
+/* ---------- 2: Live chips ---------- */
+
+/* Real dine moments as small floating cards, in the app's own parts and type. They arrive once, a beat apart. */
+.live-chips {
+	position: relative;
+	flex: none;
+	width: 440px;
+	height: 336px;
+	color: var(--ink);
+}
+
+.live-chip {
+	position: absolute;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 58px;
+	padding: 11px 16px 11px 12px;
+	border: 1px solid var(--line);
+	border-radius: 18px;
+	background: var(--sheet, var(--surface));
+	box-shadow: 0 1px 2px rgb(42 36 27 / 0.06), 0 16px 34px -16px rgb(42 36 27 / 0.32);
+	animation: look-chip-in 560ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+}
+
+:root[data-scheme="dark"] .live-chip {
+	background: #332c22;
+	box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 18px 36px -16px rgb(0 0 0 / 0.6);
+}
+
+.lc-agent {
+	left: 0;
+	top: 0;
+	width: 420px;
+}
+
+.lc-net {
+	left: 64px;
+	top: 92px;
+	width: 360px;
+	animation-delay: 90ms;
+}
+
+.lc-secret {
+	left: 20px;
+	top: 184px;
+	width: 290px;
+	animation-delay: 180ms;
+}
+
+.lc-machine {
+	left: 104px;
+	top: 276px;
+	width: 280px;
+	animation-delay: 270ms;
+}
+
+@keyframes look-chip-in {
+	from {
+		opacity: 0;
+		transform: translateY(12px);
+	}
+}
+
+.live-chip .kind-tile {
+	width: 34px;
+	height: 34px;
+	border-radius: 10px;
+}
+
+.lc-icon {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	border-radius: 10px;
+	background: var(--surface-2);
+	color: var(--ink-2);
+}
+
+.lc-main {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.lc-title {
+	overflow: hidden;
+	color: var(--ink);
+	font-size: 15px;
+	font-weight: 500;
+	line-height: 20px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.lc-title code {
+	font-family: var(--font-mono);
+	font-size: 14px;
+	font-weight: 400;
+}
+
+.lc-sub {
+	overflow: hidden;
+	color: var(--ink-3);
+	font-size: 13px;
+	line-height: 18px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.lc-net .lc-sub {
+	font-family: var(--font-mono);
+	font-size: 12px;
+}
+
+.lc-state,
+.lc-online {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	padding: 4px 10px 4px 7px;
+	border-radius: 999px;
+	background: color-mix(in srgb, currentColor 11%, transparent);
+	color: var(--ok);
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 18px;
+}
+
+.lc-state .glyph,
+.lc-state svg {
+	width: 15px;
+	height: 15px;
+}
+
+.lc-online::before {
+	content: "";
+	width: 7px;
+	height: 7px;
+	margin-left: 2px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.lc-time {
+	flex: none;
+	min-width: 24px;
+	color: var(--ink-3);
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+
+.lc-time b {
+	font-weight: 400;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.live-chip {
+		animation: none;
+	}
+}
+
+/* An empty page: the words on the left, the moments beside them. */
+:root[data-look="2"] .empty-line {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) 440px;
+	column-gap: 56px;
+	align-items: start;
+}
+
+:root[data-look="2"] .empty-line .live-chips {
+	margin-top: 12px;
+}
+
+/* The status of each agent is a soft pill in its own colour. */
+:root[data-look="2"] .ag-state {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 3px 10px 3px 6px;
+	border-radius: 999px;
+	background: color-mix(in srgb, currentColor 10%, transparent);
+	font-weight: 500;
+}
+
+/* Sign-in: the steps on their sheet, the moments floating on the wash beside it. */
+:root[data-look="2"] .signin-screen {
+	flex-direction: row;
+	gap: 72px;
+}
+
+:root[data-look="2"] .signin-screen .live-chips {
+	margin-top: 64px;
+}
+
+/* The empty chat: the moments over the welcome. */
+.live-chat {
+	margin: 0 auto 28px;
+}
+
+@media (max-width: 1180px) {
+	:root[data-look="2"] .empty-line {
+		grid-template-columns: minmax(0, 1fr);
+		row-gap: 40px;
+	}
+
+	:root[data-look="2"] .signin-screen {
+		flex-direction: column;
+		gap: 40px;
+	}
+
+	:root[data-look="2"] .signin-screen .live-chips {
+		margin-top: 0;
+	}
+}
+
+/* A phone: the moments stack in one column, each a little in from the last, above an empty page's words. */
+@media (max-width: 560px) {
+	.live-chips {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		width: 100%;
+		height: auto;
+	}
+
+	.live-chip {
+		position: relative;
+		inset: auto;
+		width: calc(100% - 24px);
+		min-height: 54px;
+		padding: 9px 12px 9px 10px;
+		gap: 10px;
+	}
+
+	.live-chip:nth-child(even) {
+		margin-left: 24px;
+	}
+
+	.lc-title {
+		font-size: 14px;
+	}
+
+	.lc-net .lc-sub,
+	.lc-time {
+		display: none;
+	}
+
+	:root[data-look="2"] .empty-line .live-chips {
+		order: -1;
+		margin: 0 0 28px;
+	}
+
+	:root[data-look="2"] .empty-line {
+		display: flex;
+		flex-direction: column;
+		gap: 0;
+	}
+}

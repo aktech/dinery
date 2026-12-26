@@ -10,6 +10,7 @@ import type { Dine } from "./dine";
 import { answerWithin, nextStep, readPairLink, showCode, type PairTarget } from "./pairing";
 import type { MachineInfo, Request } from "./types";
 import { Button, Command, Logo } from "./ui";
+import { LookArt } from "./look-art";
 
 type Shown = { kind: "asking" } | { kind: "code"; code: string; scanned: boolean } | { kind: "refused" } | { kind: "unreachable"; why: string };
 
@@ -172,6 +173,7 @@ export function SignIn({ dine }: { dine: Dine }) {
 					</div>
 				</div>
 			</div>
+			<LookArt where="signin" />
 		</main>
 	);
 }

@@ -105,6 +105,7 @@ import { Dictate } from "./dictate-field";
 import { installRemoteImages } from "./markdown";
 import { Riso } from "./riso";
 import { LookBar, gradDemo } from "./look";
+import { LookArt } from "./look-art";
 import { GradBar } from "./grad";
 // Last, so the art direction overrides every sheet before it, and the design directions override that.
 import "./riso.css";
@@ -1283,6 +1284,7 @@ function Empty({ onNew, machines }: { onNew: () => void; machines: MachineState[
 					<Command text={`dine new https://github.com/owner/repo --agent claude "fix the failing test"`} />
 				</div>
 			</div>
+			<LookArt where="empty" machine={one ?? undefined} />
 		</section>
 	);
 }
