@@ -1880,6 +1880,50 @@
 	fill-opacity: var(--mk-mid);
 }
 
+/* Every page's headline: heavy and tight, as the agents page's. */
+:root[data-look="4"] .shell-body h1 {
+	font-weight: 800;
+	line-height: 1;
+	letter-spacing: -0.035em;
+}
+
+:root[data-look="4"] .shell-body :is(.sched-head, .page-head, .settings-head) h1 {
+	font-size: clamp(32px, 3.4vw, 48px);
+}
+
+/* No printed fields: the risograph halftones behind pages, the sidebar and the fleet card are off. */
+:root[data-look="4"] :is(.shell-body, #side-nav, .fleet-card)::before,
+:root[data-look="4"] .shell-body::after {
+	content: none;
+}
+
+/* Tiles (a workflow's, an artifact's kind, a machine's OS) are white chips, not misregistered prints. */
+:root[data-look="4"] :is(.host-tile.os, .arts-tile, .def-icon)::before {
+	content: none;
+}
+
+:root[data-look="4"] :is(.host-tile.os, .arts-tile, .def-icon)::after {
+	border-radius: 12px;
+	background: var(--card);
+	box-shadow: inset 0 0 0 1px var(--line-strong), 0 1px 0 var(--chip-edge);
+}
+
+:root[data-look="4"] :is(.host-tile.os, .arts-tile, .def-icon) {
+	color: var(--ink);
+}
+
+/* The terminal: neutral near-black, never the cool slate. */
+:root[data-look="4"] {
+	--term: #111111;
+	--term-2: #191919;
+	--term-3: #222222;
+	--term-line: #2c2c2a;
+	--term-ink: #ededea;
+	--term-ink-2: #b5b5b0;
+	--term-ink-3: #9c9c96;
+	--term-seam: #3a3a37;
+}
+
 /* No grain and no wash: the page is flat. */
 :root[data-look="4"] body::after {
 	display: none;
