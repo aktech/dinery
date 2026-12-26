@@ -517,7 +517,7 @@
 }
 
 /* Sign-in: the field takes the left half (the top on a phone): the machine signed in to, and a sandbox waiting. */
-:root[data-look="1"] .signin-screen {
+:root:is([data-look="1"], [data-look="2"]) .signin-screen {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 	align-items: stretch;
@@ -560,7 +560,7 @@
 	white-space: nowrap;
 }
 
-:root[data-look="1"] .signin-screen .plate-stage {
+:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate-stage {
 	grid-row: 1;
 	grid-column: 2;
 	align-self: center;
@@ -568,7 +568,7 @@
 	padding: 48px 32px;
 }
 
-:root[data-look="1"] .signin-screen .plate {
+:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate {
 	border-radius: var(--r);
 	background: var(--card);
 }
@@ -578,7 +578,7 @@
 	height: 6px;
 }
 
-:root[data-look="1"] .signin-screen h1 {
+:root:is([data-look="1"], [data-look="2"]) .signin-screen h1 {
 	font-size: 44px;
 	font-weight: 800;
 	letter-spacing: -0.03em;
@@ -660,7 +660,7 @@
 		font-size: 15px;
 	}
 
-	:root[data-look="1"] .signin-screen {
+	:root:is([data-look="1"], [data-look="2"]) .signin-screen {
 		grid-template-columns: minmax(0, 1fr);
 		grid-template-rows: auto auto;
 	}
@@ -672,7 +672,7 @@
 
 
 
-	:root[data-look="1"] .signin-screen .plate-stage {
+	:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate-stage {
 		grid-row: 2;
 		grid-column: 1;
 		padding: 24px 16px 96px;
@@ -683,258 +683,7 @@
 	}
 }
 
-/* ---------- 1 and 2: Floating sheets ---------- */
-
-:root[data-look="2"] {
-	--sheet: #fffdf9;
-	--sheet-r: 28px;
-	--sheet-m: 12px;
-	--sheet-shadow: 0 1px 2px rgb(42 36 27 / 0.05), 0 18px 40px -20px rgb(42 36 27 / 0.28);
-	--ember: #ff6b3d;
-	--ember-hover: #ff8259;
-	--on-ember: #2a241b;
-
-	--surface: var(--sheet);
-	--card: var(--sheet);
-	--surface-2: #f8f4ed;
-	--surface-3: #f0eadf;
-	--field: #faf7f1;
-	--line: #ece5d9;
-	--line-strong: #dbd1c1;
-	--key-edge: #e2d9ca;
-	--hover: rgb(42 36 27 / 0.045);
-	--seg-track: var(--surface-2);
-	--seg-plate: var(--sheet);
-	--sb-bg: var(--sheet);
-	--sb-edge: var(--sheet);
-	--sb-row: rgb(42 36 27 / 0.04);
-	--sb-active: #f3ede3;
-	--shadow-1: none;
-	--shadow-2: 0 10px 30px -14px rgb(42 36 27 / 0.3);
-	/* One even grain, light enough that a white sheet still reads white. */
-	--grain-k: 0.34;
-	/* Quiet text a step darker, so it holds AA through the grain. */
-	--ink-3: #554c3e;
-	--ink-4: #5f5647;
-}
-
-/* The amber of needs you, a step darker on light grounds only. */
-:root[data-look="2"]:not([data-scheme="dark"]) {
-	--needs: #7d4a00;
-}
-
-:root[data-look="2"][data-scheme="dark"] {
-	--sheet: #2a241b;
-	--sheet-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 20px 44px -20px rgb(0 0 0 / 0.6);
-	--surface-2: #312a20;
-	--surface-3: #3a3226;
-	--field: #241f17;
-	--line: #3b3328;
-	--line-strong: #52473a;
-	--key-edge: #463d31;
-	--hover: rgb(239 232 218 / 0.06);
-	--ink: #efe8da;
-	--ink-2: #ddd4c4;
-	--ink-3: #c0b5a2;
-	--ink-4: #ab9f8b;
-	--sb-row: rgb(239 232 218 / 0.05);
-	--sb-active: #3a3226;
-	--sb-text: #ddd4c4;
-	--sb-strong: #efe8da;
-	--sb-label: #c0b5a2;
-	--sb-icon: #efe8da;
-	--sb-muted: #ddd4c4;
-	/* The dark wash a step brighter, so the warm ink sheets lift off it. */
-	--w-a: color-mix(in oklab, var(--canvas) 66%, #ff6b3d);
-	--w-b: color-mix(in oklab, var(--canvas) 66%, #00838a);
-}
-
-/* The wash shows only round the sheets: the shell's own grounds step aside. The sidebar is a sheet at every width,
-   so the phone's open drawer is as solid as the desktop's sidebar. */
-:root[data-look="2"] :is(.app, .shell-body) {
-	background: transparent;
-}
-
-:root[data-look="2"] .side,
-:root[data-look="2"] #side-nav {
-	border: 0;
-	background: var(--sheet);
-}
-
-/* The page's head: one big calm headline. */
-:root[data-look="2"] .page-head h1 {
-	margin: 0 0 20px;
-	font-size: 48px;
-	font-weight: 500;
-	line-height: 1.08;
-	letter-spacing: -0.022em;
-}
-
-/* The one action colour: the ember pill. */
-:root[data-look="2"] .btn-primary {
-	border: 0;
-	border-radius: 999px;
-	background: var(--ember);
-	box-shadow: none;
-	color: var(--on-ember);
-	font-weight: 600;
-	transition: background-color 160ms ease, transform 160ms ease;
-}
-
-:root[data-look="2"] .btn-primary:hover {
-	background: var(--ember-hover);
-	color: var(--on-ember);
-}
-
-:root[data-look="2"] .btn-primary:active {
-	transform: translateY(1px);
-}
-
-:root[data-look="2"] .btn-primary svg {
-	color: var(--on-ember);
-}
-
-/* Fields and quiet buttons: pills too, on the sheet's faint ground. */
-:root[data-look="2"] :is(.bar-search, .tbl-search, .ag-arrange) {
-	border: 1px solid var(--line);
-	border-radius: 999px;
-	background: var(--field);
-	box-shadow: none;
-}
-
-:root[data-look="2"] .ag-arrange .icon-btn {
-	border-radius: 999px;
-}
-
-:root[data-look="2"] .ag-arrange .icon-btn[aria-pressed="true"] {
-	background: var(--sheet);
-	box-shadow: 0 1px 3px rgb(42 36 27 / 0.14);
-}
-
-/* The status tabs: soft pills, the chosen one in ink. */
-:root[data-look="2"] .segmented.pills .segmented-thumb {
-	border-radius: 999px;
-}
-
-/* The agent table: rows on the sheet, hairlines between them, the group heads a faint band. */
-:root[data-look="2"] .ag-table {
-	border: 1px solid var(--line);
-	border-radius: 20px;
-	background: var(--sheet);
-	box-shadow: none;
-	overflow: hidden;
-}
-
-:root[data-look="2"] :is(.tbl-head, .repo-title) {
-	background: var(--surface-2);
-}
-
-:root[data-look="2"] .ag-rows {
-	background: var(--sheet);
-}
-
-:root[data-look="2"] .ag-row {
-	background: var(--sheet);
-}
-
-:root[data-look="2"] .ag-row:hover {
-	background: var(--surface-2);
-}
-
-/* Groups sit straight on the table: no frame inside the frame. */
-:root[data-look="2"] .ag-table .ag-rows {
-	border: 0;
-	border-radius: 0;
-}
-
-/* An empty page: its one statement is the headline, set large in one calm column. */
-:root[data-look="2"] .main:has(.empty-line) > .page-head {
-	display: none;
-}
-
-:root[data-look="2"] .empty-map {
-	display: none;
-}
-
-:root[data-look="2"] .empty-line {
-	margin-top: 40px;
-}
-
-:root[data-look="2"] .empty-line .empty-copy {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 16px;
-	max-width: 640px;
-}
-
-:root[data-look="2"] .empty-line .empty-copy h2 {
-	font-size: 56px;
-	font-weight: 500;
-	line-height: 1.06;
-	letter-spacing: -0.025em;
-	text-wrap: balance;
-}
-
-:root[data-look="2"] .empty-line .empty-copy .lead {
-	max-width: 52ch;
-	font-size: 17px;
-	line-height: 1.55;
-}
-
-:root[data-look="2"] .empty-line .empty-copy .btn {
-	margin-top: 8px;
-}
-
-:root[data-look="2"] .empty-line .hero-or {
-	margin-top: 24px;
-}
-
-@media (max-width: 559px) {
-	:root[data-look="2"] .empty-line {
-		margin-top: 8px;
-	}
-
-	:root[data-look="2"] .empty-line .empty-copy h2 {
-		font-size: 36px;
-	}
-
-	:root[data-look="2"] .empty-line .empty-copy .lead {
-		font-size: 16px;
-	}
-}
-
-/* Sign-in: the logo on the wash, the steps on one sheet. */
-:root[data-look="2"] .signin-screen .plate-stage {
-	max-width: 540px;
-	gap: 28px;
-}
-
-:root[data-look="2"] .signin-screen .plate {
-	padding: 44px 44px 36px;
-	border: 0;
-	border-radius: var(--sheet-r);
-	background: var(--sheet);
-	box-shadow: var(--sheet-shadow);
-}
-
-:root[data-look="2"] .signin-screen .plate-rule {
-	display: none;
-}
-
-:root[data-look="2"] .signin-screen h1 {
-	font-size: 40px;
-	font-weight: 500;
-	line-height: 1.1;
-	letter-spacing: -0.02em;
-}
-
-:root[data-look="2"] .signin-code {
-	border: 0;
-	border-radius: 18px;
-	background: var(--surface-2);
-	box-shadow: none;
-}
+/* ---------- Every direction ---------- */
 
 /* Counts are UI numbers: the text face with even figures, never the code font, and no smaller than the nav. */
 :root[data-look] #side-nav .side-item > b.m-num,
@@ -944,7 +693,6 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* UI numbers in the text face with even figures, never the code font. */
 :root[data-look] :is(.m-num, .segmented b) {
 	font-family: var(--font-sans);
 	font-variant-numeric: tabular-nums;
@@ -964,49 +712,80 @@
 	transition: background-color 160ms ease, color 160ms ease;
 }
 
-/* Everything that can be pressed answers the pointer, in about 160ms. */
-:root[data-look="2"] :is(.bar-search, .tbl-search, .fleet-card, .ag-row-btn, .brand-home, .icon-btn, .btn-quiet, .repo-fold, #side-nav .side-item) {
-	transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
+/* ---------- 2: Machine room ----------
+   One rule places colour: light only comes from inside the machine room, drawn on warm ink at the top of every page.
+   Ember where work is live (a working agent, a call leaving with its real key), teal where dine holds something (an
+   agent waiting on you, a call on its way to the gate). Paper below and in the sidebar; one small radius. */
+:root[data-look="2"] {
+	--room: #1f1a14;
+	--fi: #efe8da;
+	--fp: #2a241b;
+	--ember: #ff6b3d;
+	--teal: #00838a;
+	--teal-lit: #2fb5b0;
+	--paper: #efe8da;
+	--r: 4px;
+	--canvas: var(--paper);
+	--surface: var(--paper);
+	--card: #f6f1e7;
+	--surface-2: #e8e0d0;
+	--surface-3: #ded4c1;
+	--field: #f6f1e7;
+	--line: #d3c8b4;
+	--line-strong: #a99c85;
+	--hover: rgb(42 36 27 / 0.06);
+	--shadow-1: none;
+	--grain-k: 0.4;
+	--ink-2: #40382c;
+	--ink-3: #4f4739;
+	--ink-4: #5a5143;
+	--needs: #774500;
+	--accent-text: #9a3412;
 }
 
-:root[data-look="2"] :is(.bar-search, .tbl-search):hover {
-	border-color: var(--line-strong);
+:root[data-look="2"][data-scheme="dark"] {
+	--room: #120f0b;
+	--paper: #211c15;
+	--card: #2a241b;
+	--field: #2a241b;
+	--surface-2: #2e281f;
+	--surface-3: #3d352a;
+	--line: #463d31;
+	--line-strong: #6a5e4d;
+	--hover: rgb(239 232 218 / 0.06);
+	--ink: #efe8da;
+	--ink-2: #ddd4c4;
+	--ink-3: #c2b7a4;
+	--ink-4: #ada18d;
+	--needs: #f0b44c;
+	--accent-text: #ff9670;
 }
 
-:root[data-look="2"] #side-nav .fleet-card:hover,
-:root[data-look="2"] .ag-row-btn:hover,
-:root[data-look="2"] .repo-fold:hover {
-	background: var(--surface-3);
+:root[data-look="2"] :is(body, .app, .shell-body) {
+	background: var(--paper);
 }
 
-:root[data-look="2"] #side-nav .side-main .side-item.active:hover {
-	background: var(--surface-3);
+:root[data-look="2"] :is(.side, #side-nav) {
+	border: 0;
+	border-right: 1px solid var(--line);
+	background: var(--card);
 }
 
-:root[data-look="2"] .brand-home:hover {
-	opacity: 0.8;
-}
-
-:root[data-look="2"] .segmented button:hover {
-	color: var(--ink);
-}
-
-/* The sidebar's rows: the chosen one a warm pill in ink, never a colour. */
 :root[data-look="2"] #side-nav .side-item {
-	border-radius: 999px;
+	border-radius: var(--r);
 }
 
+/* The chosen row: a small lit cell beside it, as the room draws a working agent. */
 :root[data-look="2"] #side-nav .side-main .side-item.active {
-	background: var(--sb-active);
-	box-shadow: none;
-	color: var(--ink);
+	background: var(--surface-2);
+	box-shadow: inset 3px 0 0 var(--ember);
 	font-weight: 600;
 }
 
 :root[data-look="2"] #side-nav .fleet-card {
-	border: 0;
-	border-radius: 20px;
-	background: var(--surface-2);
+	border: 1px solid var(--line);
+	border-radius: var(--r);
+	background: transparent;
 	box-shadow: none;
 }
 
@@ -1014,446 +793,412 @@
 	box-shadow: none;
 }
 
-/* A desktop: two sheets with one margin round and between them. The window scrolls the page's sheet; a mat printed
-   with the wash itself is fixed over its margins and corners, so the sheet stays framed as it scrolls under it. */
-@media (min-width: 761px) {
-	:root[data-look="2"] {
-		--side-w: 240px;
-	}
-
-	:root[data-look="2"] .app {
-		grid-template-columns: var(--side-w) minmax(0, 1fr);
-		gap: var(--sheet-m);
-		min-height: 100dvh;
-		padding: var(--sheet-m);
-	}
-
-	:root[data-look="2"] .app.collapsed {
-		--side-w: 72px;
-	}
-
-	:root[data-look="2"] #side-nav {
-		top: var(--sheet-m);
-		height: calc(100dvh - 2 * var(--sheet-m));
-		/* The demo's switcher sits in the sheet's foot. */
-		padding: 20px 14px 72px;
-		border-radius: var(--sheet-r);
-		box-shadow: var(--sheet-shadow);
-	}
-
-	:root[data-look="2"] .app-col {
-		display: flex;
-		flex-direction: column;
-		min-height: calc(100dvh - 2 * var(--sheet-m));
-		border-radius: var(--sheet-r);
-		background: var(--sheet);
-		box-shadow: var(--sheet-shadow);
-	}
-
-	:root[data-look="2"] .shell-body:has(.chat) {
-		height: calc(100dvh - 2 * var(--sheet-m));
-	}
-
-	/* The mat: the margin above and below the page's sheet, and the wash in its four corners. */
-	:root[data-look="2"] .app-col::before,
-	:root[data-look="2"] .app-col::after {
-		/* safe-area: desktop only; the mat lines up with the sheets, which keep their margin from the window's edge */
-		content: "";
-		position: fixed;
-		z-index: 30;
-		left: calc(2 * var(--sheet-m) + var(--side-w));
-		right: var(--sheet-m);
-		height: calc(var(--sheet-m) + var(--sheet-r));
-		background: linear-gradient(var(--w-dir, 90deg), var(--w-a, var(--canvas)), var(--w-b, var(--canvas))) fixed;
-		pointer-events: none;
-		-webkit-mask-repeat: no-repeat;
-		mask-repeat: no-repeat;
-	}
-
-	:root[data-look="2"] .app-col::before {
-		/* safe-area: the desktop layout; the mat follows the window's own edge */
-		top: 0;
-		-webkit-mask-image: linear-gradient(#000, #000), radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r)), radial-gradient(circle at 0 100%, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r));
-		mask-image: linear-gradient(#000, #000), radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r)), radial-gradient(circle at 0 100%, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r));
-		-webkit-mask-size: 100% var(--sheet-m), var(--sheet-r) var(--sheet-r), var(--sheet-r) var(--sheet-r);
-		mask-size: 100% var(--sheet-m), var(--sheet-r) var(--sheet-r), var(--sheet-r) var(--sheet-r);
-		-webkit-mask-position: 0 0, 0 100%, 100% 100%;
-		mask-position: 0 0, 0 100%, 100% 100%;
-	}
-
-	:root[data-look="2"] .app-col::after {
-		/* safe-area: the desktop layout; the mat follows the window's own edge */
-		bottom: 0;
-		-webkit-mask-image: linear-gradient(#000, #000), radial-gradient(circle at 100% 0, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r)), radial-gradient(circle at 0 0, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r));
-		mask-image: linear-gradient(#000, #000), radial-gradient(circle at 100% 0, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r)), radial-gradient(circle at 0 0, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r));
-		-webkit-mask-size: 100% var(--sheet-m), var(--sheet-r) var(--sheet-r), var(--sheet-r) var(--sheet-r);
-		mask-size: 100% var(--sheet-m), var(--sheet-r) var(--sheet-r), var(--sheet-r) var(--sheet-r);
-		-webkit-mask-position: 0 100%, 0 0, 100% 0;
-		mask-position: 0 100%, 0 0, 100% 0;
-	}
-
-	/* The page's bar is the sheet's top while it scrolls. */
-	:root[data-look="2"] .page-bar {
-		top: var(--sheet-m);
-		min-height: 64px;
-		padding: 8px 14px 8px 28px;
-		border-bottom: 1px solid var(--line);
-		/* Square: the mat's corners round it, at rest and while the page scrolls under it. */
-		border-radius: 0;
-		background: var(--sheet);
-		backdrop-filter: none;
-	}
-
-	:root[data-look="2"] .main {
-		padding: 40px 44px 64px;
-	}
-
-	.look-bar {
-		left: calc(var(--sheet-m, 12px) + 14px);
-		bottom: calc(var(--sheet-m, 12px) + 14px);
-		width: 212px;
-		justify-content: space-between;
-	}
+/* The bars at the top are the room's ceiling. */
+:root[data-look="2"] :is(.page-bar, header.top) {
+	border-bottom: 0;
+	border-radius: 0;
+	background: var(--room);
+	backdrop-filter: none;
+	color: var(--fi);
+	--ink: var(--fi);
+	--ink-2: #ddd4c4;
+	--ink-3: #ddd4c4;
+	--ink-4: #ddd4c4;
+	--hover: rgb(239 232 218 / 0.1);
+	--logo-ink: #ffffff;
+	--surface: var(--room);
 }
 
-/* A phone: the bar sits on the wash, the page is one sheet under it with the same margin all round. */
-@media (max-width: 760px) {
-	:root[data-look="2"] {
-		--sheet-r: 24px;
-		--sheet-m: 8px;
-	}
-
-	/* The bar is printed with the wash itself, so the sheet slides under it. */
-	:root[data-look="2"] .page-bar {
-		border-bottom: 0;
-		border-radius: 0;
-		background: linear-gradient(var(--w-dir, 90deg), var(--w-a, var(--canvas)), var(--w-b, var(--canvas))) fixed;
-		backdrop-filter: none;
-	}
-
-	/* The chat's column ends above the switcher. */
-	:root[data-look="2"] .shell-body:has(.chat) {
-		height: calc(100dvh - 64px);
-	}
-
-	:root[data-look="2"] :is(.main, main.chat) {
-		width: auto;
-		margin: 0 var(--sheet-m) var(--sheet-m);
-		min-height: calc(100dvh - 128px);
-		padding: 24px 16px 40px;
-		border-radius: var(--sheet-r);
-		background: var(--sheet);
-		box-shadow: var(--sheet-shadow);
-	}
-
-	:root[data-look="2"] main.chat {
-		min-height: 0;
-		padding: 0;
-		overflow: hidden;
-	}
-
-	:root[data-look="2"] .app {
-		padding-bottom: 64px;
-	}
-
-	/* The headline shows on a phone too, the page's one big line. */
-	:root[data-look="2"] .shell-body .main > .page-head:not(:has(> :not(.head-text))),
-	:root[data-look="2"] .shell-body .page-head > .head-text > h1 {
-		display: block;
-	}
-
-	:root[data-look="2"] .shell-body .main:has(.empty-line) > .page-head {
-		display: none;
-	}
-
-	:root[data-look="2"] .page-head h1 {
-		font-size: 34px;
-		margin-bottom: 14px;
-	}
-
-	/* On a phone the groups are the cards: no table frame round them. */
-	:root[data-look="2"] .ag-table {
-		border: 0;
-		border-radius: 0;
-		background: transparent;
-		overflow: visible;
-	}
-
-	:root[data-look="2"] .ag-table .repo-title {
-		border-radius: 14px;
-	}
-
-	:root[data-look="2"] .signin-screen .plate {
-		padding: 32px 20px 24px;
-	}
-
-	:root[data-look="2"] .signin-screen h1 {
-		font-size: 32px;
-	}
+:root[data-look="2"] .page-bar .bar-search {
+	border: 1px solid rgb(239 232 218 / 0.22);
+	background: rgb(239 232 218 / 0.06);
+	color: var(--fi);
 }
 
-/* ---------- 2: Live chips ---------- */
+:root[data-look="2"] :is(.page-bar, header.top) .bell-count {
+	background: var(--ember);
+	color: #2a241b;
+	box-shadow: 0 0 0 2px var(--room);
+}
 
-/* Real dine moments as small floating cards, in the app's own parts and type. They arrive once, a beat apart. */
-.live-chips {
+/* The action colour: ember with ink words, on the room and on paper. */
+:root[data-look="2"] .btn-primary {
+	border-color: var(--ember);
+	border-radius: var(--r);
+	background: var(--ember);
+	color: #2a241b;
+	transition: transform 160ms ease, background-color 160ms ease;
+}
+
+:root[data-look="2"] .btn-primary:hover {
+	background: #ff8459;
+}
+
+:root[data-look="2"] .btn-primary:active {
+	transform: translateY(1px);
+}
+
+:root[data-look="2"] :is(.ag-table, .tbl-search, .ag-arrange, .segmented, .plate, .chat-bubble, .btn) {
+	border-radius: var(--r);
+}
+
+/* The room: the page's head on warm ink, bled to the window's edges. */
+:root[data-look="2"] .page-frame {
+	overflow-x: clip;
+}
+
+:root[data-look="2"] .main > .page-head {
 	position: relative;
-	flex: none;
-	width: 440px;
-	height: 336px;
-	color: var(--ink);
-}
-
-.live-chip {
-	position: absolute;
+	isolation: isolate;
 	display: flex;
-	align-items: center;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px 40px;
+	margin-bottom: 36px;
+	padding: 12px 0 28px;
+	color: var(--fi);
+	--ink: var(--fi);
+}
+
+:root[data-look="2"] .main > .page-head::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: -80px -100vw 0;
+	background: var(--room);
+}
+
+:root[data-look="2"] .main > .page-head h1 {
+	margin: 0;
+	color: var(--fi);
+	font-size: clamp(64px, 10vw, 150px);
+	font-weight: 800;
+	line-height: 0.88;
+	letter-spacing: -0.05em;
+}
+
+.room {
+	display: flex;
+	flex: 1 1 100%;
+	flex-direction: column;
 	gap: 12px;
-	min-height: 58px;
-	padding: 11px 16px 11px 12px;
-	border: 1px solid var(--line);
-	border-radius: 18px;
-	background: var(--sheet, var(--surface));
-	box-shadow: 0 1px 2px rgb(42 36 27 / 0.06), 0 16px 34px -16px rgb(42 36 27 / 0.32);
-	animation: look-chip-in 560ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
 }
 
-:root[data-scheme="dark"] .live-chip {
-	background: #332c22;
-	box-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 18px 36px -16px rgb(0 0 0 / 0.6);
+.room .field-tally {
+	color: var(--fi);
 }
 
-.lc-agent {
-	left: 0;
-	top: 0;
-	width: 420px;
+.room-empty {
+	flex: 0 1 auto;
 }
 
-.lc-net {
-	left: 64px;
-	top: 92px;
-	width: 360px;
-	animation-delay: 90ms;
+.room-empty .iso-room {
+	width: min(100%, 560px);
 }
 
-.lc-secret {
-	left: 20px;
-	top: 184px;
-	width: 290px;
-	animation-delay: 180ms;
+.room-empty .room-names {
+	display: none;
 }
 
-.lc-machine {
-	left: 104px;
-	top: 276px;
-	width: 280px;
-	animation-delay: 270ms;
+.iso-room .iso-host {
+	font-size: 15px;
 }
 
-@keyframes look-chip-in {
+.room-signin .iso-room {
+	width: min(100%, 560px) !important;
+}
+
+.tally-cube {
+	width: 12px;
+	height: 12px;
+	border-radius: 2px;
+}
+
+.iso-room {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	overflow: visible;
+}
+
+.iso-room polygon,
+.iso-room rect,
+.iso-room circle {
+	stroke-linejoin: round;
+}
+
+.iso-box .f-t {
+	fill: #3b332a;
+}
+
+.iso-box .f-r {
+	fill: #2f2820;
+}
+
+.iso-box .f-l {
+	fill: #28221b;
+}
+
+.iso-box polygon,
+.iso-cell polygon {
+	stroke: rgb(239 232 218 / 0.3);
+	stroke-width: 1;
+}
+
+.iso-cell.c-working .f-t,
+.tally-cube.c-working {
+	background: #ff8a62;
+	fill: #ff8a62;
+}
+
+.iso-cell.c-working .f-r {
+	fill: #ff6b3d;
+}
+
+.iso-cell.c-working .f-l {
+	fill: #d9532a;
+}
+
+.iso-cell.c-needs .f-t,
+.tally-cube.c-needs {
+	background: #2fb5b0;
+	fill: #2fb5b0;
+}
+
+.iso-cell.c-needs .f-r {
+	fill: #00838a;
+}
+
+.iso-cell.c-needs .f-l {
+	fill: #006a70;
+}
+
+.iso-cell.c-idle .f-t,
+.tally-cube.c-idle {
+	background: #5a4f42;
+	fill: #5a4f42;
+}
+
+.iso-cell.c-idle .f-r {
+	fill: #4a4136;
+}
+
+.iso-cell.c-idle .f-l {
+	fill: #3e362d;
+}
+
+.iso-cell.c-stopped polygon {
+	fill: none;
+	stroke-dasharray: 2 3;
+}
+
+.tally-cube.c-stopped {
+	box-shadow: inset 0 0 0 1.5px currentColor;
+}
+
+.iso-slot polygon {
+	fill: none;
+	stroke: rgb(239 232 218 / 0.6);
+	stroke-width: 1.5;
+	stroke-dasharray: 3 3;
+}
+
+.iso-slot.open polygon {
+	fill: rgb(255 107 61 / 0.2);
+	stroke: #ff6b3d;
+	stroke-dasharray: none;
+}
+
+.iso-calls polyline {
+	fill: none;
+	stroke: #2fb5b0;
+	stroke-width: 2;
+	stroke-dasharray: 2 5;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.iso-out {
+	stroke: #ff6b3d;
+	stroke-width: 3;
+	stroke-linecap: round;
+}
+
+.iso-arrow,
+.iso-key circle,
+.iso-key rect {
+	fill: #ff6b3d;
+}
+
+.iso-key .iso-key-hole {
+	fill: var(--room);
+}
+
+.iso-gate .f-t {
+	fill: #fbf6ec;
+}
+
+.iso-gate .f-r {
+	fill: #e4dac7;
+}
+
+.iso-gate .f-l {
+	fill: #c9bca4;
+}
+
+.iso-label {
+	fill: #efe8da;
+	font: 500 15px/1 var(--font-sans);
+	font-variant-numeric: tabular-nums;
+}
+
+.iso-name {
+	font-weight: 700;
+}
+
+.iso-host {
+	fill: #ffb093;
+	font-weight: 600;
+}
+
+.room-names {
+	display: none;
+	flex-wrap: wrap;
+	gap: 4px 16px;
+	margin: 0;
+	color: var(--fi);
+	font-size: 15px;
+}
+
+.room-names b {
+	font-weight: 700;
+}
+
+/* The cells rise once as the page arrives; one that starts working lights once; the calls draw once to the gate. */
+.iso-cell {
+	animation: cell-in 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.iso-cell.lit-now polygon {
+	animation: cell-lit 900ms ease-out both;
+}
+
+.iso-calls polyline {
+	stroke-dashoffset: 0;
+	animation: calls-in 900ms ease-out both 200ms;
+}
+
+@keyframes cell-in {
 	from {
 		opacity: 0;
-		transform: translateY(12px);
+		transform: translateY(-8px);
 	}
 }
 
-.live-chip .kind-tile {
-	width: 34px;
-	height: 34px;
-	border-radius: 10px;
+@keyframes cell-lit {
+	from {
+		fill: #ffffff;
+	}
 }
 
-.lc-icon {
-	display: grid;
-	flex: none;
-	place-items: center;
-	width: 34px;
-	height: 34px;
-	border-radius: 10px;
-	background: var(--surface-2);
-	color: var(--ink-2);
-}
-
-.lc-main {
-	display: flex;
-	flex: 1;
-	flex-direction: column;
-	min-width: 0;
-}
-
-.lc-title {
-	overflow: hidden;
-	color: var(--ink);
-	font-size: 15px;
-	font-weight: 500;
-	line-height: 20px;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-
-.lc-title code {
-	font-family: var(--font-mono);
-	font-size: 14px;
-	font-weight: 400;
-}
-
-.lc-sub {
-	overflow: hidden;
-	color: var(--ink-3);
-	font-size: 13px;
-	line-height: 18px;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-
-.lc-net .lc-sub {
-	font-family: var(--font-mono);
-	font-size: 12px;
-}
-
-.lc-state,
-.lc-online {
-	display: inline-flex;
-	flex: none;
-	align-items: center;
-	gap: 6px;
-	padding: 4px 10px 4px 7px;
-	border-radius: 999px;
-	background: color-mix(in srgb, currentColor 11%, transparent);
-	color: var(--ok);
-	font-size: 13px;
-	font-weight: 500;
-	line-height: 18px;
-}
-
-.lc-state .glyph,
-.lc-state svg {
-	width: 15px;
-	height: 15px;
-}
-
-.lc-online::before {
-	content: "";
-	width: 7px;
-	height: 7px;
-	margin-left: 2px;
-	border-radius: 50%;
-	background: currentColor;
-}
-
-.lc-time {
-	flex: none;
-	min-width: 24px;
-	color: var(--ink-3);
-	font-size: 13px;
-	font-variant-numeric: tabular-nums;
-	text-align: right;
-}
-
-.lc-time b {
-	font-weight: 400;
+@keyframes calls-in {
+	from {
+		opacity: 0;
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.live-chip {
+	.iso-cell,
+	.iso-cell.lit-now polygon,
+	.iso-calls polyline {
 		animation: none;
 	}
 }
 
-/* An empty page: the words on the left, the moments beside them. */
-:root[data-look="2"] .empty-line {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) 440px;
-	column-gap: 56px;
-	align-items: start;
+/* An empty page and the chat: the room's head carries the drawing; the old line map steps aside. */
+:root[data-look="2"] .empty-map {
+	display: none;
 }
 
-:root[data-look="2"] .empty-line .live-chips {
-	margin-top: 12px;
+:root[data-look="2"] .empty-line .empty-copy h2 {
+	font-size: clamp(32px, 4vw, 48px);
+	font-weight: 800;
+	letter-spacing: -0.03em;
+	line-height: 1.02;
 }
 
-/* The status of each agent is a soft pill in its own colour. */
-:root[data-look="2"] .ag-state {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding: 3px 10px 3px 6px;
-	border-radius: 999px;
-	background: color-mix(in srgb, currentColor 10%, transparent);
-	font-weight: 500;
+.room-chat {
+	background: var(--room);
+	color: var(--fi);
 }
 
-/* Sign-in: the steps on their sheet, the moments floating on the wash beside it. */
-:root[data-look="2"] .signin-screen {
-	flex-direction: row;
-	gap: 72px;
+.room-chat h1 {
+	color: var(--fi);
 }
 
-:root[data-look="2"] .signin-screen .live-chips {
-	margin-top: 64px;
+.room-chat .iso-room {
+	width: auto;
+	max-height: 150px;
 }
 
-/* The empty chat: the moments over the welcome. */
-.live-chat {
-	margin: 0 auto 28px;
+.room-signin {
+	background: var(--room);
+	color: var(--fi);
 }
 
-@media (max-width: 1180px) {
-	:root[data-look="2"] .empty-line {
-		grid-template-columns: minmax(0, 1fr);
-		row-gap: 40px;
+.room-signin .iso-room {
+	order: -1;
+	width: min(100%, 420px);
+	margin-bottom: auto;
+}
+
+:root[data-look="2"] .signin-screen .plate-rule {
+	background: var(--ember);
+	height: 6px;
+}
+
+/* A desktop: the switcher in the sidebar's foot. */
+@media (min-width: 761px) {
+	:root[data-look="2"] #side-nav {
+		padding-bottom: 72px;
 	}
 
-	:root[data-look="2"] .signin-screen {
-		flex-direction: column;
-		gap: 40px;
-	}
-
-	:root[data-look="2"] .signin-screen .live-chips {
-		margin-top: 0;
+	:root[data-look="2"] .look-bar {
+		left: 14px;
+		bottom: 14px;
+		width: 212px;
+		justify-content: space-between;
+		border-radius: var(--r);
+		box-shadow: none;
 	}
 }
 
-/* A phone: the moments stack in one column, each a little in from the last, above an empty page's words. */
-@media (max-width: 560px) {
-	.live-chips {
+/* A phone: the headline on its own, the room under it, the machines named in words. */
+@media (max-width: 760px) {
+	:root[data-look="2"] .shell-body .page-head > .head-text > h1 {
+		display: block;
+	}
+
+	:root[data-look="2"] .main > .page-head {
+		padding: 8px 0 20px;
+		margin-bottom: 20px;
+	}
+
+	:root[data-look="2"] .main > .page-head h1 {
+		font-size: 72px;
+	}
+
+	.room-names {
 		display: flex;
-		flex-direction: column;
-		gap: 10px;
-		width: 100%;
-		height: auto;
 	}
 
-	.live-chip {
-		position: relative;
-		inset: auto;
-		width: calc(100% - 24px);
-		min-height: 54px;
-		padding: 9px 12px 9px 10px;
-		gap: 10px;
+	:root[data-look="2"] .look-bar {
+		border-radius: var(--r);
 	}
 
-	.live-chip:nth-child(even) {
-		margin-left: 24px;
-	}
-
-	.lc-title {
-		font-size: 14px;
-	}
-
-	.lc-net .lc-sub,
-	.lc-time {
-		display: none;
-	}
-
-	:root[data-look="2"] .empty-line .live-chips {
-		order: -1;
-		margin: 0 0 28px;
-	}
-
-	:root[data-look="2"] .empty-line {
-		display: flex;
-		flex-direction: column;
-		gap: 0;
+	:root[data-look="2"] .app {
+		padding-bottom: 64px;
 	}
 }
 

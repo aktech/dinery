@@ -1,82 +1,14 @@
 // Each design direction's own pictures (look.tsx): what an empty page, the empty chat or the sign-in shows beside its
-// words. Live chips (2): real dine moments as small floating cards, built from the app's own parts.
+// words, built from the real fleet.
 
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
+import { MachineRoom } from "./look-iso";
 import { useLook } from "./look";
-import { Glyph, Icon, KindTile, OsMark } from "./ui";
 import type { Dine } from "./dine";
 import { agentRows, bucketOf, type Row } from "./model";
 import { isShell } from "./shells";
 import { bays, tally, type Bay, type Cell } from "./look-bays";
 import type { Bucket } from "./route";
-
-const UBUNTU = { id: "ubuntu", like: ["debian"], name: "Ubuntu 24.04.1 LTS", version: "24.04", arch: "x86_64" };
-
-/** The agent's minutes tick once, a while after the chips arrive: a change, never a loop. */
-function useTickOnce(from: number, after: number) {
-	const [n, set] = useState(from);
-	useEffect(() => {
-		const t = setTimeout(() => set(from + 1), after);
-		return () => clearTimeout(t);
-	}, []);
-	return n;
-}
-
-/** Four moments from a day with dine, as the app draws them: an agent at work, a call let out, a secret swapped on
- * the way out, a machine and its sandboxes. */
-export function LiveChips({ machine = "workstation", where }: { machine?: string; where: string }) {
-	const mins = useTickOnce(2, 5200);
-	return (
-		<div class={`live-chips live-${where}`} aria-hidden="true">
-			<div class="live-chip lc-agent">
-				<KindTile brand="claude" />
-				<span class="lc-main">
-					<span class="lc-title">Fix the flaky checkout test</span>
-					<span class="lc-sub">claude on {machine}</span>
-				</span>
-				<span class="lc-state working">
-					<Glyph tone="working" />
-					Working
-				</span>
-				<span class="lc-time">
-					<b key={mins} class={mins > 2 ? "m-num" : undefined}>
-						{mins}m
-					</b>
-				</span>
-			</div>
-			<div class="live-chip lc-net">
-				<span class="lc-icon">{Icon.globe({ size: 18 })}</span>
-				<span class="lc-main">
-					<span class="lc-title">api.github.com</span>
-					<span class="lc-sub">GET /repos/acme/web/pulls</span>
-				</span>
-				<span class="lc-state allowed">
-					{Icon.check({ size: 15 })}
-					Allowed
-				</span>
-			</div>
-			<div class="live-chip lc-secret">
-				<span class="lc-icon">{Icon.key({ size: 18 })}</span>
-				<span class="lc-main">
-					<span class="lc-title">
-						<code>GITHUB_TOKEN</code>
-					</span>
-					<span class="lc-sub">Swapped in on the way out</span>
-				</span>
-			</div>
-			<div class="live-chip lc-machine">
-				<span class="lc-icon lc-os">
-					<OsMark os={UBUNTU} size={18} />
-				</span>
-				<span class="lc-main">
-					<span class="lc-title">{machine}</span>
-					<span class="lc-sub">3 sandboxes</span>
-				</span>
-				<span class="lc-online">Online</span>
-			</div>
-		</div>
-	);
-}
 
 // ---------- 1: Ember field ----------
 // A sandbox is drawn as the logo's own slab (22 by 44, radius 4): a tall block standing on its machine's shelf. Its
@@ -148,16 +80,20 @@ function Shelf({ bay, lit, from }: { bay: Bay; lit: Set<string>; from: number })
 }
 
 /** The counts under the headline, each beside its own small slab. */
-function Tally({ cells }: { cells: Cell[] }) {
+function Tally({ cells, cube }: { cells: Cell[]; cube?: boolean }) {
 	return (
 		<ul class="field-tally">
 			{tally(cells)
 				.filter(([, n]) => n > 0)
 				.map(([b, n]) => (
 					<li key={b} class={`t-${b}`}>
-						<svg viewBox={`0 0 ${SW} ${SH}`} width="11" height="22" aria-hidden="true">
-							<Slab x={0} y={0} b={b} />
-						</svg>
+						{cube ? (
+							<i class={`tally-cube c-${b}`} aria-hidden="true" />
+						) : (
+							<svg viewBox={`0 0 ${SW} ${SH}`} width="11" height="22" aria-hidden="true">
+								<Slab x={0} y={0} b={b} />
+							</svg>
+						)}
 						<b>{n}</b> {WORD[b][n === 1 ? 0 : 1]}
 					</li>
 				))}
@@ -209,26 +145,53 @@ function FieldShelves({ dine, empty }: { dine: Dine; empty: boolean }) {
 export function LookHero({ dine, empty }: { dine: Dine; empty: boolean }) {
 	const look = useLook();
 	if (look === 1) return <FieldShelves dine={dine} empty={empty} />;
+	if (look === 2) return <Room dine={dine} empty={empty} />;
 	return null;
+}
+
+// ---------- 2: Machine room ----------
+
+/** The room under the headline: the counts, the machines, and on a phone their names (the drawing is too small for them). */
+function Room({ dine, empty }: { dine: Dine; empty: boolean }) {
+	const f = fleet(dine);
+	const lit = useLit(f.items);
+	return (
+		<div class={empty ? "room room-empty" : "room"}>
+			{!empty && <Tally cells={f.items} cube />}
+			<MachineRoom bays={f.bays} lit={lit} open={empty} big={empty} />
+			<p class="room-names">
+				{f.bays.map((b) => (
+					<span key={b.id}>
+						<b>{b.name}</b> {b.cells.length}
+					</span>
+				))}
+			</p>
+		</div>
+	);
 }
 
 /** The chat's head in a direction: the orchestrator's machine and the sandboxes on it. */
 export function LookChatHead({ dine, machine }: { dine: Dine; machine: { id: string; name: string } }) {
 	const look = useLook();
-	if (look !== 1) return null;
+	if (look !== 1 && look !== 2) return null;
 	const f = fleet(dine);
 	const bay = f.bays.find((b) => b.id === machine.id) ?? { id: machine.id, name: machine.name, cells: [] };
 	return (
-		<header class="field-chat">
+		<header class={look === 1 ? "field-chat" : "field-chat room-chat"}>
 			<div class="field-chat-words">
 				<h1>{machine.name}</h1>
 				<p>
 					Your orchestrator runs here, beside {bay.cells.length} {bay.cells.length === 1 ? "agent" : "agents"}.
 				</p>
 			</div>
-			<ChatShelf bay={bay} />
+			{look === 1 ? <ChatShelf bay={bay} /> : <ChatRoom bay={bay} />}
 		</header>
 	);
+}
+
+function ChatRoom({ bay }: { bay: Bay }) {
+	const lit = useLit(bay.cells);
+	return <MachineRoom bays={[{ ...bay, name: "" }]} lit={lit} />;
 }
 
 function ChatShelf({ bay }: { bay: Bay }) {
@@ -236,26 +199,23 @@ function ChatShelf({ bay }: { bay: Bay }) {
 	return <Shelf bay={bay} lit={lit} from={0} />;
 }
 
-/** What a direction shows beside an empty page's words or the sign-in's steps. */
+/** What a direction shows beside the sign-in's steps. */
 export function LookArt({ where, machine }: { where: "empty" | "signin"; machine?: string }) {
 	const look = useLook();
-	if (look === 1 && where === "signin")
-		return (
-			<aside class="field-signin" aria-hidden="true">
-				<p class="field-signin-to">Signing in to</p>
-				<p class="field-signin-name" style={{ "--n": (machine ?? "your machine").length }}>
-					{machine ?? "your machine"}
-				</p>
-				<OpenSandbox />
-			</aside>
-		);
-	if (look === 2) return <LiveChips where={where} machine={machine} />;
-	return null;
+	if (where !== "signin" || (look !== 1 && look !== 2)) return null;
+	const name = machine ?? "your machine";
+	return (
+		<aside class={look === 1 ? "field-signin" : "field-signin room-signin"} aria-hidden="true">
+			<p class="field-signin-to">Signing in to</p>
+			<p class="field-signin-name" style={{ "--n": name.length }}>
+				{name}
+			</p>
+			{look === 1 ? <OpenSandbox /> : <MachineRoom bays={[{ id: "m", name: "", cells: [] }]} lit={new Set()} open big />}
+		</aside>
+	);
 }
 
-/** The empty chat's picture. */
+/** The empty chat's picture: none in these directions (the chat's head draws its machine). */
 export function LookDesk() {
-	const look = useLook();
-	if (look === 2) return <LiveChips where="chat" />;
 	return null;
 }

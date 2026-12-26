@@ -8,7 +8,7 @@ import { pinWash } from "./grad";
 
 export const LOOKS = [
 	{ name: "Ember field", rule: "every page opens on a solid ember field with its subject drawn from real data; paper below, ink sidebar" },
-	{ name: "Live chips", rule: "sheets, with real dine moments floating as small cards where a page is empty" },
+	{ name: "Machine room", rule: "an isometric room of your machines, their sandboxes lit by state, calls leaving through the key gate" },
 	{ name: "Prompt", rule: "flat paper and ink; every page opens on a command line with the ember cursor" },
 ] as const;
 
