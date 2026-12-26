@@ -17,6 +17,11 @@ test("the address picks a blue, then this browser's choice, then the first", () 
 	assert.equal(blueFrom("?blue=13", "0"), 1);
 });
 
+test("with nothing chosen, the default blue", () => {
+	assert.equal(blueFrom("?demo=agents", null, 11), 11);
+	assert.equal(blueFrom("?demo=agents", "3", 11), 3);
+});
+
 for (const [i, s] of BLUES.entries())
 	for (const scheme of ["light", "dark"] as const)
 		test(`${i + 1} ${s.name}, ${scheme}: words on it, the blue text and words on the tint hold AA`, () => {

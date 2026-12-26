@@ -1823,9 +1823,61 @@
 	--ink-2: #d4d4cf;
 	--ink-3: #b3b3ad;
 	--ink-4: #a0a09a;
+	/* A deep blue would sink into the dark: marks take the blue that reads on it. */
+	--needs-mark: var(--blue-text);
+	--needs-mark-ink: #111111;
 	--card-shadow: inset 0 1px 0 rgb(242 242 239 / 0.03), 0 1px 0 rgb(0 0 0 / 0.4), 0 12px 30px -18px rgb(0 0 0 / 0.8);
 	--lift: inset 0 1px 0 rgb(242 242 239 / 0.06), 0 1px 0 var(--chip-edge), 0 2px 4px -2px rgb(0 0 0 / 0.6);
 	--inset: inset 0 1px 2px rgb(0 0 0 / 0.4);
+}
+
+/* The sidebar's own tokens follow the page's neutrals. */
+:root[data-look="4"],
+:root[data-look="4"][data-scheme="dark"] {
+	--sb-bg: var(--paper);
+	--sb-edge: var(--line);
+	--sb-row: var(--hover);
+	--sb-active: var(--blue-tint);
+	--sb-text: var(--ink-2);
+	--sb-strong: var(--ink);
+	--sb-label: var(--ink-3);
+	--sb-icon: var(--ink-3);
+	--sb-muted: var(--ink-3);
+	--sb-guide: var(--line);
+	--sb-active-ink: var(--blue-tint-ink);
+	--sb-active-icon: var(--blue-tint-ink);
+}
+
+/* The logo: the official shapes with ink blue slabs, as web/public/brand/dine-logo-inkblue*.svg draws them
+   (scripts/brand-inkblue.py). */
+:root[data-look="4"] {
+	--logo-ink: #0b0b0c;
+	--mk: #1d3a6b;
+	--mk-back: 0.28;
+	--mk-mid: 0.55;
+}
+
+:root[data-look="4"][data-scheme="dark"] {
+	--logo-ink: #ffffff;
+	--mk: #8fb3e8;
+	--mk-back: 0.3;
+	--mk-mid: 0.6;
+}
+
+:root[data-look="4"] .brand-logo {
+	color: var(--logo-ink);
+}
+
+:root[data-look="4"] .brand-mark-art :is(.mk-back, .mk-mid, .mk-front) {
+	fill: var(--mk);
+}
+
+:root[data-look="4"] .brand-mark-art .mk-back {
+	fill-opacity: var(--mk-back);
+}
+
+:root[data-look="4"] .brand-mark-art .mk-mid {
+	fill-opacity: var(--mk-mid);
 }
 
 /* No grain and no wash: the page is flat. */
@@ -1885,7 +1937,7 @@
 }
 
 :root[data-look="4"] #side-nav .fleet-dot {
-	background: var(--blue);
+	background: var(--needs-mark);
 }
 
 :root[data-look="4"] #side-nav .side-foot {
@@ -1917,8 +1969,8 @@
 }
 
 :root[data-look="4"] :is(.page-bar, header.top) .bell-count {
-	background: var(--blue);
-	color: var(--blue-on);
+	background: var(--needs-mark);
+	color: var(--needs-mark-ink);
 	box-shadow: 0 0 0 2px var(--paper);
 }
 
@@ -2337,7 +2389,8 @@
 .tx-cells {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 3px;
+	gap: 4px;
+	padding: 3px;
 	min-width: 0;
 }
 
@@ -2354,9 +2407,12 @@
 	background: var(--panel-ink);
 }
 
+/* An agent that needs you: a white cell ringed in the deep blue, unmistakable beside the ink ones. */
 .tx-cells .c-needs {
 	border-color: var(--blue-deep);
-	background: var(--blue);
+	background: var(--card);
+	outline: 2px solid var(--blue-deep);
+	outline-offset: 1px;
 }
 
 .tx-cells .c-stopped {

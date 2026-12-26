@@ -22,11 +22,13 @@ const DEFAULT_LOOK = 4;
 const KEY = "dine.look";
 /** The set of directions and shades shown now. Change it with a redesign: choices kept from an older set are then
  * ignored, so every browser opens the new set on its default once. */
-const SET = "tactile-blue-1";
+const SET = "tactile-inkblue-1";
 const EMBER = "dine.ember";
 const BLUE = "dine.blue";
 /** The direction whose colour is the blue, not the ember. */
 const BLUE_LOOK = 4;
+/** The blue a browser that has not chosen one opens on: 11, ink blue. */
+const DEFAULT_BLUE = 11;
 
 const stored = (k: string) => {
 	try {
@@ -46,7 +48,7 @@ const keep = (k: string, v: number) => {
 
 let current = lookFrom(location.search, stored(KEY), LOOKS.length, DEFAULT_LOOK);
 let shade = emberFrom(location.search, stored(EMBER));
-let blue = blueFrom(location.search, stored(BLUE));
+let blue = blueFrom(location.search, stored(BLUE), DEFAULT_BLUE);
 const listeners = new Set<(n: number) => void>();
 const root = document.documentElement;
 root.dataset.look = String(current);

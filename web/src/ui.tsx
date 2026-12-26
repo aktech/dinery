@@ -211,9 +211,9 @@ function MarkPaths({ colours }: { colours?: Record<keyof typeof MARK, string> })
 	return (
 		<>
 			<path fill={colours?.chevron ?? "currentColor"} d={MARK.chevron} />
-			<path fill={colours?.back ?? EMBER} fill-opacity={colours ? undefined : FADE[2]} d={MARK.back} />
-			<path fill={colours?.mid ?? EMBER} fill-opacity={colours ? undefined : FADE[1]} d={MARK.mid} />
-			<path fill={colours?.front ?? EMBER} d={MARK.front} />
+			<path class="mk-back" fill={colours?.back ?? EMBER} fill-opacity={colours ? undefined : FADE[2]} d={MARK.back} />
+			<path class="mk-mid" fill={colours?.mid ?? EMBER} fill-opacity={colours ? undefined : FADE[1]} d={MARK.mid} />
+			<path class="mk-front" fill={colours?.front ?? EMBER} d={MARK.front} />
 		</>
 	);
 }
