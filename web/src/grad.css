@@ -154,20 +154,20 @@ html.grad {
    over all of it evenly. */
 html[data-place="9"] {
 	--w-a: var(--canvas);
-	--w-b: color-mix(in oklab, var(--canvas) 72%, #ff6b3d);
+	--w-b: color-mix(in oklab, var(--canvas) 72%, var(--ember));
 	--w-dir: 180deg;
 }
 html[data-place="9"][data-grad="3"] { --w-b: color-mix(in oklab, var(--canvas) 70%, #2fb5b0); }
 html[data-place="9"][data-grad="11"] { --w-b: color-mix(in oklab, var(--canvas) 70%, #ff9a52); --w-dir: 135deg; }
 html[data-place="9"][data-grad="21"] { --w-a: color-mix(in oklab, var(--canvas) 70%, #ffb511); --w-b: var(--canvas); }
 html[data-place="9"][data-grad="32"] { --w-a: color-mix(in oklab, var(--canvas) 78%, #ff9a52); --w-b: color-mix(in oklab, var(--canvas) 74%, #ff48b0); --w-dir: 160deg; }
-html[data-place="9"][data-grad="39"] { --w-a: color-mix(in oklab, var(--canvas) 72%, #ff6b3d); --w-b: var(--canvas); }
+html[data-place="9"][data-grad="39"] { --w-a: color-mix(in oklab, var(--canvas) 72%, var(--ember)); --w-b: var(--canvas); }
 html[data-place="9"][data-grad="44"] { --w-a: color-mix(in oklab, var(--canvas) 70%, #5b8fd6); --w-b: var(--canvas); }
 html[data-place="9"][data-grad="53"] { --w-b: color-mix(in oklab, var(--canvas) 72%, #3fcf8e); --w-dir: 135deg; }
 html[data-place="9"][data-grad="61"] { --w-a: color-mix(in oklab, var(--canvas) 76%, #ff48b0); --w-b: color-mix(in oklab, var(--canvas) 74%, #3d5588); --w-dir: 135deg; }
 html[data-place="9"][data-grad="71"] { --w-a: color-mix(in oklab, var(--canvas) 72%, #9b6bd6); --w-b: var(--canvas); --w-dir: 200deg; }
 html[data-place="9"][data-grad="98"] { --w-a: color-mix(in oklab, var(--canvas) 74%, #c8902a); --w-b: color-mix(in oklab, var(--canvas) 74%, #ff9a52); --w-dir: 90deg; }
-html[data-place="9"][data-grad="101"] { --w-a: color-mix(in oklab, var(--canvas) 74%, #ff6b3d); --w-b: color-mix(in oklab, var(--canvas) 74%, #00838a); --w-dir: 90deg; }
+html[data-place="9"][data-grad="101"] { --w-a: color-mix(in oklab, var(--canvas) 74%, var(--ember)); --w-b: color-mix(in oklab, var(--canvas) 74%, #00838a); --w-dir: 90deg; }
 
 html[data-place="9"] body,
 html[data-place="9"] .side,

@@ -1,9 +1,11 @@
 // The demo's design directions, shown on the real app: <html data-look="N"> switches the sheets (look.css). The keys 1
-// to 3 or the bar's arrows pick one; ?look=N in the address opens one; the choice is kept in this browser. The page's
+// to 3 or the bar's arrows pick one; ?look=N in the address opens one; the choice is kept in this browser. Its second
+// row picks the ember's shade (ember.ts) the same way: Shift and 1 to 8, ?ember=N. The page's
 // resolved theme rides along as data-scheme, so each direction writes its dark rules once.
 
 import { useEffect, useState } from "preact/hooks";
 import { lookForKey, lookFrom } from "./look-pick";
+import { SHADES, emberForKey, emberFrom, tokens } from "./ember";
 import { pinWash } from "./grad";
 
 export const LOOKS = [
@@ -13,24 +15,40 @@ export const LOOKS = [
 ] as const;
 
 const KEY = "dine.look";
+const EMBER = "dine.ember";
 
-const stored = () => {
+const stored = (k: string) => {
 	try {
-		return localStorage.getItem(KEY);
+		return localStorage.getItem(k);
 	} catch {
 		return null;
 	}
 };
 
-let current = lookFrom(location.search, stored(), LOOKS.length);
+const keep = (k: string, v: number) => {
+	try {
+		localStorage.setItem(k, String(v));
+	} catch {
+		// Private windows: the choice lasts this page only.
+	}
+};
+
+let current = lookFrom(location.search, stored(KEY), LOOKS.length);
+let shade = emberFrom(location.search, stored(EMBER));
 const listeners = new Set<(n: number) => void>();
 const root = document.documentElement;
 root.dataset.look = String(current);
 
 /** data-theme when it is forced, else the system's. */
 const dark = matchMedia("(prefers-color-scheme: dark)");
+/** The chosen shade's tokens for the page's theme, on the root, over every sheet's own. */
+const paint = () => {
+	for (const [k, v] of Object.entries(tokens(SHADES[shade - 1].hex, root.dataset.scheme === "dark" ? "dark" : "light"))) root.style.setProperty(k, v);
+	root.dataset.ember = String(shade);
+};
 const scheme = () => {
 	root.dataset.scheme = root.dataset.theme ?? (dark.matches ? "dark" : "light");
+	paint();
 };
 scheme();
 dark.addEventListener("change", scheme);
@@ -41,21 +59,42 @@ const asked = new URLSearchParams(location.search);
 export const gradDemo = asked.has("grad") || asked.has("place");
 if (!gradDemo) pinWash();
 
+/** Keeps the address's own choice in step, when it made one. */
+const address = (param: string, n: number) => {
+	const u = new URL(location.href);
+	if (!u.searchParams.has(param)) return;
+	u.searchParams.set(param, String(n));
+	history.replaceState(history.state, "", u);
+};
+
 export function setLook(n: number) {
 	if (n === current) return;
 	current = n;
 	root.dataset.look = String(n);
-	try {
-		localStorage.setItem(KEY, String(n));
-	} catch {
-		// Private windows: the choice lasts this page only.
-	}
-	const u = new URL(location.href);
-	if (u.searchParams.has("look")) {
-		u.searchParams.set("look", String(n));
-		history.replaceState(history.state, "", u);
-	}
+	keep(KEY, n);
+	address("look", n);
 	for (const l of listeners) l(n);
+}
+
+const shadeListeners = new Set<(n: number) => void>();
+
+export function setEmber(n: number) {
+	if (n === shade) return;
+	shade = n;
+	paint();
+	keep(EMBER, n);
+	address("ember", n);
+	for (const l of shadeListeners) l(n);
+}
+
+function useEmber(): number {
+	const [n, set] = useState(shade);
+	useEffect(() => {
+		shadeListeners.add(set);
+		set(shade);
+		return () => void shadeListeners.delete(set);
+	}, []);
+	return n;
 }
 
 /** The direction shown now (counting from 1); the caller draws again when it changes. */
@@ -77,6 +116,13 @@ export function LookBar() {
 		// Capture, and mark the key used, so the gradient demo's own digit keys leave it alone.
 		const on = (e: KeyboardEvent) => {
 			if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(e.target)) return;
+			const sh = emberForKey(e);
+			if (sh !== null) {
+				e.preventDefault();
+				setEmber(sh);
+				return;
+			}
+			if (e.shiftKey) return;
 			const k = lookForKey(e.key, LOOKS.length);
 			if (k === null) return;
 			e.preventDefault();
@@ -85,26 +131,47 @@ export function LookBar() {
 		window.addEventListener("keydown", on, true);
 		return () => window.removeEventListener("keydown", on, true);
 	}, []);
+	const e = useEmber();
 	const look = LOOKS[n - 1];
+	const sh = SHADES[e - 1];
 	const step = (d: number) => setLook(((n - 1 + d + LOOKS.length) % LOOKS.length) + 1);
+	const stepShade = (d: number) => setEmber(((e - 1 + d + SHADES.length) % SHADES.length) + 1);
 	return (
-		<div class="look-bar" role="group" aria-label="Design direction">
-			<button type="button" class="look-step" aria-label="Previous direction" onClick={() => step(-1)}>
-				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-					<path d="M10 3.5 5.5 8l4.5 4.5" />
-				</svg>
-			</button>
-			<span class="look-name" aria-live="polite" title={look.rule}>
-				<b>
-					{n} {look.name}
-				</b>
-				<span class="look-rule">: {look.rule}</span>
-			</span>
-			<button type="button" class="look-step" aria-label="Next direction" onClick={() => step(1)}>
-				<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
-					<path d="M6 3.5 10.5 8 6 12.5" />
-				</svg>
-			</button>
+		<div class="look-bar" role="group" aria-label="Design direction and shade">
+			<div class="look-row">
+				<button type="button" class="look-step" aria-label="Previous direction" onClick={() => step(-1)}>
+					<Chevron back />
+				</button>
+				<span class="look-name" aria-live="polite" title={look.rule}>
+					<b>
+						{n} {look.name}
+					</b>
+					<span class="look-rule">: {look.rule}</span>
+				</span>
+				<button type="button" class="look-step" aria-label="Next direction" onClick={() => step(1)}>
+					<Chevron />
+				</button>
+			</div>
+			<div class="look-row look-shade">
+				<button type="button" class="look-step" aria-label="Previous shade" onClick={() => stepShade(-1)}>
+					<Chevron back />
+				</button>
+				<span class="look-name" aria-live="polite" title="Shift and 1 to 8 pick a shade">
+					<i class="look-swatch" aria-hidden="true" />
+					{e} {sh.name}
+				</span>
+				<button type="button" class="look-step" aria-label="Next shade" onClick={() => stepShade(1)}>
+					<Chevron />
+				</button>
+			</div>
 		</div>
+	);
+}
+
+function Chevron({ back }: { back?: boolean }) {
+	return (
+		<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+			<path d={back ? "M10 3.5 5.5 8l4.5 4.5" : "M6 3.5 10.5 8 6 12.5"} />
+		</svg>
 	);
 }

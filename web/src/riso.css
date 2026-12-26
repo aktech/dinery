@@ -20,7 +20,7 @@
 	--ri-ink: #2a241b;
 	--ri-paper: #f4efe4;
 	/* Each field's colour: overridden per field below. */
-	--ri-dot: rgba(255, 107, 61, 0.6);
+	--ri-dot: rgb(var(--ember-rgb) / 0.6);
 
 	--paper-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .16  0 0 0 0 .13  0 0 0 0 .09  0 0 0 .2 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 	--stipple: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.1' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 1.7'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
@@ -71,7 +71,7 @@
 	--sb-bg: #ece4d3;
 	--sb-edge: #ece4d3;
 	--sb-row: rgba(42, 36, 27, 0.05);
-	--sb-active: rgba(255, 107, 61, 0.11);
+	--sb-active: rgb(var(--ember-rgb) / 0.11);
 	--sb-text: #3b3428;
 	--sb-strong: #2a241b;
 	--sb-label: #5f5646;
@@ -223,7 +223,7 @@ body {
 	width: 380px;
 	height: 380px;
 	pointer-events: none;
-	background: radial-gradient(circle, rgba(255, 107, 61, 0.62) 1.15px, transparent 1.5px) 0 0 / 5px 5px;
+	background: radial-gradient(circle, rgb(var(--ember-rgb) / 0.62) 1.15px, transparent 1.5px) 0 0 / 5px 5px;
 	-webkit-mask: radial-gradient(circle at 40% 60%, #000 0, rgba(0, 0, 0, 0.55) 30%, transparent 64%);
 	mask: radial-gradient(circle at 40% 60%, #000 0, rgba(0, 0, 0, 0.55) 30%, transparent 64%);
 }
@@ -291,7 +291,7 @@ body {
 	bottom: -60px;
 	width: 520px;
 	height: 240px;
-	background: repeating-linear-gradient(-32deg, rgba(255, 107, 61, 0.45) 0 1.2px, transparent 1.2px 6px);
+	background: repeating-linear-gradient(-32deg, rgb(var(--ember-rgb) / 0.45) 0 1.2px, transparent 1.2px 6px);
 	-webkit-mask: radial-gradient(ellipse 60% 70% at 20% 100%, #000 0, rgba(0, 0, 0, 0.35) 50%, transparent 100%);
 	mask: radial-gradient(ellipse 60% 70% at 20% 100%, #000 0, rgba(0, 0, 0, 0.35) 50%, transparent 100%);
 }
@@ -351,7 +351,7 @@ body {
 	bottom: 0;
 	width: 760px;
 	height: 380px;
-	background: repeating-linear-gradient(45deg, rgba(255, 107, 61, 0.6) 0 1.8px, transparent 1.8px 7px);
+	background: repeating-linear-gradient(45deg, rgb(var(--ember-rgb) / 0.6) 0 1.8px, transparent 1.8px 7px);
 	-webkit-mask: radial-gradient(ellipse 80% 90% at 100% 100%, #000 0, rgba(0, 0, 0, 0.5) 45%, transparent 100%);
 	mask: radial-gradient(ellipse 80% 90% at 100% 100%, #000 0, rgba(0, 0, 0, 0.5) 45%, transparent 100%);
 }
@@ -472,7 +472,7 @@ body {
 		--sb-bg: #15120f;
 		--sb-edge: #15120f;
 		--sb-row: rgba(241, 233, 218, 0.05);
-		--sb-active: rgba(255, 107, 61, 0.16);
+		--sb-active: rgb(var(--ember-rgb) / 0.16);
 		--sb-text: #e6dccb;
 		--sb-strong: #f1e9da;
 		--sb-label: #b8ad99;
@@ -539,7 +539,7 @@ body {
 	--sb-bg: #15120f;
 	--sb-edge: #15120f;
 	--sb-row: rgba(241, 233, 218, 0.05);
-	--sb-active: rgba(255, 107, 61, 0.16);
+	--sb-active: rgb(var(--ember-rgb) / 0.16);
 	--sb-text: #e6dccb;
 	--sb-strong: #f1e9da;
 	--sb-label: #b8ad99;

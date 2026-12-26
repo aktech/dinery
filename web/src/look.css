@@ -7,6 +7,19 @@
    2 Live chips: the sheets of 1, and real dine moments as small floating cards where a page is empty.
    3 Prompt: flat paper and ink with the same grain, no wash; every page opens on a command line. */
 
+/* The ember's tokens before the page's script sets the chosen shade's (ember.ts derives every one of them). */
+:root {
+	--ember: #ff6b3d;
+	--ember-rgb: 255 107 61;
+	--ember-on: #2a241b;
+	--ember-hover: #ff8259;
+	--ember-soft: #f6cdb9;
+	--ember-text: #a33c17;
+	--ember-glow: #ff9670;
+	--ember-lit: #ff8964;
+	--ember-deep: #d65a33;
+}
+
 /* ---------- The switcher ---------- */
 
 .look-bar {
@@ -25,6 +38,34 @@
 	box-shadow: 0 8px 24px -10px rgb(42 36 27 / 0.35);
 	color: var(--ink);
 	font: 400 13px/1.3 var(--font-sans);
+}
+
+.look-bar {
+	flex-direction: column;
+	align-items: stretch;
+	border-radius: 18px;
+}
+
+.look-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 2px;
+}
+
+.look-shade {
+	border-top: 1px solid var(--line);
+}
+
+.look-swatch {
+	display: inline-block;
+	width: 12px;
+	height: 12px;
+	margin-right: 6px;
+	border-radius: 3px;
+	background: var(--ember);
+	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
+	vertical-align: -1px;
 }
 
 .look-name {
@@ -100,7 +141,6 @@
    real data in warm ink; everything under it is paper; the sidebar is warm ink. The headline is set huge in ink on
    the field. A sandbox is drawn as the logo's own slab standing on its machine's shelf. */
 :root[data-look="1"] {
-	--ember: #ff6b3d;
 	--fi: #2a241b;
 	--fp: #fbf6ec;
 	--teal-deep: #0b5357;
@@ -137,7 +177,6 @@
 
 :root[data-look="1"]:not([data-scheme="dark"]) {
 	--needs: #774500;
-	--accent-text: #9a3412;
 }
 
 :root[data-look="1"][data-scheme="dark"] {
@@ -154,7 +193,6 @@
 	--ink-2: #ddd4c4;
 	--ink-3: #c2b7a4;
 	--ink-4: #ada18d;
-	--accent-text: #ff9670;
 }
 
 /* Flat grounds: paper under the page, ink under the sidebar (the phone's drawer included). */
@@ -217,6 +255,11 @@
 	box-shadow: none;
 }
 
+/* On the field, words and drawings take the colour that reads on the shade (ink, or white on the deep ones). */
+:root[data-look="1"] :is(.main > .page-head, .field-chat, .field-signin, .page-bar, header.top) {
+	--fi: var(--ember-on);
+}
+
 /* The bars at the top are the field's own top edge. */
 :root[data-look="1"] :is(.page-bar, header.top) {
 	border-bottom: 0;
@@ -235,22 +278,25 @@
 :root[data-look="1"] .page-bar .bar-search {
 	border: 0;
 	background: var(--fp);
-	color: var(--fi);
+	color: #2a241b;
+	--ink: #2a241b;
+	--ink-2: #40382c;
+	--ink-3: #40382c;
 }
 
 /* The bell's count: paper on ink, ringed in the field's ember, in both themes. */
 :root[data-look="1"] :is(.page-bar, header.top) .bell-count {
-	background: var(--fi);
-	color: var(--fp);
+	background: #2a241b;
+	color: #fbf6ec;
 	box-shadow: 0 0 0 2px var(--ember);
 }
 
 /* The one action colour on both grounds: an ink button with paper words. */
 :root[data-look="1"] .btn-primary {
-	border-color: var(--fi);
+	border-color: #2a241b;
 	border-radius: var(--r);
-	background: var(--fi);
-	color: var(--fp);
+	background: #2a241b;
+	color: #fbf6ec;
 	transition: transform 160ms ease, background-color 160ms ease;
 }
 
@@ -263,9 +309,9 @@
 }
 
 :root[data-look="1"][data-scheme="dark"] .main .btn-primary {
-	border-color: var(--fp);
-	background: var(--fp);
-	color: var(--fi);
+	border-color: #fbf6ec;
+	background: #fbf6ec;
+	color: #2a241b;
 }
 
 :root[data-look="1"][data-scheme="dark"] .main .btn-primary:hover {
@@ -391,6 +437,10 @@
 
 .s-working .slab-body {
 	fill: var(--fp);
+}
+
+.s-working .slab-mark {
+	fill: #2a241b;
 }
 
 .s-needs .slab-body {
@@ -599,7 +649,7 @@
 /* A desktop: the switcher sits in the sidebar's foot. */
 @media (min-width: 761px) {
 	:root[data-look="1"] #side-nav {
-		padding-bottom: 72px;
+		padding-bottom: 112px;
 	}
 
 	:root[data-look="1"] .look-bar {
@@ -679,7 +729,7 @@
 	}
 
 	:root[data-look="1"] .app {
-		padding-bottom: 64px;
+		padding-bottom: 112px;
 	}
 }
 
@@ -700,7 +750,7 @@
 
 /* A machine's meter fills in the brand's ember when it is fine; the warning and danger colours stay. */
 :root[data-look] .meter-fill.ok {
-	background: #ff6b3d;
+	background: var(--ember);
 }
 
 /* The quiet buttons answer the pointer too. */
@@ -720,7 +770,6 @@
 	--room: #1f1a14;
 	--fi: #efe8da;
 	--fp: #2a241b;
-	--ember: #ff6b3d;
 	--teal: #00838a;
 	--teal-lit: #2fb5b0;
 	--paper: #efe8da;
@@ -740,7 +789,6 @@
 	--ink-3: #4f4739;
 	--ink-4: #5a5143;
 	--needs: #774500;
-	--accent-text: #9a3412;
 }
 
 :root[data-look="2"][data-scheme="dark"] {
@@ -758,7 +806,6 @@
 	--ink-3: #c2b7a4;
 	--ink-4: #ada18d;
 	--needs: #f0b44c;
-	--accent-text: #ff9670;
 }
 
 :root[data-look="2"] :is(body, .app, .shell-body) {
@@ -817,7 +864,7 @@
 
 :root[data-look="2"] :is(.page-bar, header.top) .bell-count {
 	background: var(--ember);
-	color: #2a241b;
+	color: var(--ember-on);
 	box-shadow: 0 0 0 2px var(--room);
 }
 
@@ -826,12 +873,12 @@
 	border-color: var(--ember);
 	border-radius: var(--r);
 	background: var(--ember);
-	color: #2a241b;
+	color: var(--ember-on);
 	transition: transform 160ms ease, background-color 160ms ease;
 }
 
 :root[data-look="2"] .btn-primary:hover {
-	background: #ff8459;
+	background: var(--ember-hover);
 }
 
 :root[data-look="2"] .btn-primary:active {
@@ -948,16 +995,16 @@
 
 .iso-cell.c-working .f-t,
 .tally-cube.c-working {
-	background: #ff8a62;
-	fill: #ff8a62;
+	background: var(--ember-lit);
+	fill: var(--ember-lit);
 }
 
 .iso-cell.c-working .f-r {
-	fill: #ff6b3d;
+	fill: var(--ember);
 }
 
 .iso-cell.c-working .f-l {
-	fill: #d9532a;
+	fill: var(--ember-deep);
 }
 
 .iso-cell.c-needs .f-t,
@@ -1005,8 +1052,8 @@
 }
 
 .iso-slot.open polygon {
-	fill: rgb(255 107 61 / 0.2);
-	stroke: #ff6b3d;
+	fill: rgb(var(--ember-rgb) / 0.2);
+	stroke: var(--ember);
 	stroke-dasharray: none;
 }
 
@@ -1020,7 +1067,7 @@
 }
 
 .iso-out {
-	stroke: #ff6b3d;
+	stroke: var(--ember);
 	stroke-width: 3;
 	stroke-linecap: round;
 }
@@ -1028,7 +1075,7 @@
 .iso-arrow,
 .iso-key circle,
 .iso-key rect {
-	fill: #ff6b3d;
+	fill: var(--ember);
 }
 
 .iso-key .iso-key-hole {
@@ -1058,7 +1105,7 @@
 }
 
 .iso-host {
-	fill: #ffb093;
+	fill: var(--ember-glow);
 	font-weight: 600;
 }
 
@@ -1161,7 +1208,7 @@
 /* A desktop: the switcher in the sidebar's foot. */
 @media (min-width: 761px) {
 	:root[data-look="2"] #side-nav {
-		padding-bottom: 72px;
+		padding-bottom: 112px;
 	}
 
 	:root[data-look="2"] .look-bar {
@@ -1198,7 +1245,7 @@
 	}
 
 	:root[data-look="2"] .app {
-		padding-bottom: 64px;
+		padding-bottom: 112px;
 	}
 }
 
@@ -1210,7 +1257,6 @@
 :root[data-look="3"] {
 	--paper: #efe8da;
 	--ink-field: #2a241b;
-	--ember: #ff6b3d;
 	--on-ember: #2a241b;
 	--r: 4px;
 	--r-control: 4px;
@@ -1652,7 +1698,7 @@
 /* A desktop: the sidebar's field runs the window's height; the switcher sits in its foot. */
 @media (min-width: 761px) {
 	:root[data-look="3"] #side-nav {
-		padding-bottom: 72px;
+		padding-bottom: 112px;
 	}
 
 	:root[data-look="3"] .main {
@@ -1708,7 +1754,7 @@
 	}
 
 	:root[data-look="3"] .app {
-		padding-bottom: 64px;
+		padding-bottom: 112px;
 	}
 
 	:root[data-look="3"] .shell-body:has(.chat) {
