@@ -95,9 +95,597 @@
 	}
 }
 
+/* ---------- 1: Ember field ----------
+   One rule places colour: the top of every page is a solid ember field holding the page's subject, drawn from its
+   real data in warm ink; everything under it is paper; the sidebar is warm ink. The headline is set huge in ink on
+   the field. A sandbox is drawn as the logo's own slab standing on its machine's shelf. */
+:root[data-look="1"] {
+	--ember: #ff6b3d;
+	--fi: #2a241b;
+	--fp: #fbf6ec;
+	--teal-deep: #0b5357;
+	--paper: #efe8da;
+	--ink-field: #2a241b;
+	--r: 8px;
+	--canvas: var(--paper);
+	--surface: var(--paper);
+	--card: #f6f1e7;
+	--surface-2: #e8e0d0;
+	--surface-3: #ded4c1;
+	--field: #f6f1e7;
+	--line: #d3c8b4;
+	--line-strong: #a99c85;
+	--hover: rgb(42 36 27 / 0.06);
+	--shadow-1: none;
+	--grain-k: 0.4;
+	--ink-2: #40382c;
+	--ink-3: #4f4739;
+	--ink-4: #5a5143;
+	--sb-bg: var(--ink-field);
+	--sb-edge: var(--ink-field);
+	--sb-row: rgb(239 232 218 / 0.07);
+	--sb-active: rgb(239 232 218 / 0.1);
+	--sb-text: #d9d0bf;
+	--sb-strong: #efe8da;
+	--sb-label: #b7ac98;
+	--sb-icon: #d9d0bf;
+	--sb-muted: #d9d0bf;
+	--sb-guide: rgb(239 232 218 / 0.14);
+	--sb-active-ink: #efe8da;
+	--sb-active-icon: #efe8da;
+}
+
+:root[data-look="1"]:not([data-scheme="dark"]) {
+	--needs: #774500;
+	--accent-text: #9a3412;
+}
+
+:root[data-look="1"][data-scheme="dark"] {
+	--paper: #211c15;
+	--ink-field: #15110c;
+	--card: #2a241b;
+	--field: #2a241b;
+	--surface-2: #2e281f;
+	--surface-3: #3d352a;
+	--line: #463d31;
+	--line-strong: #6a5e4d;
+	--hover: rgb(239 232 218 / 0.06);
+	--ink: #efe8da;
+	--ink-2: #ddd4c4;
+	--ink-3: #c2b7a4;
+	--ink-4: #ada18d;
+	--accent-text: #ff9670;
+}
+
+/* Flat grounds: paper under the page, ink under the sidebar (the phone's drawer included). */
+:root[data-look="1"] :is(body, .app, .shell-body) {
+	background: var(--paper);
+}
+
+:root[data-look="1"] :is(.side, #side-nav) {
+	border: 0;
+	background: var(--ink-field);
+	color: var(--sb-text);
+	--logo-ink: #ffffff;
+	--ink: #efe8da;
+	--ink-2: #d9d0bf;
+	--ink-3: #b7ac98;
+	--hover: rgb(239 232 218 / 0.07);
+	--line: rgb(239 232 218 / 0.14);
+}
+
+:root[data-look="1"] #side-nav .side-item {
+	border-radius: var(--r);
+	color: var(--sb-text);
+}
+
+:root[data-look="1"] #side-nav .side-item:hover {
+	background: var(--sb-row);
+	color: #efe8da;
+}
+
+/* The chosen row: an ember bar at its edge, the colour of the field it opens. */
+:root[data-look="1"] #side-nav .side-main .side-item.active {
+	position: relative;
+	background: var(--sb-active);
+	box-shadow: inset 4px 0 0 var(--ember);
+	color: #efe8da;
+	font-weight: 600;
+}
+
+:root[data-look="1"] #side-nav .side-label {
+	color: var(--sb-label);
+}
+
+:root[data-look="1"] #side-nav .fleet-card {
+	border: 1px solid rgb(239 232 218 / 0.16);
+	border-radius: var(--r);
+	background: transparent;
+	box-shadow: none;
+	color: #efe8da;
+}
+
+:root[data-look="1"] #side-nav .fleet-card:hover {
+	background: var(--sb-row);
+}
+
+:root[data-look="1"] #side-nav .fleet-sub {
+	color: #c9bfad;
+}
+
+:root[data-look="1"] #side-nav .side-foot {
+	box-shadow: none;
+}
+
+/* The bars at the top are the field's own top edge. */
+:root[data-look="1"] :is(.page-bar, header.top) {
+	border-bottom: 0;
+	border-radius: 0;
+	background: var(--ember);
+	backdrop-filter: none;
+	color: var(--fi);
+	--ink: var(--fi);
+	--ink-2: var(--fi);
+	--ink-3: var(--fi);
+	--ink-4: var(--fi);
+	--hover: rgb(42 36 27 / 0.1);
+	--logo-ink: var(--fi);
+}
+
+:root[data-look="1"] .page-bar .bar-search {
+	border: 0;
+	background: var(--fp);
+	color: var(--fi);
+}
+
+/* The bell's count: paper on ink, ringed in the field's ember, in both themes. */
+:root[data-look="1"] :is(.page-bar, header.top) .bell-count {
+	background: var(--fi);
+	color: var(--fp);
+	box-shadow: 0 0 0 2px var(--ember);
+}
+
+/* The one action colour on both grounds: an ink button with paper words. */
+:root[data-look="1"] .btn-primary {
+	border-color: var(--fi);
+	border-radius: var(--r);
+	background: var(--fi);
+	color: var(--fp);
+	transition: transform 160ms ease, background-color 160ms ease;
+}
+
+:root[data-look="1"] .btn-primary:hover {
+	background: #000;
+}
+
+:root[data-look="1"] .btn-primary:active {
+	transform: translateY(1px);
+}
+
+:root[data-look="1"][data-scheme="dark"] .main .btn-primary {
+	border-color: var(--fp);
+	background: var(--fp);
+	color: var(--fi);
+}
+
+:root[data-look="1"][data-scheme="dark"] .main .btn-primary:hover {
+	background: #fff;
+}
+
+/* The field: the page's head, bled to the window's edges, about two fifths of a desktop's height. */
+:root[data-look="1"] .page-frame {
+	overflow-x: clip;
+}
+
+:root[data-look="1"] .main > .page-head {
+	position: relative;
+	isolation: isolate;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 24px 40px;
+	min-height: calc(40vh - 60px);
+	margin-bottom: 36px;
+	padding: 12px 0 36px;
+	color: var(--fi);
+	--ink: var(--fi);
+}
+
+:root[data-look="1"] .main > .page-head::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset: -80px -100vw 0;
+	background: var(--ember);
+}
+
+:root[data-look="1"] .main > .page-head h1 {
+	margin: 0;
+	color: var(--fi);
+	font-size: clamp(64px, 11.5vw, 176px);
+	font-weight: 800;
+	line-height: 0.86;
+	letter-spacing: -0.05em;
+}
+
+:root[data-look="1"] .main > .page-head .head-text {
+	align-self: flex-start;
+}
+
+/* The shelves: one per machine, one slab per agent. */
+.field-art {
+	display: flex;
+	flex: 1 1 100%;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 24px 48px;
+}
+
+.field-tally {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px 22px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	color: var(--fi);
+	font-size: 18px;
+	font-weight: 600;
+}
+
+.field-tally li {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.field-tally b {
+	font-size: 18px;
+	font-weight: 800;
+	font-variant-numeric: tabular-nums;
+}
+
+.shelves {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: 20px 36px;
+}
+
+.shelf {
+	margin: 0;
+}
+
+.shelf svg,
+.open-box svg {
+	display: block;
+	overflow: visible;
+}
+
+.shelf figcaption,
+.open-box figcaption {
+	margin-top: 8px;
+	color: var(--fi);
+	font-size: 15px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.shelf figcaption b,
+.open-box figcaption b {
+	font-weight: 700;
+}
+
+.slab-body {
+	fill: none;
+	stroke: var(--fi);
+	stroke-width: 2;
+}
+
+.slab-mark,
+.shelf-base {
+	fill: var(--fi);
+}
+
+.s-working .slab-body {
+	fill: var(--fp);
+}
+
+.s-needs .slab-body {
+	fill: var(--teal-deep);
+}
+
+.s-needs .slab-mark {
+	fill: var(--fp);
+}
+
+.s-stopped .slab-body {
+	stroke-dasharray: 3 3;
+	stroke-opacity: 0.6;
+}
+
+.slab-ghost {
+	fill: none;
+	stroke: var(--fi);
+	stroke-width: 2;
+	stroke-dasharray: 3 3;
+	stroke-opacity: 0.5;
+}
+
+/* The sandboxes stand up once as the page arrives, a beat apart; one that starts working lights once. */
+.shelf .slab > * {
+	transform-box: fill-box;
+	transform-origin: 50% 100%;
+	animation: slab-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+	animation-delay: calc(var(--i, 0) * 14ms);
+}
+
+.shelf .slab.lit-now .slab-body {
+	animation: slab-lit 900ms ease-out both;
+}
+
+@keyframes slab-in {
+	from {
+		opacity: 0;
+		transform: scaleY(0.4);
+	}
+}
+
+@keyframes slab-lit {
+	from {
+		fill: #ffffff;
+		stroke-width: 5;
+	}
+}
+
+/* An empty page: one sandbox with its door open, waiting. */
+.open-box .slab-body {
+	stroke-width: 3;
+}
+
+.open-inside {
+	fill: var(--fi);
+}
+
+.open-door {
+	fill: var(--fp);
+	stroke: var(--fi);
+	stroke-width: 3;
+	stroke-linejoin: round;
+}
+
+.open-box svg {
+	width: clamp(104px, 13vw, 176px);
+	height: auto;
+}
+
+.field-signin .open-box svg {
+	width: clamp(120px, 17vw, 248px);
+}
+
+.field-chat .shelf figcaption {
+	display: none;
+}
+
+.open-box .slab-mark {
+	fill: var(--fi);
+}
+
+:root[data-look="1"] .empty-map {
+	display: none;
+}
+
+:root[data-look="1"] .empty-line {
+	padding-top: 8px;
+}
+
+:root[data-look="1"] .empty-line .empty-copy h2 {
+	font-size: clamp(32px, 4vw, 48px);
+	font-weight: 800;
+	letter-spacing: -0.03em;
+	line-height: 1.02;
+}
+
+/* The chat: a shorter field with the orchestrator's machine. */
+.field-chat {
+	display: flex;
+	flex: none;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	justify-content: space-between;
+	gap: 16px 40px;
+	padding: 20px 40px 28px;
+	background: var(--ember);
+	color: var(--fi);
+}
+
+.field-chat h1 {
+	margin: 0;
+	color: var(--fi);
+	font-size: clamp(52px, 7vw, 112px);
+	font-weight: 800;
+	line-height: 0.86;
+	letter-spacing: -0.05em;
+}
+
+.field-chat p {
+	margin: 12px 0 0;
+	font-size: 17px;
+	font-weight: 500;
+}
+
+/* Sign-in: the field takes the left half (the top on a phone): the machine signed in to, and a sandbox waiting. */
+:root[data-look="1"] .signin-screen {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	align-items: stretch;
+	min-height: 100dvh;
+	padding: 0;
+	background: var(--paper);
+}
+
+.field-signin {
+	container-type: inline-size;
+	grid-row: 1;
+	grid-column: 1;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+	gap: 0;
+	padding: 56px;
+	background: var(--ember);
+	color: var(--fi);
+}
+
+.field-signin .open-box {
+	order: -1;
+	margin-bottom: auto;
+}
+
+.field-signin-to {
+	margin: 0;
+	font-size: 22px;
+	font-weight: 600;
+}
+
+.field-signin-name {
+	margin: 0;
+	/* As large as the name fits on one line: Gabarito 800 sets about 0.42em a letter. */
+	font-size: min(168px, calc(100cqi / (var(--n, 11) * 0.42)));
+	font-weight: 800;
+	line-height: 0.9;
+	letter-spacing: -0.05em;
+	white-space: nowrap;
+}
+
+:root[data-look="1"] .signin-screen .plate-stage {
+	grid-row: 1;
+	grid-column: 2;
+	align-self: center;
+	justify-self: center;
+	padding: 48px 32px;
+}
+
+:root[data-look="1"] .signin-screen .plate {
+	border-radius: var(--r);
+	background: var(--card);
+}
+
+:root[data-look="1"] .signin-screen .plate-rule {
+	background: var(--ember);
+	height: 6px;
+}
+
+:root[data-look="1"] .signin-screen h1 {
+	font-size: 44px;
+	font-weight: 800;
+	letter-spacing: -0.03em;
+	line-height: 1;
+}
+
+:root[data-look="1"] :is(.ag-table, .tbl-search, .ag-arrange, .segmented, .plate, .chat-bubble) {
+	border-radius: var(--r);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.shelf .slab > *,
+	.shelf .slab.lit-now .slab-body {
+		animation: none;
+	}
+}
+
+/* A desktop: the switcher sits in the sidebar's foot. */
+@media (min-width: 761px) {
+	:root[data-look="1"] #side-nav {
+		padding-bottom: 72px;
+	}
+
+	:root[data-look="1"] .look-bar {
+		left: 14px;
+		bottom: 14px;
+		width: 212px;
+		justify-content: space-between;
+		border-color: rgb(239 232 218 / 0.2);
+		background: var(--ink-field);
+		color: #efe8da;
+		box-shadow: none;
+	}
+}
+
+/* A phone: the field under the bar, the headline on two lines, the shelves smaller. */
+@media (max-width: 760px) {
+	:root[data-look="1"] .shell-body .page-head > .head-text > h1 {
+		display: block;
+	}
+
+	:root[data-look="1"] .main > .page-head {
+		min-height: 0;
+		padding: 8px 0 24px;
+		margin-bottom: 20px;
+	}
+
+	:root[data-look="1"] .main > .page-head::before {
+		top: -12px;
+	}
+
+	:root[data-look="1"] .main > .page-head h1 {
+		font-size: 76px;
+	}
+
+	.field-tally {
+		gap: 6px 16px;
+		font-size: 16px;
+	}
+
+	.shelves {
+		gap: 14px 22px;
+	}
+
+	.shelf svg {
+		width: auto;
+		height: 32px;
+	}
+
+	.field-chat {
+		padding: 12px 16px 18px;
+	}
+
+	.field-chat h1 {
+		font-size: 52px;
+	}
+
+	.field-chat p {
+		font-size: 15px;
+	}
+
+	:root[data-look="1"] .signin-screen {
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto auto;
+	}
+
+	.field-signin {
+		min-height: 40vh;
+		padding: calc(24px + var(--safe-t, 0px)) 20px 24px;
+	}
+
+
+
+	:root[data-look="1"] .signin-screen .plate-stage {
+		grid-row: 2;
+		grid-column: 1;
+		padding: 24px 16px 96px;
+	}
+
+	:root[data-look="1"] .app {
+		padding-bottom: 64px;
+	}
+}
+
 /* ---------- 1 and 2: Floating sheets ---------- */
 
-:root:is([data-look="1"], [data-look="2"]) {
+:root[data-look="2"] {
 	--sheet: #fffdf9;
 	--sheet-r: 28px;
 	--sheet-m: 12px;
@@ -131,11 +719,11 @@
 }
 
 /* The amber of needs you, a step darker on light grounds only. */
-:root:is([data-look="1"], [data-look="2"]):not([data-scheme="dark"]) {
+:root[data-look="2"]:not([data-scheme="dark"]) {
 	--needs: #7d4a00;
 }
 
-:root:is([data-look="1"], [data-look="2"])[data-scheme="dark"] {
+:root[data-look="2"][data-scheme="dark"] {
 	--sheet: #2a241b;
 	--sheet-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 20px 44px -20px rgb(0 0 0 / 0.6);
 	--surface-2: #312a20;
@@ -163,18 +751,18 @@
 
 /* The wash shows only round the sheets: the shell's own grounds step aside. The sidebar is a sheet at every width,
    so the phone's open drawer is as solid as the desktop's sidebar. */
-:root:is([data-look="1"], [data-look="2"]) :is(.app, .shell-body) {
+:root[data-look="2"] :is(.app, .shell-body) {
 	background: transparent;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .side,
-:root:is([data-look="1"], [data-look="2"]) #side-nav {
+:root[data-look="2"] .side,
+:root[data-look="2"] #side-nav {
 	border: 0;
 	background: var(--sheet);
 }
 
 /* The page's head: one big calm headline. */
-:root:is([data-look="1"], [data-look="2"]) .page-head h1 {
+:root[data-look="2"] .page-head h1 {
 	margin: 0 0 20px;
 	font-size: 48px;
 	font-weight: 500;
@@ -183,7 +771,7 @@
 }
 
 /* The one action colour: the ember pill. */
-:root:is([data-look="1"], [data-look="2"]) .btn-primary {
+:root[data-look="2"] .btn-primary {
 	border: 0;
 	border-radius: 999px;
 	background: var(--ember);
@@ -193,43 +781,43 @@
 	transition: background-color 160ms ease, transform 160ms ease;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .btn-primary:hover {
+:root[data-look="2"] .btn-primary:hover {
 	background: var(--ember-hover);
 	color: var(--on-ember);
 }
 
-:root:is([data-look="1"], [data-look="2"]) .btn-primary:active {
+:root[data-look="2"] .btn-primary:active {
 	transform: translateY(1px);
 }
 
-:root:is([data-look="1"], [data-look="2"]) .btn-primary svg {
+:root[data-look="2"] .btn-primary svg {
 	color: var(--on-ember);
 }
 
 /* Fields and quiet buttons: pills too, on the sheet's faint ground. */
-:root:is([data-look="1"], [data-look="2"]) :is(.bar-search, .tbl-search, .ag-arrange) {
+:root[data-look="2"] :is(.bar-search, .tbl-search, .ag-arrange) {
 	border: 1px solid var(--line);
 	border-radius: 999px;
 	background: var(--field);
 	box-shadow: none;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .ag-arrange .icon-btn {
+:root[data-look="2"] .ag-arrange .icon-btn {
 	border-radius: 999px;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .ag-arrange .icon-btn[aria-pressed="true"] {
+:root[data-look="2"] .ag-arrange .icon-btn[aria-pressed="true"] {
 	background: var(--sheet);
 	box-shadow: 0 1px 3px rgb(42 36 27 / 0.14);
 }
 
 /* The status tabs: soft pills, the chosen one in ink. */
-:root:is([data-look="1"], [data-look="2"]) .segmented.pills .segmented-thumb {
+:root[data-look="2"] .segmented.pills .segmented-thumb {
 	border-radius: 999px;
 }
 
 /* The agent table: rows on the sheet, hairlines between them, the group heads a faint band. */
-:root:is([data-look="1"], [data-look="2"]) .ag-table {
+:root[data-look="2"] .ag-table {
 	border: 1px solid var(--line);
 	border-radius: 20px;
 	background: var(--sheet);
@@ -237,42 +825,42 @@
 	overflow: hidden;
 }
 
-:root:is([data-look="1"], [data-look="2"]) :is(.tbl-head, .repo-title) {
+:root[data-look="2"] :is(.tbl-head, .repo-title) {
 	background: var(--surface-2);
 }
 
-:root:is([data-look="1"], [data-look="2"]) .ag-rows {
+:root[data-look="2"] .ag-rows {
 	background: var(--sheet);
 }
 
-:root:is([data-look="1"], [data-look="2"]) .ag-row {
+:root[data-look="2"] .ag-row {
 	background: var(--sheet);
 }
 
-:root:is([data-look="1"], [data-look="2"]) .ag-row:hover {
+:root[data-look="2"] .ag-row:hover {
 	background: var(--surface-2);
 }
 
 /* Groups sit straight on the table: no frame inside the frame. */
-:root:is([data-look="1"], [data-look="2"]) .ag-table .ag-rows {
+:root[data-look="2"] .ag-table .ag-rows {
 	border: 0;
 	border-radius: 0;
 }
 
 /* An empty page: its one statement is the headline, set large in one calm column. */
-:root:is([data-look="1"], [data-look="2"]) .main:has(.empty-line) > .page-head {
+:root[data-look="2"] .main:has(.empty-line) > .page-head {
 	display: none;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .empty-map {
+:root[data-look="2"] .empty-map {
 	display: none;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .empty-line {
+:root[data-look="2"] .empty-line {
 	margin-top: 40px;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy {
+:root[data-look="2"] .empty-line .empty-copy {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
@@ -280,7 +868,7 @@
 	max-width: 640px;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy h2 {
+:root[data-look="2"] .empty-line .empty-copy h2 {
 	font-size: 56px;
 	font-weight: 500;
 	line-height: 1.06;
@@ -288,41 +876,41 @@
 	text-wrap: balance;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy .lead {
+:root[data-look="2"] .empty-line .empty-copy .lead {
 	max-width: 52ch;
 	font-size: 17px;
 	line-height: 1.55;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy .btn {
+:root[data-look="2"] .empty-line .empty-copy .btn {
 	margin-top: 8px;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .empty-line .hero-or {
+:root[data-look="2"] .empty-line .hero-or {
 	margin-top: 24px;
 }
 
 @media (max-width: 559px) {
-	:root:is([data-look="1"], [data-look="2"]) .empty-line {
+	:root[data-look="2"] .empty-line {
 		margin-top: 8px;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy h2 {
+	:root[data-look="2"] .empty-line .empty-copy h2 {
 		font-size: 36px;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy .lead {
+	:root[data-look="2"] .empty-line .empty-copy .lead {
 		font-size: 16px;
 	}
 }
 
 /* Sign-in: the logo on the wash, the steps on one sheet. */
-:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate-stage {
+:root[data-look="2"] .signin-screen .plate-stage {
 	max-width: 540px;
 	gap: 28px;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate {
+:root[data-look="2"] .signin-screen .plate {
 	padding: 44px 44px 36px;
 	border: 0;
 	border-radius: var(--sheet-r);
@@ -330,18 +918,18 @@
 	box-shadow: var(--sheet-shadow);
 }
 
-:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate-rule {
+:root[data-look="2"] .signin-screen .plate-rule {
 	display: none;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .signin-screen h1 {
+:root[data-look="2"] .signin-screen h1 {
 	font-size: 40px;
 	font-weight: 500;
 	line-height: 1.1;
 	letter-spacing: -0.02em;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .signin-code {
+:root[data-look="2"] .signin-code {
 	border: 0;
 	border-radius: 18px;
 	background: var(--surface-2);
@@ -377,74 +965,74 @@
 }
 
 /* Everything that can be pressed answers the pointer, in about 160ms. */
-:root:is([data-look="1"], [data-look="2"]) :is(.bar-search, .tbl-search, .fleet-card, .ag-row-btn, .brand-home, .icon-btn, .btn-quiet, .repo-fold, #side-nav .side-item) {
+:root[data-look="2"] :is(.bar-search, .tbl-search, .fleet-card, .ag-row-btn, .brand-home, .icon-btn, .btn-quiet, .repo-fold, #side-nav .side-item) {
 	transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
 }
 
-:root:is([data-look="1"], [data-look="2"]) :is(.bar-search, .tbl-search):hover {
+:root[data-look="2"] :is(.bar-search, .tbl-search):hover {
 	border-color: var(--line-strong);
 }
 
-:root:is([data-look="1"], [data-look="2"]) #side-nav .fleet-card:hover,
-:root:is([data-look="1"], [data-look="2"]) .ag-row-btn:hover,
-:root:is([data-look="1"], [data-look="2"]) .repo-fold:hover {
+:root[data-look="2"] #side-nav .fleet-card:hover,
+:root[data-look="2"] .ag-row-btn:hover,
+:root[data-look="2"] .repo-fold:hover {
 	background: var(--surface-3);
 }
 
-:root:is([data-look="1"], [data-look="2"]) #side-nav .side-main .side-item.active:hover {
+:root[data-look="2"] #side-nav .side-main .side-item.active:hover {
 	background: var(--surface-3);
 }
 
-:root:is([data-look="1"], [data-look="2"]) .brand-home:hover {
+:root[data-look="2"] .brand-home:hover {
 	opacity: 0.8;
 }
 
-:root:is([data-look="1"], [data-look="2"]) .segmented button:hover {
+:root[data-look="2"] .segmented button:hover {
 	color: var(--ink);
 }
 
 /* The sidebar's rows: the chosen one a warm pill in ink, never a colour. */
-:root:is([data-look="1"], [data-look="2"]) #side-nav .side-item {
+:root[data-look="2"] #side-nav .side-item {
 	border-radius: 999px;
 }
 
-:root:is([data-look="1"], [data-look="2"]) #side-nav .side-main .side-item.active {
+:root[data-look="2"] #side-nav .side-main .side-item.active {
 	background: var(--sb-active);
 	box-shadow: none;
 	color: var(--ink);
 	font-weight: 600;
 }
 
-:root:is([data-look="1"], [data-look="2"]) #side-nav .fleet-card {
+:root[data-look="2"] #side-nav .fleet-card {
 	border: 0;
 	border-radius: 20px;
 	background: var(--surface-2);
 	box-shadow: none;
 }
 
-:root:is([data-look="1"], [data-look="2"]) #side-nav .side-foot {
+:root[data-look="2"] #side-nav .side-foot {
 	box-shadow: none;
 }
 
 /* A desktop: two sheets with one margin round and between them. The window scrolls the page's sheet; a mat printed
    with the wash itself is fixed over its margins and corners, so the sheet stays framed as it scrolls under it. */
 @media (min-width: 761px) {
-	:root:is([data-look="1"], [data-look="2"]) {
+	:root[data-look="2"] {
 		--side-w: 240px;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .app {
+	:root[data-look="2"] .app {
 		grid-template-columns: var(--side-w) minmax(0, 1fr);
 		gap: var(--sheet-m);
 		min-height: 100dvh;
 		padding: var(--sheet-m);
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .app.collapsed {
+	:root[data-look="2"] .app.collapsed {
 		--side-w: 72px;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) #side-nav {
+	:root[data-look="2"] #side-nav {
 		top: var(--sheet-m);
 		height: calc(100dvh - 2 * var(--sheet-m));
 		/* The demo's switcher sits in the sheet's foot. */
@@ -453,7 +1041,7 @@
 		box-shadow: var(--sheet-shadow);
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .app-col {
+	:root[data-look="2"] .app-col {
 		display: flex;
 		flex-direction: column;
 		min-height: calc(100dvh - 2 * var(--sheet-m));
@@ -462,13 +1050,13 @@
 		box-shadow: var(--sheet-shadow);
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .shell-body:has(.chat) {
+	:root[data-look="2"] .shell-body:has(.chat) {
 		height: calc(100dvh - 2 * var(--sheet-m));
 	}
 
 	/* The mat: the margin above and below the page's sheet, and the wash in its four corners. */
-	:root:is([data-look="1"], [data-look="2"]) .app-col::before,
-	:root:is([data-look="1"], [data-look="2"]) .app-col::after {
+	:root[data-look="2"] .app-col::before,
+	:root[data-look="2"] .app-col::after {
 		/* safe-area: desktop only; the mat lines up with the sheets, which keep their margin from the window's edge */
 		content: "";
 		position: fixed;
@@ -482,7 +1070,7 @@
 		mask-repeat: no-repeat;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .app-col::before {
+	:root[data-look="2"] .app-col::before {
 		/* safe-area: the desktop layout; the mat follows the window's own edge */
 		top: 0;
 		-webkit-mask-image: linear-gradient(#000, #000), radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r)), radial-gradient(circle at 0 100%, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r));
@@ -493,7 +1081,7 @@
 		mask-position: 0 0, 0 100%, 100% 100%;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .app-col::after {
+	:root[data-look="2"] .app-col::after {
 		/* safe-area: the desktop layout; the mat follows the window's own edge */
 		bottom: 0;
 		-webkit-mask-image: linear-gradient(#000, #000), radial-gradient(circle at 100% 0, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r)), radial-gradient(circle at 0 0, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r));
@@ -505,7 +1093,7 @@
 	}
 
 	/* The page's bar is the sheet's top while it scrolls. */
-	:root:is([data-look="1"], [data-look="2"]) .page-bar {
+	:root[data-look="2"] .page-bar {
 		top: var(--sheet-m);
 		min-height: 64px;
 		padding: 8px 14px 8px 28px;
@@ -516,7 +1104,7 @@
 		backdrop-filter: none;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .main {
+	:root[data-look="2"] .main {
 		padding: 40px 44px 64px;
 	}
 
@@ -530,13 +1118,13 @@
 
 /* A phone: the bar sits on the wash, the page is one sheet under it with the same margin all round. */
 @media (max-width: 760px) {
-	:root:is([data-look="1"], [data-look="2"]) {
+	:root[data-look="2"] {
 		--sheet-r: 24px;
 		--sheet-m: 8px;
 	}
 
 	/* The bar is printed with the wash itself, so the sheet slides under it. */
-	:root:is([data-look="1"], [data-look="2"]) .page-bar {
+	:root[data-look="2"] .page-bar {
 		border-bottom: 0;
 		border-radius: 0;
 		background: linear-gradient(var(--w-dir, 90deg), var(--w-a, var(--canvas)), var(--w-b, var(--canvas))) fixed;
@@ -544,11 +1132,11 @@
 	}
 
 	/* The chat's column ends above the switcher. */
-	:root:is([data-look="1"], [data-look="2"]) .shell-body:has(.chat) {
+	:root[data-look="2"] .shell-body:has(.chat) {
 		height: calc(100dvh - 64px);
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) :is(.main, main.chat) {
+	:root[data-look="2"] :is(.main, main.chat) {
 		width: auto;
 		margin: 0 var(--sheet-m) var(--sheet-m);
 		min-height: calc(100dvh - 128px);
@@ -558,48 +1146,48 @@
 		box-shadow: var(--sheet-shadow);
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) main.chat {
+	:root[data-look="2"] main.chat {
 		min-height: 0;
 		padding: 0;
 		overflow: hidden;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .app {
+	:root[data-look="2"] .app {
 		padding-bottom: 64px;
 	}
 
 	/* The headline shows on a phone too, the page's one big line. */
-	:root:is([data-look="1"], [data-look="2"]) .shell-body .main > .page-head:not(:has(> :not(.head-text))),
-	:root:is([data-look="1"], [data-look="2"]) .shell-body .page-head > .head-text > h1 {
+	:root[data-look="2"] .shell-body .main > .page-head:not(:has(> :not(.head-text))),
+	:root[data-look="2"] .shell-body .page-head > .head-text > h1 {
 		display: block;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .shell-body .main:has(.empty-line) > .page-head {
+	:root[data-look="2"] .shell-body .main:has(.empty-line) > .page-head {
 		display: none;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .page-head h1 {
+	:root[data-look="2"] .page-head h1 {
 		font-size: 34px;
 		margin-bottom: 14px;
 	}
 
 	/* On a phone the groups are the cards: no table frame round them. */
-	:root:is([data-look="1"], [data-look="2"]) .ag-table {
+	:root[data-look="2"] .ag-table {
 		border: 0;
 		border-radius: 0;
 		background: transparent;
 		overflow: visible;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .ag-table .repo-title {
+	:root[data-look="2"] .ag-table .repo-title {
 		border-radius: 14px;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate {
+	:root[data-look="2"] .signin-screen .plate {
 		padding: 32px 20px 24px;
 	}
 
-	:root:is([data-look="1"], [data-look="2"]) .signin-screen h1 {
+	:root[data-look="2"] .signin-screen h1 {
 		font-size: 32px;
 	}
 }

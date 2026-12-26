@@ -105,7 +105,7 @@ import { Dictate } from "./dictate-field";
 import { installRemoteImages } from "./markdown";
 import { Riso } from "./riso";
 import { LookBar, gradDemo } from "./look";
-import { LookArt } from "./look-art";
+import { LookArt, LookHero } from "./look-art";
 import { GradBar } from "./grad";
 // Last, so the art direction overrides every sheet before it, and the design directions override that.
 import "./riso.css";
@@ -703,6 +703,7 @@ function AgentList({ dine, bulk, leaving, nav, filter, onFilter, onOpen, onNew }
 						{heading}
 					</h1>
 				</div>
+				{!loading && !host && nav.kind === "all" && <LookHero dine={dine} empty={empty} />}
 			</div>
 			{host && <HostUsagePanel m={host} />}
 			{/* One toolbar, as Linear's lists have it: the status filters on the left; search, the arrangement and

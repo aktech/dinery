@@ -34,6 +34,7 @@ import { ownerZone, showTime } from "./schedules-view";
 import type { ChatItem, CredInfo, Decision, Harness, MachineInfo, Orchestrator, PresetInfo, Response } from "./types";
 import "./chat.css";
 import { RisoDesk } from "./riso";
+import { LookChatHead } from "./look-art";
 
 const WAIT_MS = 25_000;
 /** Each message sent from this page, numbered, so its bubble can go when it fails. */
@@ -280,6 +281,7 @@ export function ChatPage({ dine }: { dine: Dine }) {
 	return (
 		<main class={`chat${empty ? " is-empty" : ""}`} ref={page}>
 			<OrchestratorHead dine={dine} cp={cp} orch={orch} row={mine} away={away} />
+			<LookChatHead dine={dine} machine={cp} />
 			{empty ? (
 				<div class="chat-welcome nothing-yet">
 					<RisoDesk />

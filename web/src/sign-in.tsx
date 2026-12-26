@@ -173,7 +173,7 @@ export function SignIn({ dine }: { dine: Dine }) {
 					</div>
 				</div>
 			</div>
-			<LookArt where="signin" />
+			<LookArt where="signin" machine={s?.machine?.name} />
 		</main>
 	);
 }
