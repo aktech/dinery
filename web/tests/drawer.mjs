@@ -83,6 +83,34 @@ await go({ name: "workflows" });
 await settle();
 check(!(await p.locator(".bell-panel").isVisible()), "the notifications panel closes when the page changes");
 
+// In every design direction and both themes, the open drawer is a solid sheet: its ground is opaque and nothing of the
+// page under it shows through. Hiding the page must leave the drawer's pixels exactly as they were.
+for (const look of [1, 2, 3])
+	for (const scheme of ["light", "dark"]) {
+		const c = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, colorScheme: scheme });
+		await c.addInitScript((t) => localStorage.setItem("dine.theme", t), scheme);
+		const q = await c.newPage();
+		await q.goto(`${base}/?demo=agents&look=${look}`);
+		await q.locator(".app").waitFor();
+		await q.waitForTimeout(600);
+		await q.locator(".page-bar .page-menu, .top .menu-btn").filter({ visible: true }).first().click();
+		await q.waitForTimeout(600);
+		const box = await q.locator(".side.open").boundingBox();
+		const alpha = await q.locator(".side.open").evaluate((e) => {
+			const m = getComputedStyle(e).backgroundColor.match(/[\d.]+/g) ?? [];
+			const img = getComputedStyle(e).backgroundImage;
+			return img !== "none" ? 1 : m.length === 4 ? Number(m[3]) : m.length === 3 ? 1 : 0;
+		});
+		check(alpha === 1, `look ${look}, ${scheme}: the open drawer's ground is opaque (alpha ${alpha})`);
+		const clip = { x: box.x, y: box.y, width: Math.min(box.width, 390 - box.x), height: Math.min(box.height, 844 - box.y) };
+		const before = await q.screenshot({ clip, animations: "disabled" });
+		await q.addStyleTag({ content: ".shell-body .page { visibility: hidden !important }" });
+		await q.waitForTimeout(100);
+		const after = await q.screenshot({ clip, animations: "disabled" });
+		check(before.equals(after), `look ${look}, ${scheme}: nothing of the page shows through the open drawer`);
+		await c.close();
+	}
+
 await browser.close();
 if (failures.length) {
 	console.log(`\n${failures.length} failed`);

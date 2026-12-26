@@ -161,14 +161,16 @@
 	--w-b: color-mix(in oklab, var(--canvas) 66%, #00838a);
 }
 
-/* The wash shows only round the sheets: the shell's own grounds step aside. */
-:root:is([data-look="1"], [data-look="2"]) :is(.app, .side, #side-nav, .shell-body) {
+/* The wash shows only round the sheets: the shell's own grounds step aside. The sidebar is a sheet at every width,
+   so the phone's open drawer is as solid as the desktop's sidebar. */
+:root:is([data-look="1"], [data-look="2"]) :is(.app, .shell-body) {
 	background: transparent;
 }
 
 :root:is([data-look="1"], [data-look="2"]) .side,
 :root:is([data-look="1"], [data-look="2"]) #side-nav {
 	border: 0;
+	background: var(--sheet);
 }
 
 /* The page's head: one big calm headline. */
@@ -448,7 +450,6 @@
 		/* The demo's switcher sits in the sheet's foot. */
 		padding: 20px 14px 72px;
 		border-radius: var(--sheet-r);
-		background: var(--sheet);
 		box-shadow: var(--sheet-shadow);
 	}
 
