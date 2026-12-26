@@ -125,6 +125,14 @@
 	--shadow-2: 0 10px 30px -14px rgb(42 36 27 / 0.3);
 	/* One even grain, light enough that a white sheet still reads white. */
 	--grain-k: 0.34;
+	/* Quiet text a step darker, so it holds AA through the grain. */
+	--ink-3: #554c3e;
+	--ink-4: #5f5647;
+}
+
+/* The amber of needs you, a step darker on light grounds only. */
+:root:is([data-look="1"], [data-look="2"]):not([data-scheme="dark"]) {
+	--needs: #7d4a00;
 }
 
 :root:is([data-look="1"], [data-look="2"])[data-scheme="dark"] {
@@ -346,6 +354,26 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* UI numbers in the text face with even figures, never the code font. */
+:root[data-look] :is(.m-num, .segmented b) {
+	font-family: var(--font-sans);
+	font-variant-numeric: tabular-nums;
+}
+
+/* A machine's meter fills in the brand's ember when it is fine; the warning and danger colours stay. */
+:root[data-look] .meter-fill.ok {
+	background: #ff6b3d;
+}
+
+/* The quiet buttons answer the pointer too. */
+:root[data-look] :is(.icon-btn, .btn-quiet, .btn-danger):hover {
+	background-color: var(--hover);
+}
+
+:root[data-look] :is(.icon-btn, .btn-quiet, .btn-danger) {
+	transition: background-color 160ms ease, color 160ms ease;
+}
+
 /* Everything that can be pressed answers the pointer, in about 160ms. */
 :root:is([data-look="1"], [data-look="2"]) :is(.bar-search, .tbl-search, .fleet-card, .ag-row-btn, .brand-home, .icon-btn, .btn-quiet, .repo-fold, #side-nav .side-item) {
 	transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
@@ -481,7 +509,8 @@
 		min-height: 64px;
 		padding: 8px 14px 8px 28px;
 		border-bottom: 1px solid var(--line);
-		border-radius: var(--sheet-r) var(--sheet-r) 0 0;
+		/* Square: the mat's corners round it, at rest and while the page scrolls under it. */
+		border-radius: 0;
 		background: var(--sheet);
 		backdrop-filter: none;
 	}
@@ -868,7 +897,11 @@
 	--seg-plate: var(--paper);
 	--shadow-1: none;
 	--shadow-2: none;
-	--grain-k: 0.45;
+	--grain-k: 0.4;
+	/* Quiet text a step darker, so it holds AA on paper through the grain. */
+	--ink-2: #40382c;
+	--ink-3: #4f4739;
+	--ink-4: #5a5143;
 	/* The sidebar's field. */
 	--sb-bg: var(--ink-field);
 	--sb-edge: var(--ink-field);
@@ -882,6 +915,10 @@
 	--sb-guide: rgb(239 232 218 / 0.14);
 	--sb-active-ink: #efe8da;
 	--sb-active-icon: #efe8da;
+}
+
+:root[data-look="3"]:not([data-scheme="dark"]) {
+	--needs: #774500;
 }
 
 :root[data-look="3"][data-scheme="dark"] {
