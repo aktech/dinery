@@ -104,12 +104,13 @@ import { ListVitals } from "./vitals-view";
 import { Dictate } from "./dictate-field";
 import { installRemoteImages } from "./markdown";
 import { Riso } from "./riso";
-import { IconBar } from "./icon-switch";
+import { LookBar, gradDemo } from "./look";
 import { GradBar } from "./grad";
-// Last, so the art direction overrides every sheet before it.
+// Last, so the art direction overrides every sheet before it, and the design directions override that.
 import "./riso.css";
+import "./look.css";
 
-/** Each sidebar row's icon: the risograph set (riso.tsx). */
+/** Each sidebar row's icon (riso.tsx). */
 const SIDE_ICON: Record<SideSectionId, JSX.Element> = {
 	chat: <Riso.chat />,
 	agents: <Riso.agents />,
@@ -1402,8 +1403,8 @@ function Root() {
 			<App dine={dine} />
 			<UpdateBar />
 			<Toasts />
-			<GradBar />
-			<IconBar />
+			{gradDemo && <GradBar />}
+			<LookBar />
 		</>
 	);
 }

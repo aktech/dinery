@@ -662,6 +662,12 @@ function start() {
 	schedule(true);
 }
 
+/** The approved wash (placement 9, texture 101) and its grain, painted without the demo's bar. */
+export function pinWash() {
+	choose(101, 9);
+	start();
+}
+
 // ---------- The bar ----------
 
 const typing = (e: KeyboardEvent) => {

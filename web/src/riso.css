@@ -146,14 +146,6 @@ h2,
 }
 
 /* The empty chat's picture. */
-.chat-welcome .ri-desk {
-	display: block;
-	width: 220px;
-	height: 170px;
-	margin: 0 auto 24px;
-	color: var(--ri-ink);
-}
-
 /* Printed tiles: a machine's OS on Hosts, an artifact's kind. Ink on a paper face, a misregistered plate in the
    tile's own ink behind it (--plate). */
 .host-tile.os,

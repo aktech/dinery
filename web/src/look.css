@@ -1,0 +1,575 @@
+/* The design directions (look.tsx), over every sheet before them. data-look picks one; data-scheme is the resolved
+   theme, so each dark rule is written once.
+
+   1 Floating sheets: the approved ember to teal wash fills the window under one even grain; the sidebar and the page
+     float on it as two large sheets (white, or warm ink in the dark) with one even margin; one big calm headline per
+     page; the ember pill is the one action colour.
+   2 Live chips: the sheets of 1, and real dine moments as small floating cards where a page is empty.
+   3 Prompt: flat paper and ink with the same grain, no wash; every page opens on a command line. */
+
+/* ---------- The switcher ---------- */
+
+.look-bar {
+	position: fixed;
+	z-index: 9000;
+	left: calc(20px + var(--safe-l, 0px));
+	bottom: calc(20px + var(--safe-b, 0px));
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	max-width: calc(100vw - 40px);
+	padding: 4px;
+	border: 1px solid var(--line-strong);
+	border-radius: 999px;
+	background: var(--surface);
+	box-shadow: 0 8px 24px -10px rgb(42 36 27 / 0.35);
+	color: var(--ink);
+	font: 400 13px/1.3 var(--font-sans);
+}
+
+.look-name {
+	min-width: 0;
+	padding: 0 6px;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.look-name b {
+	font-weight: 600;
+}
+
+.look-rule {
+	display: none;
+}
+
+.look-step {
+	display: grid;
+	flex: none;
+	place-items: center;
+	width: 30px;
+	height: 30px;
+	padding: 0;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	transition: background-color 160ms ease;
+}
+
+.look-step svg {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.75;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.look-step:hover {
+	background: var(--hover);
+}
+
+.look-step:focus-visible {
+	outline: 2px solid var(--focus);
+	outline-offset: 1px;
+}
+
+/* A phone: across the foot of the screen, a finger's width per arrow. */
+@media (max-width: 760px) {
+	.look-bar {
+		left: calc(12px + var(--safe-l, 0px));
+		right: calc(12px + var(--safe-r, 0px));
+		bottom: calc(12px + var(--safe-b, 0px));
+		justify-content: space-between;
+		max-width: none;
+	}
+
+	.look-name {
+		text-align: center;
+	}
+
+	.look-step {
+		width: 44px;
+		height: 40px;
+	}
+}
+
+/* ---------- 1 and 2: Floating sheets ---------- */
+
+:root:is([data-look="1"], [data-look="2"]) {
+	--sheet: #fffdf9;
+	--sheet-r: 28px;
+	--sheet-m: 12px;
+	--sheet-shadow: 0 1px 2px rgb(42 36 27 / 0.05), 0 18px 40px -20px rgb(42 36 27 / 0.28);
+	--ember: #ff6b3d;
+	--ember-hover: #ff8259;
+	--on-ember: #2a241b;
+
+	--surface: var(--sheet);
+	--card: var(--sheet);
+	--surface-2: #f8f4ed;
+	--surface-3: #f0eadf;
+	--field: #faf7f1;
+	--line: #ece5d9;
+	--line-strong: #dbd1c1;
+	--key-edge: #e2d9ca;
+	--hover: rgb(42 36 27 / 0.045);
+	--seg-track: var(--surface-2);
+	--seg-plate: var(--sheet);
+	--sb-bg: var(--sheet);
+	--sb-edge: var(--sheet);
+	--sb-row: rgb(42 36 27 / 0.04);
+	--sb-active: #f3ede3;
+	--shadow-1: none;
+	--shadow-2: 0 10px 30px -14px rgb(42 36 27 / 0.3);
+	/* One even grain, light enough that a white sheet still reads white. */
+	--grain-k: 0.34;
+}
+
+:root:is([data-look="1"], [data-look="2"])[data-scheme="dark"] {
+	--sheet: #2a241b;
+	--sheet-shadow: 0 1px 0 rgb(255 255 255 / 0.03) inset, 0 20px 44px -20px rgb(0 0 0 / 0.6);
+	--surface-2: #312a20;
+	--surface-3: #3a3226;
+	--field: #241f17;
+	--line: #3b3328;
+	--line-strong: #52473a;
+	--key-edge: #463d31;
+	--hover: rgb(239 232 218 / 0.06);
+	--ink: #efe8da;
+	--ink-2: #ddd4c4;
+	--ink-3: #c0b5a2;
+	--ink-4: #ab9f8b;
+	--sb-row: rgb(239 232 218 / 0.05);
+	--sb-active: #3a3226;
+	--sb-text: #ddd4c4;
+	--sb-strong: #efe8da;
+	--sb-label: #c0b5a2;
+	--sb-icon: #efe8da;
+	--sb-muted: #ddd4c4;
+	/* The dark wash a step brighter, so the warm ink sheets lift off it. */
+	--w-a: color-mix(in oklab, var(--canvas) 66%, #ff6b3d);
+	--w-b: color-mix(in oklab, var(--canvas) 66%, #00838a);
+}
+
+/* The wash shows only round the sheets: the shell's own grounds step aside. */
+:root:is([data-look="1"], [data-look="2"]) :is(.app, .side, #side-nav, .shell-body) {
+	background: transparent;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .side,
+:root:is([data-look="1"], [data-look="2"]) #side-nav {
+	border: 0;
+}
+
+/* The page's head: one big calm headline. */
+:root:is([data-look="1"], [data-look="2"]) .page-head h1 {
+	margin: 0 0 20px;
+	font-size: 48px;
+	font-weight: 500;
+	line-height: 1.08;
+	letter-spacing: -0.022em;
+}
+
+/* The one action colour: the ember pill. */
+:root:is([data-look="1"], [data-look="2"]) .btn-primary {
+	border: 0;
+	border-radius: 999px;
+	background: var(--ember);
+	box-shadow: none;
+	color: var(--on-ember);
+	font-weight: 600;
+	transition: background-color 160ms ease, transform 160ms ease;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .btn-primary:hover {
+	background: var(--ember-hover);
+	color: var(--on-ember);
+}
+
+:root:is([data-look="1"], [data-look="2"]) .btn-primary:active {
+	transform: translateY(1px);
+}
+
+:root:is([data-look="1"], [data-look="2"]) .btn-primary svg {
+	color: var(--on-ember);
+}
+
+/* Fields and quiet buttons: pills too, on the sheet's faint ground. */
+:root:is([data-look="1"], [data-look="2"]) :is(.bar-search, .tbl-search, .ag-arrange) {
+	border: 1px solid var(--line);
+	border-radius: 999px;
+	background: var(--field);
+	box-shadow: none;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .ag-arrange .icon-btn {
+	border-radius: 999px;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .ag-arrange .icon-btn[aria-pressed="true"] {
+	background: var(--sheet);
+	box-shadow: 0 1px 3px rgb(42 36 27 / 0.14);
+}
+
+/* The status tabs: soft pills, the chosen one in ink. */
+:root:is([data-look="1"], [data-look="2"]) .segmented.pills .segmented-thumb {
+	border-radius: 999px;
+}
+
+/* The agent table: rows on the sheet, hairlines between them, the group heads a faint band. */
+:root:is([data-look="1"], [data-look="2"]) .ag-table {
+	border: 1px solid var(--line);
+	border-radius: 20px;
+	background: var(--sheet);
+	box-shadow: none;
+	overflow: hidden;
+}
+
+:root:is([data-look="1"], [data-look="2"]) :is(.tbl-head, .repo-title) {
+	background: var(--surface-2);
+}
+
+:root:is([data-look="1"], [data-look="2"]) .ag-rows {
+	background: var(--sheet);
+}
+
+:root:is([data-look="1"], [data-look="2"]) .ag-row {
+	background: var(--sheet);
+}
+
+:root:is([data-look="1"], [data-look="2"]) .ag-row:hover {
+	background: var(--surface-2);
+}
+
+/* Groups sit straight on the table: no frame inside the frame. */
+:root:is([data-look="1"], [data-look="2"]) .ag-table .ag-rows {
+	border: 0;
+	border-radius: 0;
+}
+
+/* An empty page: its one statement is the headline, set large in one calm column. */
+:root:is([data-look="1"], [data-look="2"]) .main:has(.empty-line) > .page-head {
+	display: none;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .empty-map {
+	display: none;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .empty-line {
+	margin-top: 40px;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 16px;
+	max-width: 640px;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy h2 {
+	font-size: 56px;
+	font-weight: 500;
+	line-height: 1.06;
+	letter-spacing: -0.025em;
+	text-wrap: balance;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy .lead {
+	max-width: 52ch;
+	font-size: 17px;
+	line-height: 1.55;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy .btn {
+	margin-top: 8px;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .empty-line .hero-or {
+	margin-top: 24px;
+}
+
+@media (max-width: 559px) {
+	:root:is([data-look="1"], [data-look="2"]) .empty-line {
+		margin-top: 8px;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy h2 {
+		font-size: 36px;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .empty-line .empty-copy .lead {
+		font-size: 16px;
+	}
+}
+
+/* Sign-in: the logo on the wash, the steps on one sheet. */
+:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate-stage {
+	max-width: 540px;
+	gap: 28px;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate {
+	padding: 44px 44px 36px;
+	border: 0;
+	border-radius: var(--sheet-r);
+	background: var(--sheet);
+	box-shadow: var(--sheet-shadow);
+}
+
+:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate-rule {
+	display: none;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .signin-screen h1 {
+	font-size: 40px;
+	font-weight: 500;
+	line-height: 1.1;
+	letter-spacing: -0.02em;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .signin-code {
+	border: 0;
+	border-radius: 18px;
+	background: var(--surface-2);
+	box-shadow: none;
+}
+
+/* Counts are UI numbers: the text face with even figures, never the code font, and no smaller than the nav. */
+:root[data-look] #side-nav .side-item > b.m-num,
+:root[data-look] #side-nav .side-main .side-item > b {
+	font-family: var(--font-sans);
+	font-size: 14px;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Everything that can be pressed answers the pointer, in about 160ms. */
+:root:is([data-look="1"], [data-look="2"]) :is(.bar-search, .tbl-search, .fleet-card, .ag-row-btn, .brand-home, .icon-btn, .btn-quiet, .repo-fold, #side-nav .side-item) {
+	transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+
+:root:is([data-look="1"], [data-look="2"]) :is(.bar-search, .tbl-search):hover {
+	border-color: var(--line-strong);
+}
+
+:root:is([data-look="1"], [data-look="2"]) #side-nav .fleet-card:hover,
+:root:is([data-look="1"], [data-look="2"]) .ag-row-btn:hover,
+:root:is([data-look="1"], [data-look="2"]) .repo-fold:hover {
+	background: var(--surface-3);
+}
+
+:root:is([data-look="1"], [data-look="2"]) #side-nav .side-main .side-item.active:hover {
+	background: var(--surface-3);
+}
+
+:root:is([data-look="1"], [data-look="2"]) .brand-home:hover {
+	opacity: 0.8;
+}
+
+:root:is([data-look="1"], [data-look="2"]) .segmented button:hover {
+	color: var(--ink);
+}
+
+/* The sidebar's rows: the chosen one a warm pill in ink, never a colour. */
+:root:is([data-look="1"], [data-look="2"]) #side-nav .side-item {
+	border-radius: 999px;
+}
+
+:root:is([data-look="1"], [data-look="2"]) #side-nav .side-main .side-item.active {
+	background: var(--sb-active);
+	box-shadow: none;
+	color: var(--ink);
+	font-weight: 600;
+}
+
+:root:is([data-look="1"], [data-look="2"]) #side-nav .fleet-card {
+	border: 0;
+	border-radius: 20px;
+	background: var(--surface-2);
+	box-shadow: none;
+}
+
+:root:is([data-look="1"], [data-look="2"]) #side-nav .side-foot {
+	box-shadow: none;
+}
+
+/* A desktop: two sheets with one margin round and between them. The window scrolls the page's sheet; a mat printed
+   with the wash itself is fixed over its margins and corners, so the sheet stays framed as it scrolls under it. */
+@media (min-width: 761px) {
+	:root:is([data-look="1"], [data-look="2"]) {
+		--side-w: 240px;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .app {
+		grid-template-columns: var(--side-w) minmax(0, 1fr);
+		gap: var(--sheet-m);
+		min-height: 100dvh;
+		padding: var(--sheet-m);
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .app.collapsed {
+		--side-w: 72px;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) #side-nav {
+		top: var(--sheet-m);
+		height: calc(100dvh - 2 * var(--sheet-m));
+		/* The demo's switcher sits in the sheet's foot. */
+		padding: 20px 14px 72px;
+		border-radius: var(--sheet-r);
+		background: var(--sheet);
+		box-shadow: var(--sheet-shadow);
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .app-col {
+		display: flex;
+		flex-direction: column;
+		min-height: calc(100dvh - 2 * var(--sheet-m));
+		border-radius: var(--sheet-r);
+		background: var(--sheet);
+		box-shadow: var(--sheet-shadow);
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .shell-body:has(.chat) {
+		height: calc(100dvh - 2 * var(--sheet-m));
+	}
+
+	/* The mat: the margin above and below the page's sheet, and the wash in its four corners. */
+	:root:is([data-look="1"], [data-look="2"]) .app-col::before,
+	:root:is([data-look="1"], [data-look="2"]) .app-col::after {
+		/* safe-area: desktop only; the mat lines up with the sheets, which keep their margin from the window's edge */
+		content: "";
+		position: fixed;
+		z-index: 30;
+		left: calc(2 * var(--sheet-m) + var(--side-w));
+		right: var(--sheet-m);
+		height: calc(var(--sheet-m) + var(--sheet-r));
+		background: linear-gradient(var(--w-dir, 90deg), var(--w-a, var(--canvas)), var(--w-b, var(--canvas))) fixed;
+		pointer-events: none;
+		-webkit-mask-repeat: no-repeat;
+		mask-repeat: no-repeat;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .app-col::before {
+		/* safe-area: the desktop layout; the mat follows the window's own edge */
+		top: 0;
+		-webkit-mask-image: linear-gradient(#000, #000), radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r)), radial-gradient(circle at 0 100%, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r));
+		mask-image: linear-gradient(#000, #000), radial-gradient(circle at 100% 100%, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r)), radial-gradient(circle at 0 100%, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r));
+		-webkit-mask-size: 100% var(--sheet-m), var(--sheet-r) var(--sheet-r), var(--sheet-r) var(--sheet-r);
+		mask-size: 100% var(--sheet-m), var(--sheet-r) var(--sheet-r), var(--sheet-r) var(--sheet-r);
+		-webkit-mask-position: 0 0, 0 100%, 100% 100%;
+		mask-position: 0 0, 0 100%, 100% 100%;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .app-col::after {
+		/* safe-area: the desktop layout; the mat follows the window's own edge */
+		bottom: 0;
+		-webkit-mask-image: linear-gradient(#000, #000), radial-gradient(circle at 100% 0, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r)), radial-gradient(circle at 0 0, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r));
+		mask-image: linear-gradient(#000, #000), radial-gradient(circle at 100% 0, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r)), radial-gradient(circle at 0 0, transparent calc(var(--sheet-r) - 0.5px), #000 var(--sheet-r));
+		-webkit-mask-size: 100% var(--sheet-m), var(--sheet-r) var(--sheet-r), var(--sheet-r) var(--sheet-r);
+		mask-size: 100% var(--sheet-m), var(--sheet-r) var(--sheet-r), var(--sheet-r) var(--sheet-r);
+		-webkit-mask-position: 0 100%, 0 0, 100% 0;
+		mask-position: 0 100%, 0 0, 100% 0;
+	}
+
+	/* The page's bar is the sheet's top while it scrolls. */
+	:root:is([data-look="1"], [data-look="2"]) .page-bar {
+		top: var(--sheet-m);
+		min-height: 64px;
+		padding: 8px 14px 8px 28px;
+		border-bottom: 1px solid var(--line);
+		border-radius: var(--sheet-r) var(--sheet-r) 0 0;
+		background: var(--sheet);
+		backdrop-filter: none;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .main {
+		padding: 40px 44px 64px;
+	}
+
+	.look-bar {
+		left: calc(var(--sheet-m, 12px) + 14px);
+		bottom: calc(var(--sheet-m, 12px) + 14px);
+		width: 212px;
+		justify-content: space-between;
+	}
+}
+
+/* A phone: the bar sits on the wash, the page is one sheet under it with the same margin all round. */
+@media (max-width: 760px) {
+	:root:is([data-look="1"], [data-look="2"]) {
+		--sheet-r: 24px;
+		--sheet-m: 8px;
+	}
+
+	/* The bar is printed with the wash itself, so the sheet slides under it. */
+	:root:is([data-look="1"], [data-look="2"]) .page-bar {
+		border-bottom: 0;
+		border-radius: 0;
+		background: linear-gradient(var(--w-dir, 90deg), var(--w-a, var(--canvas)), var(--w-b, var(--canvas))) fixed;
+		backdrop-filter: none;
+	}
+
+	/* The chat's column ends above the switcher. */
+	:root:is([data-look="1"], [data-look="2"]) .shell-body:has(.chat) {
+		height: calc(100dvh - 64px);
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) :is(.main, main.chat) {
+		width: auto;
+		margin: 0 var(--sheet-m) var(--sheet-m);
+		min-height: calc(100dvh - 128px);
+		padding: 24px 16px 40px;
+		border-radius: var(--sheet-r);
+		background: var(--sheet);
+		box-shadow: var(--sheet-shadow);
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) main.chat {
+		min-height: 0;
+		padding: 0;
+		overflow: hidden;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .app {
+		padding-bottom: 64px;
+	}
+
+	/* The headline shows on a phone too, the page's one big line. */
+	:root:is([data-look="1"], [data-look="2"]) .shell-body .main > .page-head:not(:has(> :not(.head-text))),
+	:root:is([data-look="1"], [data-look="2"]) .shell-body .page-head > .head-text > h1 {
+		display: block;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .shell-body .main:has(.empty-line) > .page-head {
+		display: none;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .page-head h1 {
+		font-size: 34px;
+		margin-bottom: 14px;
+	}
+
+	/* On a phone the groups are the cards: no table frame round them. */
+	:root:is([data-look="1"], [data-look="2"]) .ag-table {
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		overflow: visible;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .ag-table .repo-title {
+		border-radius: 14px;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate {
+		padding: 32px 20px 24px;
+	}
+
+	:root:is([data-look="1"], [data-look="2"]) .signin-screen h1 {
+		font-size: 32px;
+	}
+}
