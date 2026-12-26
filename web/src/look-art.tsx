@@ -1,14 +1,14 @@
 // Each design direction's own pictures (look.tsx): what an empty page, the empty chat or the sign-in shows beside its
 // words, built from the real fleet.
 
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { MachineRoom } from "./look-iso";
 import { Glyph, Icon, KindTile, OsMark, type Tone } from "./ui";
 import { useLook } from "./look";
 import type { Dine, MachineState } from "./dine";
 import { agentRows, bucketOf, type Row } from "./model";
 import { isShell } from "./shells";
-import { bays, tally, type Bay, type Cell } from "./look-bays";
+import { bays, fitCells, tally, type Bay, type Cell } from "./look-bays";
 import type { Bucket } from "./route";
 
 // ---------- 1: Ember field ----------
@@ -186,6 +186,29 @@ function Desk({ dine }: { dine: Dine }) {
 	);
 }
 
+/** A machine's agents as cells on one line, as many as its room holds, the rest counted. */
+function Cells({ cells }: { cells: Cell[] }) {
+	const ref = useRef<HTMLSpanElement>(null);
+	const [width, setWidth] = useState(0);
+	useEffect(() => {
+		const el = ref.current;
+		if (!el) return;
+		// Its content box: the padding keeps a ringed cell's outline inside the clip.
+		const ro = new ResizeObserver(() => setWidth(el.clientWidth - 6));
+		ro.observe(el);
+		return () => ro.disconnect();
+	}, []);
+	const f = fitCells(cells, width || Infinity);
+	return (
+		<span class="tx-cells" ref={ref} aria-hidden="true">
+			{f.shown.map((c) => (
+				<i key={c.key} class={`c-${c.b}`} />
+			))}
+			{f.more > 0 && <b class="tx-more">+{f.more}</b>}
+		</span>
+	);
+}
+
 const GB = (mib: number) => `${(mib / 1024).toFixed(mib < 10240 ? 1 : 0)} GB`;
 
 /** The machines on warm ink: each one's name, whether it answers, and its agents as cells (or, with none yet, its memory). */
@@ -214,11 +237,7 @@ function Machines({ states, bays: list }: { states: MachineState[]; bays: Bay[] 
 								<span>{bay.name}</span>
 							</span>
 							{bay.cells.length > 0 ? (
-								<span class="tx-cells" aria-hidden="true">
-									{bay.cells.map((c) => (
-										<i key={c.key} class={`c-${c.b}`} />
-									))}
-								</span>
+								<Cells cells={bay.cells} />
 							) : mem ? (
 								<span class="tx-mem">
 									<span class="tx-bar" aria-hidden="true">

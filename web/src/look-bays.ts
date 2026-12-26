@@ -33,3 +33,18 @@ const ORDER: Bucket[] = ["needs", "working", "idle", "stopped"];
 export function tally(cells: { b: Bucket }[]): [Bucket, number][] {
 	return ORDER.map((b) => [b, cells.filter((c) => c.b === b).length]);
 }
+
+/** A cell's width and the gap after it, and the room the "+N" takes, in px (look.css .tx-cells). */
+export const CELL = 8;
+export const CELL_GAP = 4;
+export const MORE = 32;
+
+/** A machine's cells on one line of `width` px: all of them when they fit, else as many as fit beside a "+N" for the
+ * rest. The ones that need you come first, so they are never the ones left out. */
+export function fitCells(cells: Cell[], width: number): { shown: Cell[]; more: number } {
+	const sorted = [...cells].sort((a, b) => ORDER.indexOf(a.b) - ORDER.indexOf(b.b));
+	const fit = (w: number) => Math.max(0, Math.floor((w + CELL_GAP) / (CELL + CELL_GAP)));
+	if (sorted.length <= fit(width)) return { shown: sorted, more: 0 };
+	const n = Math.min(sorted.length, fit(width - MORE));
+	return { shown: sorted.slice(0, n), more: sorted.length - n };
+}
