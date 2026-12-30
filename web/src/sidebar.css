@@ -95,8 +95,10 @@
 	}
 }
 
-/* Settings and Profile stay at the bottom; rows scrolled past them must not show in the padding below. */
+/* Settings and Profile stay at the bottom; rows scrolled past them must not show in the padding below, and the
+   rows (raised to z-index 1 over the hover plate) pass under the foot, not over it. */
 #side-nav .side-foot {
+	z-index: 2;
 	box-shadow: 0 16px 0 0 var(--sb-bg);
 }
 

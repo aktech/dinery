@@ -211,7 +211,8 @@ body {
 /* The sidebar: ember halftone in the gap above the fleet card, clear of the profile row's text. */
 #side-nav {
 	isolation: isolate;
-	overflow: hidden;
+	/* Clips the field's painting to the sidebar; overflow: hidden here stopped the sidebar scrolling on a short window. */
+	clip-path: inset(0);
 }
 
 #side-nav::before {
@@ -226,12 +227,6 @@ body {
 	background: radial-gradient(circle, rgb(var(--ember-rgb) / 0.62) 1.15px, transparent 1.5px) 0 0 / 5px 5px;
 	-webkit-mask: radial-gradient(circle at 40% 60%, #000 0, rgba(0, 0, 0, 0.55) 30%, transparent 64%);
 	mask: radial-gradient(circle at 40% 60%, #000 0, rgba(0, 0, 0, 0.55) 30%, transparent 64%);
-}
-
-/* The sidebar's foot lets the field print through (it inherited the sidebar's own ground). */
-#side-nav .side-foot,
-#side-nav .side-me {
-	background: transparent;
 }
 
 /* The fleet card: a fine ochre stipple in its top right corner. */
