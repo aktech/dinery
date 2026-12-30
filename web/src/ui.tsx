@@ -8,7 +8,7 @@ import type { Brand } from "./brand";
 import { AgentMark, GitHubMark } from "./logos/marks";
 import { ServiceLogo } from "./logos/logo";
 import { WORD, WORD_BODY, WORD_BOX } from "./brand-glyphs";
-import { EMBER, FADE, GROUND, MARK, MARK_BOX, markColours } from "./brand-mark";
+import { FADE, GROUND, INK_BLUE, MARK, MARK_BOX, markColours } from "./brand-mark";
 import { safeImage } from "./avatar";
 import { Face as AvatarFace } from "./avatar-view";
 import { credMark, type Account } from "./cred-groups";
@@ -211,9 +211,9 @@ function MarkPaths({ colours }: { colours?: Record<keyof typeof MARK, string> })
 	return (
 		<>
 			<path fill={colours?.chevron ?? "currentColor"} d={MARK.chevron} />
-			<path class="mk-back" fill={colours?.back ?? EMBER} fill-opacity={colours ? undefined : FADE[2]} d={MARK.back} />
-			<path class="mk-mid" fill={colours?.mid ?? EMBER} fill-opacity={colours ? undefined : FADE[1]} d={MARK.mid} />
-			<path class="mk-front" fill={colours?.front ?? EMBER} d={MARK.front} />
+			<path class="mk-back" fill={colours?.back ?? INK_BLUE} fill-opacity={colours ? undefined : FADE[2]} d={MARK.back} />
+			<path class="mk-mid" fill={colours?.mid ?? INK_BLUE} fill-opacity={colours ? undefined : FADE[1]} d={MARK.mid} />
+			<path class="mk-front" fill={colours?.front ?? INK_BLUE} d={MARK.front} />
 		</>
 	);
 }

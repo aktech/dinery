@@ -6,13 +6,18 @@
 //
 // The drawing: chevron (14,40) (32,58) (14,76) at stroke 12, round caps and join; cursors 22 x 44,
 // radius 4, the front one at (52,36), each further one 9 up and 9 right, 3 units of gap between them.
-// Colours (docs/design/DESIGN.md, Brand): ground #0B0B0C, cursors ember #FF6B3D at 100%, 55% and 28%, chevron white
-// on dark grounds and #0B0B0C on light ones.
+// Colours (docs/design/DESIGN.md, Brand): ground #0B0B0C; cursors Ink blue #1D3A6B at 100%, 55% and 28% on light
+// grounds, and the light Ink blue #8FB3E8 at 100%, 60% and 30% on dark ones (the icon's tile among them); chevron
+// white on dark grounds and #0B0B0C on light ones.
 
-export const EMBER = "#FF6B3D";
+export const INK_BLUE = "#1D3A6B";
+/** The cursors' blue on a dark ground, where Ink blue would sink into it. */
+export const INK_BLUE_ON_DARK = "#8FB3E8";
 export const GROUND = "#0B0B0C";
-/** How much of the ember each cursor shows: the agent here, then the machines behind it. */
+/** How much of the blue each cursor shows on a light ground: the agent here, then the machines behind it. */
 export const FADE = [1, 0.55, 0.28] as const;
+/** The same on a dark ground. */
+export const FADE_ON_DARK = [1, 0.6, 0.3] as const;
 /** The mark's ink box on its 100 unit canvas, as an SVG viewBox. */
 export const MARK_BOX = "8 18 84 64";
 
@@ -95,17 +100,18 @@ export const MARK_32 = {
 	front: "M16 14H21V24H16Z",
 };
 
-/** The favicons' fade: at 16 and 32 px a cursor behind is one or two pixels wide, so it needs more ember to show. */
+/** The favicons' fade: at 16 and 32 px a cursor behind is one or two pixels wide, so it needs more blue to show. */
 export const FADE_HINTED = [1, 0.72, 0.46] as const;
 
-/** A solid colour for each part on a known ground: the faded cursors mixed toward it. */
-export function markColours(ground: string, chevron: string, fade: readonly number[] = FADE): Record<keyof typeof MARK, string> {
+/** A solid colour for each part on a known dark ground (the icon's tile): the light Ink blue cursors, faded ones
+ * mixed toward the ground. */
+export function markColours(ground: string, chevron: string, fade: readonly number[] = FADE_ON_DARK): Record<keyof typeof MARK, string> {
 	const rgb = (c: string) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
 	const mix = (a: number) =>
 		"#" +
-		rgb(EMBER)
+		rgb(INK_BLUE_ON_DARK)
 			.map((v, i) => Math.round(rgb(ground)[i] + (v - rgb(ground)[i]) * a).toString(16).padStart(2, "0"))
 			.join("")
 			.toUpperCase();
-	return { chevron, back: mix(fade[2]), mid: mix(fade[1]), front: EMBER };
+	return { chevron, back: mix(fade[2]), mid: mix(fade[1]), front: INK_BLUE_ON_DARK };
 }

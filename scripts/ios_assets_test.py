@@ -53,12 +53,13 @@ class IconTest(unittest.TestCase):
 
     def test_the_launch_logo_is_the_lockup_on_the_canvas_in_each_theme(self):
         light, dark = ios_assets.canvas_colours(open(ios_assets.CSS).read())
-        for name, canvas in (("dine-logo.svg", light), ("dine-logo-white.svg", dark)):
+        # The front cursor: Ink blue on the light canvas, the light Ink blue on the dark one (web/src/brand-mark.ts).
+        for name, canvas, cursor in (("dine-logo.svg", light, "#1D3A6B"), ("dine-logo-white.svg", dark, "#8FB3E8")):
             w, h, rgb = ios_assets.launch_logo(os.path.join(BRAND, name), canvas)
             corner = rgb[:3]
             self.assertEqual(corner, bytes(ios_assets._hex(canvas)), name)
             pixels = {rgb[i : i + 3] for i in range(0, len(rgb), 3)}
-            self.assertIn(bytes(ios_assets._hex("#FF6B3D")), pixels, f"{name}: the front cursor")
+            self.assertIn(bytes(ios_assets._hex(cursor)), pixels, f"{name}: the front cursor")
 
     def test_the_checked_in_assets_are_the_generators(self):
         self.assertEqual(ios_assets.stale(), [], "run: python3 -I scripts/ios-assets.py")

@@ -2,21 +2,23 @@
 // them (scripts/brand-pngs.py), from the repo root:
 //   node web/tests/brand.mjs web/public
 // The mark is "Fleet" (src/brand-mark.ts): a prompt chevron and a stack of
-// three ember cursors. The wordmark is "dinery" in Be Vietnam Pro Bold
+// three Ink blue cursors. The wordmark is "dinery" in Be Vietnam Pro Bold
 // (src/brand-glyphs.ts). The logo is the two together; see docs/design/DESIGN.md, Brand.
 import { writeFileSync, mkdirSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { WORD, WORD_BOX } from "../src/brand-glyphs.ts";
-import { EMBER, FADE, FADE_HINTED, GROUND, MARK, MARK_16, MARK_32, MARK_BOX, markColours } from "../src/brand-mark.ts";
+import { FADE, FADE_HINTED, FADE_ON_DARK, GROUND, INK_BLUE, INK_BLUE_ON_DARK, MARK, MARK_16, MARK_32, MARK_BOX, markColours } from "../src/brand-mark.ts";
 
 const out = process.argv[2] ?? "web/public";
 const DARK_INK = GROUND; // the chevron and letters on light grounds
 const LIGHT_INK = "#FFFFFF"; // on dark grounds
 
 const svg = (box, body, label = true) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${box}"${label ? ' role="img" aria-label="dinery"' : ""}>${body}</svg>\n`;
-// On any ground: the faded cursors let it through.
-const mark = (ink) =>
-	`<path fill="${ink}" d="${MARK.chevron}"/><path fill="${EMBER}" fill-opacity="${FADE[2]}" d="${MARK.back}"/><path fill="${EMBER}" fill-opacity="${FADE[1]}" d="${MARK.mid}"/><path fill="${EMBER}" d="${MARK.front}"/>`;
+// On any ground: the faded cursors let it through. Ink blue on light grounds, the light Ink blue on dark ones.
+const mark = (ink) => {
+	const [blue, fade] = ink === LIGHT_INK ? [INK_BLUE_ON_DARK, FADE_ON_DARK] : [INK_BLUE, FADE];
+	return `<path fill="${ink}" d="${MARK.chevron}"/><path fill="${blue}" fill-opacity="${fade[2]}" d="${MARK.back}"/><path fill="${blue}" fill-opacity="${fade[1]}" d="${MARK.mid}"/><path fill="${blue}" d="${MARK.front}"/>`;
+};
 // On the near-black tile: solid colours only, which the icon renderers read.
 const solid = (paths, fade = FADE) => {
 	const c = markColours(GROUND, LIGHT_INK, fade);

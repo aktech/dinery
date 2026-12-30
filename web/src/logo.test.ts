@@ -40,9 +40,21 @@ test("the mark is as tall as the wordmark's d at every size", async () => {
 	}
 });
 
-test("the app's mark on its own is the icon: the fleet on its dark tile", async () => {
+test("the app's mark on its own is the icon: the fleet on its dark tile, its cursors the light Ink blue", async () => {
 	const html = await render("<Mark size={56} />");
 	assert.match(html, /width="56"/);
 	assert.match(html, /fill="#0B0B0C"/i);
-	assert.match(html, /fill="#FF6B3D"/i);
+	assert.match(html, /fill="#8FB3E8"/i);
+	assert.doesNotMatch(html, /#FF6B3D/i);
+});
+
+test("the logo's cursors are Ink blue at full, 55% and 28%", async () => {
+	const html = await render("<Logo height={24} />");
+	const attr = (tag: string, name: string) => new RegExp(`\\s${name}="([^"]+)"`).exec(tag)?.[1];
+	const cursors = [...html.matchAll(/<path\b[^>]*class="mk-[^>]*>/g)].map(([tag]) => [attr(tag, "class")?.slice(3), attr(tag, "fill")?.toUpperCase(), attr(tag, "fill-opacity") ?? "1"]);
+	assert.deepEqual(cursors, [
+		["back", "#1D3A6B", "0.28"],
+		["mid", "#1D3A6B", "0.55"],
+		["front", "#1D3A6B", "1"],
+	]);
 });

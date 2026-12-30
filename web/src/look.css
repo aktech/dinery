@@ -307,8 +307,8 @@
 	--sb-active-icon: var(--blue-tint-ink);
 }
 
-/* The logo: the official shapes with ink blue slabs, as web/public/brand/dine-logo-inkblue*.svg draws them
-   (scripts/brand-inkblue.py). */
+/* The logo's cursors in the page's theme: Ink blue on light, the light Ink blue on dark, as web/public/brand/dine-logo.svg
+   and dine-logo-white.svg draw them (src/brand-mark.ts). */
 :root:root {
 	--logo-ink: #0b0b0c;
 	--mk: #1d3a6b;
