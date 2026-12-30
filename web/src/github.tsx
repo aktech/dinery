@@ -282,7 +282,7 @@ export function GithubPage({ dine, list }: { dine: Dine; list: GhList }) {
 			{!data.loaded && data.feeds.length === 0 ? (
 				<span class="skeleton" style="height: 320px" />
 			) : data.feeds.length === 0 ? (
-				<div class="panel empty-panel nothing-yet">
+				<div class="panel empty-panel">
 					<GitHubMark size={20} />
 					<p class="hint">
 						No machine holds a GitHub token yet. <Link to={{ name: "config", section: "credentials" }}>Add one in Settings</Link>: dine then shows your pull requests here and what needs you. The token stays on the machine.

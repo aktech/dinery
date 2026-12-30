@@ -1,31 +1,13 @@
-// Each design direction's own pictures (look.tsx): what an empty page, the empty chat or the sign-in shows beside its
-// words, built from the real fleet.
+// Tactile's pictures (look.css): the agents page's counts and machines, and what an empty page and the sign-in show
+// beside their words, built from the real fleet.
 
 import { useEffect, useRef, useState } from "preact/hooks";
-import { MachineRoom } from "./look-iso";
 import { Glyph, Icon, KindTile, OsMark, type Tone } from "./ui";
-import { useLook } from "./look";
 import type { Dine, MachineState } from "./dine";
 import { agentRows, bucketOf, type Row } from "./model";
 import { isShell } from "./shells";
 import { bays, fitCells, tally, type Bay, type Cell } from "./look-bays";
 import type { Bucket } from "./route";
-
-// ---------- 1: Ember field ----------
-// A sandbox is drawn as the logo's own slab (22 by 44, radius 4): a tall block standing on its machine's shelf. Its
-// fill says its state: lit paper while it works, deep teal with a raised mark when it needs you, hollow when idle,
-// a dashed outline when stopped.
-
-const SW = 22;
-const SH = 44;
-const GAP = 8;
-
-const WORD: Record<Bucket, [string, string]> = {
-	needs: ["needs you", "need you"],
-	working: ["working", "working"],
-	idle: ["idle", "idle"],
-	stopped: ["stopped", "stopped"],
-};
 
 /** The agents the list counts (shells are not agents), each with its machine and state. */
 function fleet(dine: Dine) {
@@ -34,127 +16,13 @@ function fleet(dine: Dine) {
 	return { items, bays: bays(items, [...dine.states.values()].map((m) => m.machine)) };
 }
 
-/** The keys of sandboxes that started working since the last draw: they light once, never again until they stop. */
-function useLit(cells: Cell[]) {
-	const prev = useRef<Map<string, Bucket> | null>(null);
-	const lit = new Set<string>();
-	if (prev.current) for (const c of cells) if (c.b === "working" && prev.current.get(c.key) !== "working") lit.add(c.key);
-	useEffect(() => {
-		prev.current = new Map(cells.map((c) => [c.key, c.b]));
-	});
-	return lit;
-}
-
-function Slab({ x, y, b, lit, i = 0 }: { x: number; y: number; b: Bucket; lit?: boolean; i?: number }) {
-	return (
-		<g class={`slab s-${b}${lit ? " lit-now" : ""}`} transform={`translate(${x} ${y})`} style={{ "--i": i }}>
-			<rect class="slab-body" x="1" y="1" width={SW - 2} height={SH - 2} rx="4" />
-			{b === "working" && <rect class="slab-mark" x="6" y={SH - 11} width={SW - 12} height="3" rx="1.5" />}
-			{b === "needs" && (
-				<>
-					<rect class="slab-mark" x={SW / 2 - 1.5} y="10" width="3" height="14" rx="1.5" />
-					<rect class="slab-mark" x={SW / 2 - 1.5} y="28" width="3" height="3" rx="1.5" />
-				</>
-			)}
-		</g>
-	);
-}
-
-/** One machine: its sandboxes standing on a shelf, its name and count under it. */
-function Shelf({ bay, lit, from }: { bay: Bay; lit: Set<string>; from: number }) {
-	const n = Math.max(bay.cells.length, 1);
-	const w = n * SW + (n - 1) * GAP + 12;
-	return (
-		<figure class="shelf">
-			<svg viewBox={`0 0 ${w} ${SH + 10}`} width={w} height={SH + 10} aria-hidden="true">
-				{bay.cells.length === 0 && <rect class="slab-ghost" x="7" y="1" width={SW - 2} height={SH - 2} rx="4" />}
-				{bay.cells.map((c, i) => (
-					<Slab key={c.key} x={6 + i * (SW + GAP)} y={0} b={c.b} lit={lit.has(c.key)} i={from + i} />
-				))}
-				<rect class="shelf-base" x="0" y={SH + 3} width={w} height="5" rx="2.5" />
-			</svg>
-			<figcaption>
-				<b>{bay.name}</b> {bay.cells.length}
-			</figcaption>
-		</figure>
-	);
-}
-
-/** The counts under the headline, each beside its own small slab. */
-function Tally({ cells, cube }: { cells: Cell[]; cube?: boolean }) {
-	return (
-		<ul class="field-tally">
-			{tally(cells)
-				.filter(([, n]) => n > 0)
-				.map(([b, n]) => (
-					<li key={b} class={`t-${b}`}>
-						{cube ? (
-							<i class={`tally-cube c-${b}`} aria-hidden="true" />
-						) : (
-							<svg viewBox={`0 0 ${SW} ${SH}`} width="11" height="22" aria-hidden="true">
-								<Slab x={0} y={0} b={b} />
-							</svg>
-						)}
-						<b>{n}</b> {WORD[b][n === 1 ? 0 : 1]}
-					</li>
-				))}
-		</ul>
-	);
-}
-
-/** An empty sandbox, its door swung open, waiting on its machine's shelf. */
-function OpenSandbox({ machine }: { machine?: string }) {
-	return (
-		<figure class="open-box">
-			<svg viewBox="0 0 132 170" width="132" height="170" aria-hidden="true">
-				<rect class="slab-body" x="2" y="2" width="76" height="152" rx="12" />
-				<rect class="open-inside" x="14" y="14" width="52" height="128" rx="5" />
-				<path class="open-door" d="M66 14 L104 4 V152 L66 142 Z" />
-				<rect class="slab-mark" x="94" y="72" width="4" height="16" rx="2" />
-				<rect class="shelf-base" x="0" y="161" width="132" height="7" rx="3.5" />
-			</svg>
-			{machine && (
-				<figcaption>
-					<b>{machine}</b> 0
-				</figcaption>
-			)}
-		</figure>
-	);
-}
-
-/** The agents page's field: every machine's shelf, one sandbox per agent, lit by its state. */
-function FieldShelves({ dine, empty }: { dine: Dine; empty: boolean }) {
-	const f = fleet(dine);
-	const lit = useLit(f.items);
-	if (empty) return <OpenSandbox machine={f.bays.length === 1 ? f.bays[0].name : undefined} />;
-	let from = 0;
-	return (
-		<div class="field-art">
-			<Tally cells={f.items} />
-			<div class="shelves">
-				{f.bays.map((bay) => {
-					const s = <Shelf key={bay.id} bay={bay} lit={lit} from={from} />;
-					from += bay.cells.length;
-					return s;
-				})}
-			</div>
-		</div>
-	);
-}
-
-/** The picture a direction sets in the agents page's head, built from the real list. */
+/** The picture in the agents page's head, built from the real list: none while the fleet has no agents. */
 export function LookHero({ dine, empty }: { dine: Dine; empty: boolean }) {
-	const look = useLook();
-	if (look === 1) return <FieldShelves dine={dine} empty={empty} />;
-	if (look === 2) return <Room dine={dine} empty={empty} />;
-	if (look === 3) return empty ? <Moments machine={[...dine.states.values()][0]?.machine.name ?? "workstation"} /> : <Tally cells={fleet(dine).items} cube />;
-	if (look === 4 && !empty) return <Desk dine={dine} />;
-	return null;
+	return empty ? null : <Desk dine={dine} />;
 }
 
-// ---------- 4: Tactile ----------
-// Calm ink on paper. The counts are white cards with one big figure each; the machines are the one module set on a
-// warm ink panel, each agent a small cell: paper while it works, teal when it needs you, hollow when idle.
+// The counts are white cards with one big figure each; the machines are the one module set on a warm ink panel, each
+// agent a small cell: paper while it works, teal when it needs you, hollow when idle.
 
 const STATE: Record<Bucket, [string, Tone]> = {
 	needs: ["Needs you", "needs"],
@@ -259,7 +127,7 @@ function Machines({ states, bays: list }: { states: MachineState[]; bays: Bay[] 
 	);
 }
 
-// ---------- 3: Poster ----------
+// The sign-in's moments.
 
 const UBUNTU = { id: "ubuntu", like: ["debian"], name: "Ubuntu 24.04.1 LTS", version: "24.04", arch: "x86_64" };
 
@@ -313,101 +181,18 @@ function Moments({ machine }: { machine: string }) {
 	);
 }
 
-// ---------- 2: Machine room ----------
-
-/** The room under the headline: the counts, the machines, and on a phone their names (the drawing is too small for them). */
-function Room({ dine, empty }: { dine: Dine; empty: boolean }) {
-	const f = fleet(dine);
-	const lit = useLit(f.items);
-	return (
-		<div class={empty ? "room room-empty" : "room"}>
-			{!empty && <Tally cells={f.items} cube />}
-			<MachineRoom bays={f.bays} lit={lit} open={empty} big={empty} />
-			<p class="room-names">
-				{f.bays.map((b) => (
-					<span key={b.id}>
-						<b>{b.name}</b> {b.cells.length}
-					</span>
-				))}
-			</p>
-		</div>
-	);
-}
-
-/** The chat's head in a direction: the orchestrator's machine and the sandboxes on it. */
-export function LookChatHead({ dine, machine }: { dine: Dine; machine: { id: string; name: string } }) {
-	const look = useLook();
-	if (look === 4) return null;
-	if (look === 3)
-		return (
-			<header class="poster-chat">
-				<h1>{machine.name}</h1>
-			</header>
-		);
-	if (look !== 1 && look !== 2) return null;
-	const f = fleet(dine);
-	const bay = f.bays.find((b) => b.id === machine.id) ?? { id: machine.id, name: machine.name, cells: [] };
-	return (
-		<header class={look === 1 ? "field-chat" : "field-chat room-chat"}>
-			<div class="field-chat-words">
-				<h1>{machine.name}</h1>
-				<p>
-					Your orchestrator runs here, beside {bay.cells.length} {bay.cells.length === 1 ? "agent" : "agents"}.
-				</p>
-			</div>
-			{look === 1 ? <ChatShelf bay={bay} /> : <ChatRoom bay={bay} />}
-		</header>
-	);
-}
-
-function ChatRoom({ bay }: { bay: Bay }) {
-	const lit = useLit(bay.cells);
-	return <MachineRoom bays={[{ ...bay, name: "" }]} lit={lit} />;
-}
-
-function ChatShelf({ bay }: { bay: Bay }) {
-	const lit = useLit(bay.cells);
-	return <Shelf bay={bay} lit={lit} from={0} />;
-}
-
-/** What a direction shows beside the sign-in's steps. */
+/** What the empty agents page shows beside its words (the machines), and the sign-in beside its steps. */
 export function LookArt({ where, machine, machines }: { where: "empty" | "signin"; machine?: string; machines?: MachineState[] }) {
-	const look = useLook();
-	if (look === 4 && where === "empty" && machines?.length)
-		return <Machines states={machines} bays={machines.map((m) => ({ id: m.machine.id, name: m.machine.name, cells: [] }))} />;
-	if (where !== "signin") return null;
+	if (where === "empty")
+		return machines?.length ? <Machines states={machines} bays={machines.map((m) => ({ id: m.machine.id, name: m.machine.name, cells: [] }))} /> : null;
 	const name = machine ?? "your machine";
-	if (look === 4)
-		return (
-			<aside class="tx-signin" aria-hidden="true">
-				<p class="tx-signin-to">Signing in to</p>
-				<p class="tx-signin-name">{name}</p>
-				<div class="tx-panel">
-					<Moments machine={name} />
-				</div>
-			</aside>
-		);
-	if (look === 3)
-		return (
-			<aside class="field-signin poster-signin" aria-hidden="true">
-				<p class="field-signin-name" style={{ "--n": name.length }}>
-					{name}
-				</p>
-				<Moments machine={name} />
-			</aside>
-		);
 	return (
-		<aside class={look === 1 ? "field-signin" : "field-signin room-signin"} aria-hidden="true">
-			<p class="field-signin-to">Signing in to</p>
-			<p class="field-signin-name" style={{ "--n": name.length }}>
-				{name}
-			</p>
-			{look === 1 ? <OpenSandbox /> : <MachineRoom bays={[{ id: "m", name: "", cells: [] }]} lit={new Set()} open big />}
+		<aside class="tx-signin" aria-hidden="true">
+			<p class="tx-signin-to">Signing in to</p>
+			<p class="tx-signin-name">{name}</p>
+			<div class="tx-panel">
+				<Moments machine={name} />
+			</div>
 		</aside>
 	);
-}
-
-/** The empty chat's picture: none in these directions (the chat's head draws its machine). */
-export function LookDesk() {
-	return null;
 }

@@ -1,5 +1,5 @@
-// Direction 4's machines card (look-art.tsx Cells): every machine's agents sit on one line at any width, the ones that
-// do not fit counted as "+N", and nothing is clipped. On the demo data (?demo=agents&look=4) at 1440, 1024 and 390.
+// Tactile's machines card (look-art.tsx Cells): every machine's agents sit on one line at any width, the ones that
+// do not fit counted as "+N", and nothing is clipped. On the demo data (?demo=agents) at 1440, 1024 and 390.
 // The count of a machine with 30 agents is checked in src/look-bays.test.ts (fitCells).
 // Usage: node tactile-cells.mjs <base-url>
 import { chromium } from "playwright";
@@ -14,7 +14,7 @@ const check = (ok, msg) => {
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 for (const width of [1440, 1024, 390]) {
 	const p = await browser.newPage({ viewport: { width, height: 900 } });
-	await p.goto(`${base}/?demo=agents&look=4`);
+	await p.goto(`${base}/?demo=agents`);
 	await p.locator(".app").waitFor();
 	await p.waitForTimeout(800);
 	const rows = await p.evaluate(() =>

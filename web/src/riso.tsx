@@ -1,12 +1,11 @@
-// The app's own icons: every sidebar row, header tool and settings section. One set for every direction: the app's
-// Lucide icons (ui.tsx), one stroke width, in the colour of the text they sit in.
+// The app's own icons: every sidebar row, header tool and settings section: the app's Lucide icons (ui.tsx), one
+// stroke width, in the colour of the text they sit in.
 
 import type { JSX } from "preact";
 import { Menu, PanelLeft } from "lucide-preact";
 import type { SectionId } from "./settings-sections";
 import { GitHubMark } from "./logos/marks";
 import { Icon } from "./ui";
-import { LookDesk } from "./look-art";
 
 type P = { size?: number };
 type C = (p: P) => JSX.Element;
@@ -57,6 +56,3 @@ export const RISO_SECTION: Record<SectionId, C> = {
 	voice: Riso.voice,
 	appearance: Riso.palette,
 };
-
-/** The empty chat's picture: the direction's own (look-art.tsx). */
-export const RisoDesk = LookDesk;

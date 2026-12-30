@@ -300,7 +300,7 @@ export function CallsPage({ dine }: { dine: Dine }) {
 						</ol>
 					</div>
 				) : (
-					<p class="hint nothing-yet">No calls yet. Ask an agent to book a table or ring a business for you.</p>
+					<p class="hint">No calls yet. Ask an agent to book a table or ring a business for you.</p>
 				)
 			) : (
 				<span class="skeleton" style="height: 240px" />

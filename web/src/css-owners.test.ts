@@ -57,6 +57,9 @@ test("a class in the allowlist may be styled by the sheets it names, and only th
 const SHARED: Record<string, { sheets: string[]; why: string }> = {
 	"ag-table": { sheets: ["styles.css", "motion.css"], why: "rows that leave are laid over the list as they go: the list is their containing block" },
 	"dock-tabs": { sheets: ["styles.css", "motion.css"], why: "the underline that slides to the chosen tab is the tab row's ::after" },
+	"arts-tile": { sheets: ["artifacts-page.css", "riso.css"], why: "riso.css draws one face for every tile (a machine's OS, an artifact's kind, a workflow) over each page's own sizing" },
+	"fleet-title": { sheets: ["riso.css", "styles.css"], why: "riso.css sets every title's weight for its face, Gabarito, which the weight tokens do not name" },
+	"def-icon": { sheets: ["riso.css", "workflows.css"], why: "riso.css draws one face for every tile (a machine's OS, an artifact's kind, a workflow) over each page's own sizing" },
 };
 
 test("no class is styled by two stylesheets under web/src", () => {

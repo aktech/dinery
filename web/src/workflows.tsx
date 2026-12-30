@@ -183,7 +183,7 @@ export function WorkflowsPage({ dine }: { dine: Dine }) {
 			<Failed error={data.error} />
 			{!data.loaded && <span class="skeleton" style="height: 160px" />}
 			{data.loaded && data.defs.length === 0 && !data.error && (
-				<div class="panel empty-panel nothing-yet">
+				<div class="panel empty-panel">
 					<Icon.layers size={20} />
 					<p class="hint">No workflows yet.</p>
 				</div>

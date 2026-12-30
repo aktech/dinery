@@ -103,7 +103,7 @@ const app = await esbuild.build({
 	minify: true,
 	sourcemap: false,
 	outdir: "dist",
-	loader: { ".woff2": "file", ".woff": "file", ".wasm": "file", ".svg": "file" },
+	loader: { ".woff2": "file", ".woff": "file", ".wasm": "file" },
 	assetNames: "assets/[name]-[hash]",
 	jsx: "automatic",
 	jsxImportSource: "preact",

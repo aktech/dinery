@@ -106,10 +106,8 @@ import { ListVitals } from "./vitals-view";
 import { Dictate } from "./dictate-field";
 import { installRemoteImages } from "./markdown";
 import { Riso } from "./riso";
-import { LookBar, gradDemo, useLook } from "./look";
 import { LookArt, LookHero } from "./look-art";
-import { GradBar } from "./grad";
-// Last, so the art direction overrides every sheet before it, and the design directions override that.
+// Last, so the type and paper tokens override every sheet before them, and Tactile overrides those.
 import "./riso.css";
 import "./look.css";
 
@@ -648,7 +646,7 @@ function Shell({ dine, bulk, leaving, view, active, palette, setPalette, selecte
 						</button>
 					</span>
 				</header>
-				<div class="shell-body" data-view={view.name}>
+				<div class="shell-body">
 					<div class="page" key={`${active.kind}:${selected ? selected.machine + selected.agent : ""}`}>
 						{children}
 					</div>
@@ -1265,7 +1263,6 @@ const DEMO_QUERY = typeof location !== "undefined" && demoScenario() ? (new URLS
 /** First run: the machine's line is drawn, and its first stop is waiting. */
 function Empty({ onNew, machines }: { onNew: () => void; machines: MachineState[] }) {
 	const one = machines.length === 1 ? machines[0].machine.name : null;
-	const look = useLook();
 	return (
 		<section class="empty-line nothing-yet">
 			<div class="empty-map" aria-hidden="true">
@@ -1285,7 +1282,7 @@ function Empty({ onNew, machines }: { onNew: () => void; machines: MachineState[
 				</Button>
 				<div class="hero-or">
 					<span>Or from a terminal on {one ?? "any machine"}</span>
-					<Command text={`dine new https://github.com/owner/repo --agent claude "fix the failing test"`} shortcut={look === 4} />
+					<Command text={`dine new https://github.com/owner/repo --agent claude "fix the failing test"`} shortcut />
 				</div>
 			</div>
 			<LookArt where="empty" machine={one ?? undefined} machines={machines} />
@@ -1409,8 +1406,6 @@ function Root() {
 			<App dine={dine} />
 			<UpdateBar />
 			<Toasts />
-			{gradDemo && <GradBar />}
-			<LookBar />
 		</>
 	);
 }

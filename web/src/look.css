@@ -1,1480 +1,79 @@
-/* The design directions (look.tsx), over every sheet before them. data-look picks one; data-scheme is the resolved
-   theme, so each dark rule is written once.
+/* Tactile, the app's design, over every sheet before it (main.tsx imports it last).
+   Near-black on a flat off-white: no grain, no wash. One blue family, Ink blue #1d3a6b, is the only colour: a light
+   tint for the feature card and the current nav item, the mid blue for links, focus and agents that need you.
+   Actions are black pills; other controls are white chips with a hairline and a crisp edge under them, so they look
+   pressable and go down when pressed; shortcuts are drawn as real keys. Heavy, tight headlines over friendly body
+   text; big figures with small units on soft grey tiles. */
 
-   1 Floating sheets: the approved ember to teal wash fills the window under one even grain; the sidebar and the page
-     float on it as two large sheets (white, or warm ink in the dark) with one even margin; one big calm headline per
-     page; the ember pill is the one action colour.
-   2 Live chips: the sheets of 1, and real dine moments as small floating cards where a page is empty.
-   3 Prompt: flat paper and ink with the same grain, no wash; every page opens on a command line. */
-
-/* The ember's tokens before the page's script sets the chosen shade's (ember.ts derives every one of them). */
-:root {
-	--ember: #ff6b3d;
-	--ember-rgb: 255 107 61;
-	--ember-on: #2a241b;
-	--ember-hover: #ff8259;
-	--ember-soft: #f6cdb9;
-	--ember-text: #a33c17;
-	--ember-glow: #ff9670;
-	--ember-lit: #ff8964;
-	--ember-deep: #d65a33;
+/* The blue's tokens. --blue-text and --blue-deep hold 4.5:1 on the page, the cards, the tiles and the tint
+   (tactile-tokens.test.ts); the ember's and the accent's tokens follow the blue, so nothing orange is left. */
+:root:root {
+	--blue: #1d3a6b;
+	--blue-rgb: 29 58 107;
+	--blue-on: #ffffff;
+	--blue-hover: #1a335e;
+	--blue-text: #1d3a6b;
+	--blue-tint: #b3bdca;
+	--blue-tint-ink: #111111;
+	--blue-deep: #1d3867;
+	--ember: var(--blue);
+	--ember-rgb: var(--blue-rgb);
+	--ember-on: var(--blue-on);
+	--ember-hover: var(--blue-hover);
+	--ember-soft: var(--blue-tint);
+	--ember-text: var(--blue-text);
+	--ember-glow: var(--blue-text);
+	--ember-lit: #4a6189;
+	--ember-deep: var(--blue-deep);
+	--accent: var(--blue);
+	--accent-hover: var(--blue-hover);
+	--accent-ink: var(--blue-on);
+	--accent-soft: var(--blue-tint);
+	--accent-text: var(--blue-text);
 }
 
-/* ---------- The switcher ---------- */
-
-.look-bar {
-	position: fixed;
-	z-index: 9000;
-	left: calc(20px + var(--safe-l, 0px));
-	bottom: calc(20px + var(--safe-b, 0px));
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	max-width: calc(100vw - 40px);
-	padding: 4px;
-	border: 1px solid var(--line-strong);
-	border-radius: 999px;
-	background: var(--surface);
-	box-shadow: 0 8px 24px -10px rgb(42 36 27 / 0.35);
-	color: var(--ink);
-	font: 400 13px/1.3 var(--font-sans);
-}
-
-.look-bar {
-	flex-direction: column;
-	align-items: stretch;
-	border-radius: 18px;
-}
-
-.look-row {
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: 2px;
-}
-
-.look-shade {
-	border-top: 1px solid var(--line);
-}
-
-.look-swatch {
-	display: inline-block;
-	width: 12px;
-	height: 12px;
-	margin-right: 6px;
-	border-radius: 3px;
-	background: var(--ember);
-	box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.2);
-	vertical-align: -1px;
-}
-
-.look-name {
-	min-width: 0;
-	padding: 0 6px;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-
-.look-name b {
-	font-weight: 600;
-}
-
-.look-rule {
-	display: none;
-}
-
-.look-step {
-	display: grid;
-	flex: none;
-	place-items: center;
-	width: 30px;
-	height: 30px;
-	padding: 0;
-	border: 0;
-	border-radius: 999px;
-	background: transparent;
-	color: inherit;
-	cursor: pointer;
-	transition: background-color 160ms ease;
-}
-
-.look-step svg {
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 1.75;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-.look-step:hover {
-	background: var(--hover);
-}
-
-.look-step:focus-visible {
-	outline: 2px solid var(--focus);
-	outline-offset: 1px;
-}
-
-/* A phone: across the foot of the screen, a finger's width per arrow. */
-@media (max-width: 760px) {
-	.look-bar {
-		left: calc(12px + var(--safe-l, 0px));
-		right: calc(12px + var(--safe-r, 0px));
-		bottom: calc(12px + var(--safe-b, 0px));
-		justify-content: space-between;
-		max-width: none;
-	}
-
-	.look-name {
-		text-align: center;
-	}
-
-	.look-step {
-		width: 44px;
-		height: 40px;
+@media (prefers-color-scheme: dark) {
+	:root:root:not([data-theme="light"]) {
+		--blue-text: #7da0dc;
+		--blue-tint: #141c28;
+		--blue-tint-ink: #f2f2ef;
+		--blue-deep: #759bda;
 	}
 }
 
-/* ---------- 1: Ember field ----------
-   One rule places colour: the top of every page is a solid ember field holding the page's subject, drawn from its
-   real data in warm ink; everything under it is paper; the sidebar is warm ink. The headline is set huge in ink on
-   the field. A sandbox is drawn as the logo's own slab standing on its machine's shelf. */
-:root[data-look="1"] {
-	--fi: #2a241b;
-	--fp: #fbf6ec;
-	--teal-deep: #0b5357;
-	--paper: #efe8da;
-	--ink-field: #2a241b;
-	--r: 8px;
-	--canvas: var(--paper);
-	--surface: var(--paper);
-	--card: #f6f1e7;
-	--surface-2: #e8e0d0;
-	--surface-3: #ded4c1;
-	--field: #f6f1e7;
-	--line: #d3c8b4;
-	--line-strong: #a99c85;
-	--hover: rgb(42 36 27 / 0.06);
-	--shadow-1: none;
-	--grain-k: 0.4;
-	--ink-2: #40382c;
-	--ink-3: #4f4739;
-	--ink-4: #5a5143;
-	--sb-bg: var(--ink-field);
-	--sb-edge: var(--ink-field);
-	--sb-row: rgb(239 232 218 / 0.07);
-	--sb-active: rgb(239 232 218 / 0.1);
-	--sb-text: #d9d0bf;
-	--sb-strong: #efe8da;
-	--sb-label: #b7ac98;
-	--sb-icon: #d9d0bf;
-	--sb-muted: #d9d0bf;
-	--sb-guide: rgb(239 232 218 / 0.14);
-	--sb-active-ink: #efe8da;
-	--sb-active-icon: #efe8da;
-}
-
-:root[data-look="1"]:not([data-scheme="dark"]) {
-	--needs: #774500;
-}
-
-:root[data-look="1"][data-scheme="dark"] {
-	--paper: #211c15;
-	--ink-field: #15110c;
-	--card: #2a241b;
-	--field: #2a241b;
-	--surface-2: #2e281f;
-	--surface-3: #3d352a;
-	--line: #463d31;
-	--line-strong: #6a5e4d;
-	--hover: rgb(239 232 218 / 0.06);
-	--ink: #efe8da;
-	--ink-2: #ddd4c4;
-	--ink-3: #c2b7a4;
-	--ink-4: #ada18d;
-}
-
-/* Flat grounds: paper under the page, ink under the sidebar (the phone's drawer included). */
-:root[data-look="1"] :is(body, .app, .shell-body) {
-	background: var(--paper);
-}
-
-:root[data-look="1"] :is(.side, #side-nav) {
-	border: 0;
-	background: var(--ink-field);
-	color: var(--sb-text);
-	--logo-ink: #ffffff;
-	--ink: #efe8da;
-	--ink-2: #d9d0bf;
-	--ink-3: #b7ac98;
-	--hover: rgb(239 232 218 / 0.07);
-	--line: rgb(239 232 218 / 0.14);
-}
-
-:root[data-look="1"] #side-nav .side-item {
-	border-radius: var(--r);
-	color: var(--sb-text);
-}
-
-:root[data-look="1"] #side-nav .side-item:hover {
-	background: var(--sb-row);
-	color: #efe8da;
-}
-
-/* The chosen row: an ember bar at its edge, the colour of the field it opens. */
-:root[data-look="1"] #side-nav .side-main .side-item.active {
-	position: relative;
-	background: var(--sb-active);
-	box-shadow: inset 4px 0 0 var(--ember);
-	color: #efe8da;
-	font-weight: 600;
-}
-
-:root[data-look="1"] #side-nav .side-label {
-	color: var(--sb-label);
-}
-
-:root[data-look="1"] #side-nav .fleet-card {
-	border: 1px solid rgb(239 232 218 / 0.16);
-	border-radius: var(--r);
-	background: transparent;
-	box-shadow: none;
-	color: #efe8da;
-}
-
-:root[data-look="1"] #side-nav .fleet-card:hover {
-	background: var(--sb-row);
-}
-
-:root[data-look="1"] #side-nav .fleet-sub {
-	color: #c9bfad;
-}
-
-:root[data-look="1"] #side-nav .side-foot {
-	box-shadow: none;
-}
-
-/* On the field, words and drawings take the colour that reads on the shade (ink, or white on the deep ones). */
-:root[data-look="1"] :is(.main > .page-head, .field-chat, .field-signin, .page-bar, header.top) {
-	--fi: var(--ember-on);
-}
-
-/* The bars at the top are the field's own top edge. */
-:root[data-look="1"] :is(.page-bar, header.top) {
-	border-bottom: 0;
-	border-radius: 0;
-	background: var(--ember);
-	backdrop-filter: none;
-	color: var(--fi);
-	--ink: var(--fi);
-	--ink-2: var(--fi);
-	--ink-3: var(--fi);
-	--ink-4: var(--fi);
-	--hover: rgb(42 36 27 / 0.1);
-	--logo-ink: var(--fi);
-}
-
-:root[data-look="1"] .page-bar .bar-search {
-	border: 0;
-	background: var(--fp);
-	color: #2a241b;
-	--ink: #2a241b;
-	--ink-2: #40382c;
-	--ink-3: #40382c;
-}
-
-/* The bell's count: paper on ink, ringed in the field's ember, in both themes. */
-:root[data-look="1"] :is(.page-bar, header.top) .bell-count {
-	background: #2a241b;
-	color: #fbf6ec;
-	box-shadow: 0 0 0 2px var(--ember);
-}
-
-/* The one action colour on both grounds: an ink button with paper words. */
-:root[data-look="1"] .btn-primary {
-	border-color: #2a241b;
-	border-radius: var(--r);
-	background: #2a241b;
-	color: #fbf6ec;
-	transition: transform 160ms ease, background-color 160ms ease;
-}
-
-:root[data-look="1"] .btn-primary:hover {
-	background: #000;
-}
-
-:root[data-look="1"] .btn-primary:active {
-	transform: translateY(1px);
-}
-
-:root[data-look="1"][data-scheme="dark"] .main .btn-primary {
-	border-color: #fbf6ec;
-	background: #fbf6ec;
-	color: #2a241b;
-}
-
-:root[data-look="1"][data-scheme="dark"] .main .btn-primary:hover {
-	background: #fff;
-}
-
-/* The field: the page's head, bled to the window's edges, about two fifths of a desktop's height. */
-:root[data-look="1"] .page-frame {
-	overflow-x: clip;
-}
-
-:root[data-look="1"] .main > .page-head {
-	position: relative;
-	isolation: isolate;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	justify-content: space-between;
-	gap: 24px 40px;
-	min-height: calc(40vh - 60px);
-	margin-bottom: 36px;
-	padding: 12px 0 36px;
-	color: var(--fi);
-	--ink: var(--fi);
-}
-
-:root[data-look="1"] .main > .page-head::before {
-	content: "";
-	position: absolute;
-	z-index: -1;
-	inset: -80px -100vw 0;
-	background: var(--ember);
-}
-
-:root[data-look="1"] .main > .page-head h1 {
-	margin: 0;
-	color: var(--fi);
-	font-size: clamp(64px, 11.5vw, 176px);
-	font-weight: 800;
-	line-height: 0.86;
-	letter-spacing: -0.05em;
-}
-
-:root[data-look="1"] .main > .page-head .head-text {
-	align-self: flex-start;
-}
-
-/* The shelves: one per machine, one slab per agent. */
-.field-art {
-	display: flex;
-	flex: 1 1 100%;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	justify-content: space-between;
-	gap: 24px 48px;
-}
-
-.field-tally {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 8px 22px;
-	margin: 0;
-	padding: 0;
-	list-style: none;
-	color: var(--fi);
-	font-size: 18px;
-	font-weight: 600;
-}
-
-.field-tally li {
-	display: inline-flex;
-	align-items: center;
-	gap: 8px;
-}
-
-.field-tally b {
-	font-size: 18px;
-	font-weight: 800;
-	font-variant-numeric: tabular-nums;
-}
-
-.shelves {
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	gap: 20px 36px;
-}
-
-.shelf {
-	margin: 0;
-}
-
-.shelf svg,
-.open-box svg {
-	display: block;
-	overflow: visible;
-}
-
-.shelf figcaption,
-.open-box figcaption {
-	margin-top: 8px;
-	color: var(--fi);
-	font-size: 15px;
-	font-weight: 500;
-	font-variant-numeric: tabular-nums;
-}
-
-.shelf figcaption b,
-.open-box figcaption b {
-	font-weight: 700;
-}
-
-.slab-body {
-	fill: none;
-	stroke: var(--fi);
-	stroke-width: 2;
-}
-
-.slab-mark,
-.shelf-base {
-	fill: var(--fi);
-}
-
-.s-working .slab-body {
-	fill: var(--fp);
-}
-
-.s-working .slab-mark {
-	fill: #2a241b;
-}
-
-.s-needs .slab-body {
-	fill: var(--teal-deep);
-}
-
-.s-needs .slab-mark {
-	fill: var(--fp);
-}
-
-.s-stopped .slab-body {
-	stroke-dasharray: 3 3;
-	stroke-opacity: 0.6;
-}
-
-.slab-ghost {
-	fill: none;
-	stroke: var(--fi);
-	stroke-width: 2;
-	stroke-dasharray: 3 3;
-	stroke-opacity: 0.5;
-}
-
-/* The sandboxes stand up once as the page arrives, a beat apart; one that starts working lights once. */
-.shelf .slab > * {
-	transform-box: fill-box;
-	transform-origin: 50% 100%;
-	animation: slab-in 420ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-	animation-delay: calc(var(--i, 0) * 14ms);
-}
-
-.shelf .slab.lit-now .slab-body {
-	animation: slab-lit 900ms ease-out both;
-}
-
-@keyframes slab-in {
-	from {
-		opacity: 0;
-		transform: scaleY(0.4);
-	}
-}
-
-@keyframes slab-lit {
-	from {
-		fill: #ffffff;
-		stroke-width: 5;
-	}
-}
-
-/* An empty page: one sandbox with its door open, waiting. */
-.open-box .slab-body {
-	stroke-width: 3;
-}
-
-.open-inside {
-	fill: var(--fi);
-}
-
-.open-door {
-	fill: var(--fp);
-	stroke: var(--fi);
-	stroke-width: 3;
-	stroke-linejoin: round;
-}
-
-.open-box svg {
-	width: clamp(104px, 13vw, 176px);
-	height: auto;
-}
-
-.field-signin .open-box svg {
-	width: clamp(120px, 17vw, 248px);
-}
-
-.field-chat .shelf figcaption {
-	display: none;
-}
-
-.open-box .slab-mark {
-	fill: var(--fi);
-}
-
-:root[data-look="1"] .empty-map {
-	display: none;
-}
-
-:root[data-look="1"] .empty-line {
-	padding-top: 8px;
-}
-
-:root[data-look="1"] .empty-line .empty-copy h2 {
-	font-size: clamp(32px, 4vw, 48px);
-	font-weight: 800;
-	letter-spacing: -0.03em;
-	line-height: 1.02;
-}
-
-/* The chat: a shorter field with the orchestrator's machine. */
-.field-chat {
-	display: flex;
-	flex: none;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	justify-content: space-between;
-	gap: 16px 40px;
-	padding: 20px 40px 28px;
-	background: var(--ember);
-	color: var(--fi);
-}
-
-.field-chat h1 {
-	margin: 0;
-	color: var(--fi);
-	font-size: clamp(52px, 7vw, 112px);
-	font-weight: 800;
-	line-height: 0.86;
-	letter-spacing: -0.05em;
-}
-
-.field-chat p {
-	margin: 12px 0 0;
-	font-size: 17px;
-	font-weight: 500;
-}
-
-/* Sign-in: the field takes the left half (the top on a phone): the machine signed in to, and a sandbox waiting. */
-:root:is([data-look="1"], [data-look="2"]) .signin-screen {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	align-items: stretch;
-	min-height: 100dvh;
-	padding: 0;
-	background: var(--paper);
-}
-
-.field-signin {
-	container-type: inline-size;
-	grid-row: 1;
-	grid-column: 1;
-	display: flex;
-	flex-direction: column;
-	justify-content: flex-end;
-	gap: 0;
-	padding: 56px;
-	background: var(--ember);
-	color: var(--fi);
-}
-
-.field-signin .open-box {
-	order: -1;
-	margin-bottom: auto;
-}
-
-.field-signin-to {
-	margin: 0;
-	font-size: 22px;
-	font-weight: 600;
-}
-
-.field-signin-name {
-	margin: 0;
-	/* As large as the name fits on one line: Gabarito 800 sets about 0.42em a letter. */
-	font-size: min(168px, calc(100cqi / (var(--n, 11) * 0.42)));
-	font-weight: 800;
-	line-height: 0.9;
-	letter-spacing: -0.05em;
-	white-space: nowrap;
-}
-
-:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate-stage {
-	grid-row: 1;
-	grid-column: 2;
-	align-self: center;
-	justify-self: center;
-	padding: 48px 32px;
-}
-
-:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate {
-	border-radius: var(--r);
-	background: var(--card);
-}
-
-:root[data-look="1"] .signin-screen .plate-rule {
-	background: var(--ember);
-	height: 6px;
-}
-
-:root:is([data-look="1"], [data-look="2"]) .signin-screen h1 {
-	font-size: 44px;
-	font-weight: 800;
-	letter-spacing: -0.03em;
-	line-height: 1;
-}
-
-:root[data-look="1"] :is(.ag-table, .tbl-search, .ag-arrange, .segmented, .plate, .chat-bubble) {
-	border-radius: var(--r);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.shelf .slab > *,
-	.shelf .slab.lit-now .slab-body {
-		animation: none;
-	}
-}
-
-/* A desktop: the switcher sits in the sidebar's foot. */
-@media (min-width: 761px) {
-	:root[data-look="1"] #side-nav {
-		padding-bottom: 112px;
-	}
-
-	:root[data-look="1"] .look-bar {
-		left: 14px;
-		bottom: 14px;
-		width: 212px;
-		justify-content: space-between;
-		border-color: rgb(239 232 218 / 0.2);
-		background: var(--ink-field);
-		color: #efe8da;
-		box-shadow: none;
-	}
-}
-
-/* A phone: the field under the bar, the headline on two lines, the shelves smaller. */
-@media (max-width: 760px) {
-	:root[data-look="1"] .shell-body .page-head > .head-text > h1 {
-		display: block;
-	}
-
-	:root[data-look="1"] .main > .page-head {
-		min-height: 0;
-		padding: 8px 0 24px;
-		margin-bottom: 20px;
-	}
-
-	:root[data-look="1"] .main > .page-head::before {
-		top: -12px;
-	}
-
-	:root[data-look="1"] .main > .page-head h1 {
-		font-size: 76px;
-	}
-
-	.field-tally {
-		gap: 6px 16px;
-		font-size: 16px;
-	}
-
-	.shelves {
-		gap: 14px 22px;
-	}
-
-	.shelf svg {
-		width: auto;
-		height: 32px;
-	}
-
-	.field-chat {
-		padding: 12px 16px 18px;
-	}
-
-	.field-chat h1 {
-		font-size: 52px;
-	}
-
-	.field-chat p {
-		font-size: 15px;
-	}
-
-	:root:is([data-look="1"], [data-look="2"]) .signin-screen {
-		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: auto auto;
-	}
-
-	.field-signin {
-		min-height: 40vh;
-		padding: calc(24px + var(--safe-t, 0px)) 20px 24px;
-	}
-
-
-
-	:root:is([data-look="1"], [data-look="2"]) .signin-screen .plate-stage {
-		grid-row: 2;
-		grid-column: 1;
-		padding: 24px 16px 96px;
-	}
-
-	:root[data-look="1"] .app {
-		padding-bottom: 112px;
-	}
+:root:root[data-theme="dark"] {
+	--blue-text: #7da0dc;
+	--blue-tint: #141c28;
+	--blue-tint-ink: #f2f2ef;
+	--blue-deep: #759bda;
 }
 
 /* ---------- Every direction ---------- */
-
 /* Counts are UI numbers: the text face with even figures, never the code font, and no smaller than the nav. */
-:root[data-look] #side-nav .side-item > b.m-num,
-:root[data-look] #side-nav .side-main .side-item > b {
+:root:root #side-nav .side-item > b.m-num,
+:root:root #side-nav .side-main .side-item > b {
 	font-family: var(--font-sans);
 	font-size: 14px;
 	font-variant-numeric: tabular-nums;
 }
 
-:root[data-look] :is(.m-num, .segmented b) {
+:root:root :is(.m-num, .segmented b) {
 	font-family: var(--font-sans);
 	font-variant-numeric: tabular-nums;
 }
 
 /* A machine's meter fills in the brand's ember when it is fine; the warning and danger colours stay. */
-:root[data-look] .meter-fill.ok {
+:root:root .meter-fill.ok {
 	background: var(--ember);
 }
 
 /* The quiet buttons answer the pointer too. */
-:root[data-look] :is(.icon-btn, .btn-quiet, .btn-danger):hover {
+:root:root :is(.icon-btn, .btn-quiet, .btn-danger):hover {
 	background-color: var(--hover);
 }
 
-:root[data-look] :is(.icon-btn, .btn-quiet, .btn-danger) {
+:root:root :is(.icon-btn, .btn-quiet, .btn-danger) {
 	transition: background-color 160ms ease, color 160ms ease;
-}
-
-/* ---------- 2: Machine room ----------
-   One rule places colour: light only comes from inside the machine room, drawn on warm ink at the top of every page.
-   Ember where work is live (a working agent, a call leaving with its real key), teal where dine holds something (an
-   agent waiting on you, a call on its way to the gate). Paper below and in the sidebar; one small radius. */
-:root[data-look="2"] {
-	--room: #1f1a14;
-	--fi: #efe8da;
-	--fp: #2a241b;
-	--teal: #00838a;
-	--teal-lit: #2fb5b0;
-	--paper: #efe8da;
-	--r: 4px;
-	--canvas: var(--paper);
-	--surface: var(--paper);
-	--card: #f6f1e7;
-	--surface-2: #e8e0d0;
-	--surface-3: #ded4c1;
-	--field: #f6f1e7;
-	--line: #d3c8b4;
-	--line-strong: #a99c85;
-	--hover: rgb(42 36 27 / 0.06);
-	--shadow-1: none;
-	--grain-k: 0.4;
-	--ink-2: #40382c;
-	--ink-3: #4f4739;
-	--ink-4: #5a5143;
-	--needs: #774500;
-}
-
-:root[data-look="2"][data-scheme="dark"] {
-	--room: #120f0b;
-	--paper: #211c15;
-	--card: #2a241b;
-	--field: #2a241b;
-	--surface-2: #2e281f;
-	--surface-3: #3d352a;
-	--line: #463d31;
-	--line-strong: #6a5e4d;
-	--hover: rgb(239 232 218 / 0.06);
-	--ink: #efe8da;
-	--ink-2: #ddd4c4;
-	--ink-3: #c2b7a4;
-	--ink-4: #ada18d;
-	--needs: #f0b44c;
-}
-
-:root[data-look="2"] :is(body, .app, .shell-body) {
-	background: var(--paper);
-}
-
-:root[data-look="2"] :is(.side, #side-nav) {
-	border: 0;
-	border-right: 1px solid var(--line);
-	background: var(--card);
-}
-
-:root[data-look="2"] #side-nav .side-item {
-	border-radius: var(--r);
-}
-
-/* The chosen row: a small lit cell beside it, as the room draws a working agent. */
-:root[data-look="2"] #side-nav .side-main .side-item.active {
-	background: var(--surface-2);
-	box-shadow: inset 3px 0 0 var(--ember);
-	font-weight: 600;
-}
-
-:root[data-look="2"] #side-nav .fleet-card {
-	border: 1px solid var(--line);
-	border-radius: var(--r);
-	background: transparent;
-	box-shadow: none;
-}
-
-:root[data-look="2"] #side-nav .side-foot {
-	box-shadow: none;
-}
-
-/* The bars at the top are the room's ceiling. */
-:root[data-look="2"] :is(.page-bar, header.top) {
-	border-bottom: 0;
-	border-radius: 0;
-	background: var(--room);
-	backdrop-filter: none;
-	color: var(--fi);
-	--ink: var(--fi);
-	--ink-2: #ddd4c4;
-	--ink-3: #ddd4c4;
-	--ink-4: #ddd4c4;
-	--hover: rgb(239 232 218 / 0.1);
-	--logo-ink: #ffffff;
-	--surface: var(--room);
-}
-
-:root[data-look="2"] .page-bar .bar-search {
-	border: 1px solid rgb(239 232 218 / 0.22);
-	background: rgb(239 232 218 / 0.06);
-	color: var(--fi);
-}
-
-:root[data-look="2"] :is(.page-bar, header.top) .bell-count {
-	background: var(--ember);
-	color: var(--ember-on);
-	box-shadow: 0 0 0 2px var(--room);
-}
-
-/* The action colour: ember with ink words, on the room and on paper. */
-:root[data-look="2"] .btn-primary {
-	border-color: var(--ember);
-	border-radius: var(--r);
-	background: var(--ember);
-	color: var(--ember-on);
-	transition: transform 160ms ease, background-color 160ms ease;
-}
-
-:root[data-look="2"] .btn-primary:hover {
-	background: var(--ember-hover);
-}
-
-:root[data-look="2"] .btn-primary:active {
-	transform: translateY(1px);
-}
-
-:root[data-look="2"] :is(.ag-table, .tbl-search, .ag-arrange, .segmented, .plate, .chat-bubble, .btn) {
-	border-radius: var(--r);
-}
-
-/* The room: the page's head on warm ink, bled to the window's edges. */
-:root[data-look="2"] .page-frame {
-	overflow-x: clip;
-}
-
-:root[data-look="2"] .main > .page-head {
-	position: relative;
-	isolation: isolate;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: flex-end;
-	justify-content: space-between;
-	gap: 16px 40px;
-	margin-bottom: 36px;
-	padding: 12px 0 28px;
-	color: var(--fi);
-	--ink: var(--fi);
-}
-
-:root[data-look="2"] .main > .page-head::before {
-	content: "";
-	position: absolute;
-	z-index: -1;
-	inset: -80px -100vw 0;
-	background: var(--room);
-}
-
-:root[data-look="2"] .main > .page-head h1 {
-	margin: 0;
-	color: var(--fi);
-	font-size: clamp(64px, 10vw, 150px);
-	font-weight: 800;
-	line-height: 0.88;
-	letter-spacing: -0.05em;
-}
-
-.room {
-	display: flex;
-	flex: 1 1 100%;
-	flex-direction: column;
-	gap: 12px;
-}
-
-.room .field-tally {
-	color: var(--fi);
-}
-
-.room-empty {
-	flex: 0 1 auto;
-}
-
-.room-empty .iso-room {
-	width: min(100%, 560px);
-}
-
-.room-empty .room-names {
-	display: none;
-}
-
-.iso-room .iso-host {
-	font-size: 15px;
-}
-
-.room-signin .iso-room {
-	width: min(100%, 560px) !important;
-}
-
-.tally-cube {
-	width: 12px;
-	height: 12px;
-	border-radius: 2px;
-}
-
-.iso-room {
-	display: block;
-	max-width: 100%;
-	height: auto;
-	overflow: visible;
-}
-
-.iso-room polygon,
-.iso-room rect,
-.iso-room circle {
-	stroke-linejoin: round;
-}
-
-.iso-box .f-t {
-	fill: #3b332a;
-}
-
-.iso-box .f-r {
-	fill: #2f2820;
-}
-
-.iso-box .f-l {
-	fill: #28221b;
-}
-
-.iso-box polygon,
-.iso-cell polygon {
-	stroke: rgb(239 232 218 / 0.3);
-	stroke-width: 1;
-}
-
-.iso-cell.c-working .f-t,
-.tally-cube.c-working {
-	background: var(--ember-lit);
-	fill: var(--ember-lit);
-}
-
-.iso-cell.c-working .f-r {
-	fill: var(--ember);
-}
-
-.iso-cell.c-working .f-l {
-	fill: var(--ember-deep);
-}
-
-.iso-cell.c-needs .f-t,
-.tally-cube.c-needs {
-	background: #2fb5b0;
-	fill: #2fb5b0;
-}
-
-.iso-cell.c-needs .f-r {
-	fill: #00838a;
-}
-
-.iso-cell.c-needs .f-l {
-	fill: #006a70;
-}
-
-.iso-cell.c-idle .f-t,
-.tally-cube.c-idle {
-	background: #5a4f42;
-	fill: #5a4f42;
-}
-
-.iso-cell.c-idle .f-r {
-	fill: #4a4136;
-}
-
-.iso-cell.c-idle .f-l {
-	fill: #3e362d;
-}
-
-.iso-cell.c-stopped polygon {
-	fill: none;
-	stroke-dasharray: 2 3;
-}
-
-.tally-cube.c-stopped {
-	box-shadow: inset 0 0 0 1.5px currentColor;
-}
-
-.iso-slot polygon {
-	fill: none;
-	stroke: rgb(239 232 218 / 0.6);
-	stroke-width: 1.5;
-	stroke-dasharray: 3 3;
-}
-
-.iso-slot.open polygon {
-	fill: rgb(var(--ember-rgb) / 0.2);
-	stroke: var(--ember);
-	stroke-dasharray: none;
-}
-
-.iso-calls polyline {
-	fill: none;
-	stroke: #2fb5b0;
-	stroke-width: 2;
-	stroke-dasharray: 2 5;
-	stroke-linecap: round;
-	stroke-linejoin: round;
-}
-
-.iso-out {
-	stroke: var(--ember);
-	stroke-width: 3;
-	stroke-linecap: round;
-}
-
-.iso-arrow,
-.iso-key circle,
-.iso-key rect {
-	fill: var(--ember);
-}
-
-.iso-key .iso-key-hole {
-	fill: var(--room);
-}
-
-.iso-gate .f-t {
-	fill: #fbf6ec;
-}
-
-.iso-gate .f-r {
-	fill: #e4dac7;
-}
-
-.iso-gate .f-l {
-	fill: #c9bca4;
-}
-
-.iso-label {
-	fill: #efe8da;
-	font: 500 15px/1 var(--font-sans);
-	font-variant-numeric: tabular-nums;
-}
-
-.iso-name {
-	font-weight: 700;
-}
-
-.iso-host {
-	fill: var(--ember-glow);
-	font-weight: 600;
-}
-
-.room-names {
-	display: none;
-	flex-wrap: wrap;
-	gap: 4px 16px;
-	margin: 0;
-	color: var(--fi);
-	font-size: 15px;
-}
-
-.room-names b {
-	font-weight: 700;
-}
-
-/* The cells rise once as the page arrives; one that starts working lights once; the calls draw once to the gate. */
-.iso-cell {
-	animation: cell-in 380ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-.iso-cell.lit-now polygon {
-	animation: cell-lit 900ms ease-out both;
-}
-
-.iso-calls polyline {
-	stroke-dashoffset: 0;
-	animation: calls-in 900ms ease-out both 200ms;
-}
-
-@keyframes cell-in {
-	from {
-		opacity: 0;
-		transform: translateY(-8px);
-	}
-}
-
-@keyframes cell-lit {
-	from {
-		fill: #ffffff;
-	}
-}
-
-@keyframes calls-in {
-	from {
-		opacity: 0;
-	}
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.iso-cell,
-	.iso-cell.lit-now polygon,
-	.iso-calls polyline {
-		animation: none;
-	}
-}
-
-/* An empty page and the chat: the room's head carries the drawing; the old line map steps aside. */
-:root[data-look="2"] .empty-map {
-	display: none;
-}
-
-:root[data-look="2"] .empty-line .empty-copy h2 {
-	font-size: clamp(32px, 4vw, 48px);
-	font-weight: 800;
-	letter-spacing: -0.03em;
-	line-height: 1.02;
-}
-
-.room-chat {
-	background: var(--room);
-	color: var(--fi);
-}
-
-.room-chat h1 {
-	color: var(--fi);
-}
-
-.room-chat .iso-room {
-	width: auto;
-	max-height: 150px;
-}
-
-.room-signin {
-	background: var(--room);
-	color: var(--fi);
-}
-
-.room-signin .iso-room {
-	order: -1;
-	width: min(100%, 420px);
-	margin-bottom: auto;
-}
-
-:root[data-look="2"] .signin-screen .plate-rule {
-	background: var(--ember);
-	height: 6px;
-}
-
-/* A desktop: the switcher in the sidebar's foot. */
-@media (min-width: 761px) {
-	:root[data-look="2"] #side-nav {
-		padding-bottom: 112px;
-	}
-
-	:root[data-look="2"] .look-bar {
-		left: 14px;
-		bottom: 14px;
-		width: 212px;
-		justify-content: space-between;
-		border-radius: var(--r);
-		box-shadow: none;
-	}
-}
-
-/* A phone: the headline on its own, the room under it, the machines named in words. */
-@media (max-width: 760px) {
-	:root[data-look="2"] .shell-body .page-head > .head-text > h1 {
-		display: block;
-	}
-
-	:root[data-look="2"] .main > .page-head {
-		padding: 8px 0 20px;
-		margin-bottom: 20px;
-	}
-
-	:root[data-look="2"] .main > .page-head h1 {
-		font-size: 72px;
-	}
-
-	.room-names {
-		display: flex;
-	}
-
-	:root[data-look="2"] .look-bar {
-		border-radius: var(--r);
-	}
-
-	:root[data-look="2"] .app {
-		padding-bottom: 112px;
-	}
-}
-
-/* ---------- 3: Poster ----------
-   One rule places colour: the approved ember to teal wash fills the window, fully saturated, under the one grain;
-   warm ink frames it (the sidebar and the bar); everything to read sits on square paper cards. The page's title is
-   set over the wash like a poster, so large that the cards below cut it off. */
-:root[data-look="3"] {
-	--wash: linear-gradient(100deg, var(--ember) 8%, color-mix(in oklab, var(--ember) 50%, #00838a) 52%, #00838a 96%);
-	--fi: #2a241b;
-	--fp: #fbf6ec;
-	--paper: #efe8da;
-	--ink-field: #2a241b;
-	--r: 2px;
-	--canvas: var(--paper);
-	--surface: var(--fp);
-	--card: var(--fp);
-	--surface-2: #ece4d5;
-	--surface-3: #ded4c1;
-	--field: #f6f1e7;
-	--line: #d3c8b4;
-	--line-strong: #a99c85;
-	--hover: rgb(42 36 27 / 0.06);
-	--shadow-1: none;
-	--grain-k: 0.45;
-	--ink-2: #40382c;
-	--ink-3: #4f4739;
-	--ink-4: #4f4739;
-	--needs: #774500;
-	--sb-bg: var(--ink-field);
-	--sb-row: rgb(239 232 218 / 0.07);
-	--sb-active: rgb(239 232 218 / 0.1);
-	--sb-text: #d9d0bf;
-	--sb-label: #b7ac98;
-	--sb-edge: var(--ink-field);
-	--sb-strong: #efe8da;
-	--sb-icon: #d9d0bf;
-	--sb-muted: #d9d0bf;
-	--sb-guide: rgb(239 232 218 / 0.14);
-	--sb-active-ink: #efe8da;
-	--sb-active-icon: #efe8da;
-}
-
-:root[data-look="3"][data-scheme="dark"] {
-	--wash: linear-gradient(100deg, color-mix(in oklab, var(--ember) 72%, #000) 8%, color-mix(in oklab, color-mix(in oklab, var(--ember) 50%, #00838a) 72%, #000) 52%, color-mix(in oklab, #00838a 72%, #000) 96%);
-	--fi: #efe8da;
-	--fp: #2a241b;
-	--paper: #211c15;
-	--ink-field: #15110c;
-	--surface-2: #332c22;
-	--surface-3: #3d352a;
-	--field: #231e17;
-	--line: #463d31;
-	--line-strong: #6a5e4d;
-	--hover: rgb(239 232 218 / 0.06);
-	--ink: #efe8da;
-	--ink-2: #ddd4c4;
-	--ink-3: #c2b7a4;
-	--ink-4: #ada18d;
-	--needs: #f0b44c;
-}
-
-/* The ink frame and the poster inside it. */
-:root[data-look="3"] :is(body, .app) {
-	background: var(--ink-field);
-}
-
-:root[data-look="3"] .shell-body,
-:root[data-look="3"] .signin-screen {
-	background: var(--wash) fixed;
-}
-
-:root[data-look="3"] :is(.side, #side-nav) {
-	border: 0;
-	background: var(--ink-field);
-	color: var(--sb-text);
-	--logo-ink: #ffffff;
-	--ink: #efe8da;
-	--ink-2: #d9d0bf;
-	--ink-3: #b7ac98;
-	--hover: rgb(239 232 218 / 0.07);
-	--line: rgb(239 232 218 / 0.14);
-}
-
-:root[data-look="3"] #side-nav .side-item {
-	border-radius: var(--r);
-	color: var(--sb-text);
-}
-
-:root[data-look="3"] #side-nav .side-item:hover {
-	background: var(--sb-row);
-	color: #efe8da;
-}
-
-:root[data-look="3"] #side-nav .side-main .side-item.active {
-	background: var(--sb-active);
-	box-shadow: inset 4px 0 0 var(--ember);
-	color: #efe8da;
-	font-weight: 600;
-}
-
-:root[data-look="3"] #side-nav .side-label {
-	color: var(--sb-label);
-}
-
-:root[data-look="3"] #side-nav .fleet-card {
-	border: 1px solid rgb(239 232 218 / 0.16);
-	border-radius: var(--r);
-	background: transparent;
-	box-shadow: none;
-	color: #efe8da;
-}
-
-:root[data-look="3"] #side-nav .fleet-sub {
-	color: #c9bfad;
-}
-
-:root[data-look="3"] #side-nav .side-foot {
-	box-shadow: none;
-}
-
-:root[data-look="3"] :is(.page-bar, header.top) {
-	border-bottom: 0;
-	border-radius: 0;
-	background: var(--ink-field);
-	backdrop-filter: none;
-	color: #efe8da;
-	--ink: #efe8da;
-	--ink-2: #ddd4c4;
-	--ink-3: #ddd4c4;
-	--ink-4: #ddd4c4;
-	--hover: rgb(239 232 218 / 0.1);
-	--logo-ink: #ffffff;
-	--surface: var(--ink-field);
-}
-
-:root[data-look="3"] .page-bar .bar-search {
-	border: 1px solid rgb(239 232 218 / 0.22);
-	background: rgb(239 232 218 / 0.06);
-}
-
-:root[data-look="3"] :is(.page-bar, header.top) .bell-count {
-	background: var(--ember);
-	color: var(--ember-on);
-	box-shadow: 0 0 0 2px var(--ink-field);
-}
-
-:root[data-look="3"] .btn-primary {
-	border-color: var(--ember);
-	border-radius: var(--r);
-	background: var(--ember);
-	color: var(--ember-on);
-	transition: transform 160ms ease, background-color 160ms ease;
-}
-
-:root[data-look="3"] .btn-primary:hover {
-	background: var(--ember-hover);
-}
-
-:root[data-look="3"] .btn-primary:active {
-	transform: translateY(1px);
-}
-
-:root[data-look="3"] :is(.btn, .tbl-search, .ag-arrange, .segmented, .plate, .chat-bubble, .code, .bar-search) {
-	border-radius: var(--r);
-}
-
-/* The title: set over the wash, cut off by the cards that come after it. */
-:root[data-look="3"] .page-frame {
-	overflow-x: clip;
-}
-
-:root[data-look="3"] .main > .page-head {
-	position: relative;
-	z-index: 0;
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: 0;
-	margin: 0;
-	padding: 24px 0 0;
-}
-
-:root[data-look="3"] .main > .page-head h1 {
-	margin: 0 0 -0.3em;
-	color: var(--fi);
-	font-size: clamp(96px, 14vw, 200px);
-	font-weight: 900;
-	line-height: 0.9;
-	letter-spacing: -0.055em;
-	white-space: nowrap;
-}
-
-/* Everything after the title stands on it. */
-:root[data-look="3"] .main > :not(.page-head) {
-	position: relative;
-	z-index: 1;
-}
-
-/* The counts, on paper chips at the title's foot. */
-:root[data-look="3"] .page-head .field-tally {
-	position: relative;
-	z-index: 2;
-	order: -1;
-	margin-bottom: 12px;
-	color: var(--fi);
-}
-
-:root[data-look="3"] .page-head .field-tally li {
-	padding: 6px 12px;
-	border-radius: var(--r);
-	background: var(--fp);
-}
-
-:root[data-look="3"] .page-head .field-tally b {
-	font-size: 18px;
-}
-
-/* The toolbar and table together make one paper card. */
-:root[data-look="3"] .ag-toolbar {
-	margin: 0;
-	padding: 16px 20px;
-	border-radius: var(--r) var(--r) 0 0;
-	background: var(--card);
-}
-
-:root[data-look="3"] .ag-table {
-	border-radius: 0 0 var(--r) var(--r);
-	background: var(--card);
 }
 
 /* An empty page: the moments in a strict grid of four paper cards under the title, then the page's words on one. */
@@ -1483,11 +82,6 @@
 	grid-template-columns: repeat(4, minmax(0, 1fr));
 	gap: 12px;
 	width: 100%;
-}
-
-:root[data-look="3"] .page-head .moments {
-	position: relative;
-	z-index: 1;
 }
 
 .mo {
@@ -1544,155 +138,19 @@
 	color: #1f6b4f;
 }
 
-:root[data-scheme="dark"] .mo-ok {
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) .mo-ok {
+		color: #7fd1a8;
+	}
+}
+
+:root[data-theme="dark"] .mo-ok {
 	color: #7fd1a8;
-}
-
-:root[data-look="3"] .empty-map {
-	display: none;
-}
-
-:root[data-look="3"] .empty-line {
-	margin-top: 12px;
-	padding: 32px;
-	border-radius: var(--r);
-	background: var(--card);
-}
-
-:root[data-look="3"] .empty-line .empty-copy h2 {
-	font-size: clamp(32px, 4vw, 48px);
-	font-weight: 800;
-	letter-spacing: -0.03em;
-	line-height: 1.02;
-}
-
-/* The chat: the machine's name over the wash, cut off by the conversation's card. */
-.poster-chat {
-	flex: none;
-	height: 112px;
-	overflow: hidden;
-	padding: 8px 24px 0;
-}
-
-.poster-chat h1 {
-	margin: 0;
-	color: var(--fi);
-	font-size: 160px;
-	font-weight: 900;
-	line-height: 0.9;
-	letter-spacing: -0.055em;
-	white-space: nowrap;
-}
-
-:root[data-look="3"] main.chat > :is(.chat-scroll, .chat-welcome, .chat-dock) {
-	margin-inline: 24px;
-	background: var(--card);
-}
-
-:root[data-look="3"] main.chat > .chat-dock {
-	margin-bottom: 24px;
-}
-
-/* Sign-in: the wash with the machine's name and the moments on the left, the steps on a card on the right. */
-:root[data-look="3"] .signin-screen {
-	display: grid;
-	grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-	align-items: stretch;
-	min-height: 100dvh;
-	padding: 0;
-}
-
-.poster-signin {
-	display: flex;
-	flex-direction: column;
-	justify-content: center;
-	gap: 0;
-	padding: 56px;
-	background: transparent;
-	color: var(--fi);
-}
-
-.poster-signin .field-signin-name {
-	position: relative;
-	z-index: 0;
-	margin-bottom: -0.3em;
-	font-size: min(168px, calc(100cqi / (var(--n, 11) * 0.47)));
-	font-weight: 900;
-}
-
-.poster-signin .moments {
-	position: relative;
-	z-index: 1;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-:root[data-look="3"] .signin-screen .plate-stage {
-	grid-row: 1;
-	grid-column: 2;
-	align-self: center;
-	justify-self: center;
-	padding: 48px 32px;
-}
-
-:root[data-look="3"] .signin-screen .plate {
-	border-radius: var(--r);
-	background: var(--card);
-}
-
-:root[data-look="3"] .signin-code {
-	border-radius: var(--r);
-	background: var(--surface-2);
-}
-
-:root[data-look="3"] .signin-screen .plate-rule {
-	height: 6px;
-	background: var(--ember);
-}
-
-:root[data-look="3"] .signin-screen h1 {
-	font-size: 44px;
-	font-weight: 800;
-	letter-spacing: -0.03em;
-	line-height: 1;
-}
-
-:root[data-look="3"] .signin-screen .brand-logo,
-:root[data-look="3"] .signin-screen .plate-stage > svg {
-	--logo-ink: #ffffff;
-}
-
-/* A desktop: the switcher in the sidebar's foot. */
-@media (min-width: 761px) {
-	:root[data-look="3"] #side-nav {
-		padding-bottom: 112px;
-	}
-
-	:root[data-look="3"] .look-bar {
-		left: 14px;
-		bottom: 14px;
-		width: 212px;
-		border-color: rgb(239 232 218 / 0.2);
-		border-radius: var(--r);
-		background: var(--ink-field);
-		color: #efe8da;
-		box-shadow: none;
-	}
 }
 
 /* A phone: the title on two lines, the moments one under another. */
 @media (max-width: 760px) {
-	:root[data-look="3"] .shell-body .page-head > .head-text > h1 {
-		display: block;
-	}
-
-	:root[data-look="3"] .main > .page-head h1 {
-		font-size: 112px;
-		white-space: normal;
-		line-height: 0.82;
-	}
-
-	.moments,
-	.poster-signin .moments {
+	.moments {
 		grid-template-columns: minmax(0, 1fr);
 		gap: 8px;
 	}
@@ -1710,63 +168,9 @@
 	.mo {
 		grid-template-columns: auto minmax(0, 1fr) auto;
 	}
-
-	.poster-chat {
-		height: 64px;
-		padding: 4px 16px 0;
-	}
-
-	.poster-chat h1 {
-		font-size: 96px;
-	}
-
-	:root[data-look="3"] main.chat > :is(.chat-scroll, .chat-welcome, .chat-dock) {
-		margin-inline: 8px;
-	}
-
-	:root[data-look="3"] main.chat > .chat-dock {
-		margin-bottom: 8px;
-	}
-
-	:root[data-look="3"] .signin-screen {
-		grid-template-columns: minmax(0, 1fr);
-	}
-
-	.poster-signin {
-		padding: calc(24px + var(--safe-t, 0px)) 16px 0;
-	}
-
-	/* The code to type comes first on a phone: the moments stay on the desktop's poster. */
-	.poster-signin .moments {
-		display: none;
-	}
-
-	.poster-signin .field-signin-name {
-		margin-bottom: -0.1em;
-	}
-
-	:root[data-look="3"] .signin-screen .plate-stage {
-		grid-row: 2;
-		grid-column: 1;
-		padding: 16px 16px 120px;
-	}
-
-	:root[data-look="3"] .empty-line {
-		padding: 20px 16px;
-	}
-
-	:root[data-look="3"] .app {
-		padding-bottom: 112px;
-	}
 }
 
-/* ---------- 4: Tactile ----------
-   Near-black on a flat off-white: no grain, no wash. One blue family (blue.ts, its shade chosen like the ember's)
-   is the only colour: a light tint for the feature card and the current nav item, the mid blue for links, focus and
-   agents that need you. Actions are black pills; other controls are white chips with a hairline and a crisp edge
-   under them, so they look pressable and go down when pressed; shortcuts are drawn as real keys. Heavy, tight
-   headlines over friendly body text; big figures with small units on soft grey tiles. */
-:root[data-look="4"] {
+:root:root {
 	--paper: #fafaf7;
 	--card: #ffffff;
 	--tile: #f1f1ee;
@@ -1792,7 +196,6 @@
 	--ink-4: #66665f;
 	--focus: var(--blue-text);
 	--grain: none;
-	--grain-k: 0;
 	--needs: var(--blue-text);
 	--needs-mark: var(--blue);
 	--needs-mark-ink: var(--blue-on);
@@ -1808,7 +211,32 @@
 	--inset: inset 0 1px 2px rgb(17 17 17 / 0.06);
 }
 
-:root[data-look="4"][data-scheme="dark"] {
+@media (prefers-color-scheme: dark) {
+	:root:root:not([data-theme="light"]) {
+		--paper: #111111;
+		--card: #1a1a19;
+		--tile: #222220;
+		--chip: #222220;
+		--chip-edge: #000000;
+		--surface-2: #0b0b0b;
+		--surface-3: #2c2c2a;
+		--line: #2c2c2a;
+		--line-strong: #3f3f3c;
+		--hover: rgb(242 242 239 / 0.06);
+		--ink: #f2f2ef;
+		--ink-2: #d4d4cf;
+		--ink-3: #b3b3ad;
+		--ink-4: #a0a09a;
+		/* A deep blue would sink into the dark: marks take the blue that reads on it. */
+		--needs-mark: var(--blue-text);
+		--needs-mark-ink: #111111;
+		--card-shadow: inset 0 1px 0 rgb(242 242 239 / 0.03), 0 1px 0 rgb(0 0 0 / 0.4), 0 12px 30px -18px rgb(0 0 0 / 0.8);
+		--lift: inset 0 1px 0 rgb(242 242 239 / 0.06), 0 1px 0 var(--chip-edge), 0 2px 4px -2px rgb(0 0 0 / 0.6);
+		--inset: inset 0 1px 2px rgb(0 0 0 / 0.4);
+	}
+}
+
+:root:root[data-theme="dark"] {
 	--paper: #111111;
 	--card: #1a1a19;
 	--tile: #222220;
@@ -1832,8 +260,39 @@
 }
 
 /* The sidebar's own tokens follow the page's neutrals. */
-:root[data-look="4"],
-:root[data-look="4"][data-scheme="dark"] {
+:root:root {
+	--sb-bg: var(--paper);
+	--sb-edge: var(--line);
+	--sb-row: var(--hover);
+	--sb-active: var(--blue-tint);
+	--sb-text: var(--ink-2);
+	--sb-strong: var(--ink);
+	--sb-label: var(--ink-3);
+	--sb-icon: var(--ink-3);
+	--sb-muted: var(--ink-3);
+	--sb-guide: var(--line);
+	--sb-active-ink: var(--blue-tint-ink);
+	--sb-active-icon: var(--blue-tint-ink);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:root:not([data-theme="light"]) {
+		--sb-bg: var(--paper);
+		--sb-edge: var(--line);
+		--sb-row: var(--hover);
+		--sb-active: var(--blue-tint);
+		--sb-text: var(--ink-2);
+		--sb-strong: var(--ink);
+		--sb-label: var(--ink-3);
+		--sb-icon: var(--ink-3);
+		--sb-muted: var(--ink-3);
+		--sb-guide: var(--line);
+		--sb-active-ink: var(--blue-tint-ink);
+		--sb-active-icon: var(--blue-tint-ink);
+	}
+}
+
+:root:root[data-theme="dark"] {
 	--sb-bg: var(--paper);
 	--sb-edge: var(--line);
 	--sb-row: var(--hover);
@@ -1850,70 +309,69 @@
 
 /* The logo: the official shapes with ink blue slabs, as web/public/brand/dine-logo-inkblue*.svg draws them
    (scripts/brand-inkblue.py). */
-:root[data-look="4"] {
+:root:root {
 	--logo-ink: #0b0b0c;
 	--mk: #1d3a6b;
 	--mk-back: 0.28;
 	--mk-mid: 0.55;
 }
 
-:root[data-look="4"][data-scheme="dark"] {
+@media (prefers-color-scheme: dark) {
+	:root:root:not([data-theme="light"]) {
+		--logo-ink: #ffffff;
+		--mk: #8fb3e8;
+		--mk-back: 0.3;
+		--mk-mid: 0.6;
+	}
+}
+
+:root:root[data-theme="dark"] {
 	--logo-ink: #ffffff;
 	--mk: #8fb3e8;
 	--mk-back: 0.3;
 	--mk-mid: 0.6;
 }
 
-:root[data-look="4"] .brand-logo {
+:root:root .brand-logo {
 	color: var(--logo-ink);
 }
 
-:root[data-look="4"] .brand-mark-art :is(.mk-back, .mk-mid, .mk-front) {
+:root:root .brand-mark-art :is(.mk-back, .mk-mid, .mk-front) {
 	fill: var(--mk);
 }
 
-:root[data-look="4"] .brand-mark-art .mk-back {
+:root:root .brand-mark-art .mk-back {
 	fill-opacity: var(--mk-back);
 }
 
-:root[data-look="4"] .brand-mark-art .mk-mid {
+:root:root .brand-mark-art .mk-mid {
 	fill-opacity: var(--mk-mid);
 }
 
 /* Every page's headline: heavy and tight, as the agents page's. */
-:root[data-look="4"] .shell-body h1 {
+:root:root .shell-body h1 {
 	font-weight: 800;
 	line-height: 1;
 	letter-spacing: -0.035em;
 }
 
-:root[data-look="4"] .shell-body :is(.sched-head, .page-head, .settings-head) h1 {
+:root:root .shell-body :is(.sched-head, .page-head, .settings-head) h1 {
 	font-size: clamp(32px, 3.4vw, 48px);
 }
 
-/* No printed fields: the risograph halftones behind pages, the sidebar and the fleet card are off. */
-:root[data-look="4"] :is(.shell-body, #side-nav, .fleet-card)::before,
-:root[data-look="4"] .shell-body::after {
-	content: none;
-}
-
-/* Tiles (a workflow's, an artifact's kind, a machine's OS) are white chips, not misregistered prints. */
-:root[data-look="4"] :is(.host-tile.os, .arts-tile, .def-icon)::before {
-	content: none;
-}
-
-:root[data-look="4"] :is(.host-tile.os, .arts-tile, .def-icon)::after {
+/* Tiles (a workflow's, an artifact's kind, a machine's OS) are white chips. */
+:root:root :is(.host-tile.os, .arts-tile, .def-icon)::after {
 	border-radius: 12px;
 	background: var(--card);
 	box-shadow: inset 0 0 0 1px var(--line-strong), 0 1px 0 var(--chip-edge);
 }
 
-:root[data-look="4"] :is(.host-tile.os, .arts-tile, .def-icon) {
+:root:root :is(.host-tile.os, .arts-tile, .def-icon) {
 	color: var(--ink);
 }
 
 /* The terminal: neutral near-black, never the cool slate. */
-:root[data-look="4"] {
+:root:root {
 	--term: #111111;
 	--term-2: #191919;
 	--term-3: #222222;
@@ -1924,24 +382,19 @@
 	--term-seam: #3a3a37;
 }
 
-/* No grain and no wash: the page is flat. */
-:root[data-look="4"] body::after {
-	display: none;
-}
-
 /* One flat ground: the page and the sidebar are the same paper. */
-:root[data-look="4"] :is(body, .app, .shell-body) {
+:root:root :is(body, .app, .shell-body) {
 	background: var(--paper);
 }
 
-:root[data-look="4"] :is(.side, #side-nav) {
+:root:root :is(.side, #side-nav) {
 	border: 0;
 	border-right: 1px solid var(--line);
 	background: var(--paper);
 }
 
 /* Calm rows; the page you are on is a raised chip. */
-:root[data-look="4"] #side-nav .side-item {
+:root:root #side-nav .side-item {
 	border: 1px solid transparent;
 	border-radius: var(--r);
 	color: var(--ink-2);
@@ -1949,12 +402,12 @@
 	transition: background-color 160ms ease, color 160ms ease;
 }
 
-:root[data-look="4"] #side-nav .side-item:hover {
+:root:root #side-nav .side-item:hover {
 	background: var(--hover);
 	color: var(--ink);
 }
 
-:root[data-look="4"] #side-nav .side-main .side-item.active {
+:root:root #side-nav .side-main .side-item.active {
 	border-color: color-mix(in srgb, var(--blue) 40%, var(--blue-tint));
 	background: var(--blue-tint);
 	box-shadow: 0 1px 0 color-mix(in srgb, var(--blue) 45%, var(--blue-tint));
@@ -1967,47 +420,47 @@
 	--sb-icon: var(--blue-tint-ink);
 }
 
-:root[data-look="4"] #side-nav .side-label {
+:root:root #side-nav .side-label {
 	color: var(--ink-3);
 	font-weight: 500;
 }
 
-:root[data-look="4"] #side-nav .side-rule {
+:root:root #side-nav .side-rule {
 	border-color: var(--line);
 }
 
-:root[data-look="4"] #side-nav .fleet-card {
+:root:root #side-nav .fleet-card {
 	border: 1px solid var(--line);
 	border-radius: var(--r-card);
 	background: var(--card);
 	box-shadow: var(--card-shadow);
 }
 
-:root[data-look="4"] #side-nav .fleet-card {
+:root:root #side-nav .fleet-card {
 	transition: border-color 160ms ease;
 }
 
-:root[data-look="4"] #side-nav .fleet-card:hover {
+:root:root #side-nav .fleet-card:hover {
 	border-color: var(--line-strong);
 }
 
-:root[data-look="4"] #side-nav .fleet-dot {
+:root:root #side-nav .fleet-dot {
 	background: var(--needs-mark);
 }
 
-:root[data-look="4"] #side-nav .side-foot {
+:root:root #side-nav .side-foot {
 	box-shadow: none;
 }
 
 /* The bar: paper, a hairline under it, its controls raised. */
-:root[data-look="4"] :is(.page-bar, header.top) {
+:root:root :is(.page-bar, header.top) {
 	border-bottom: 1px solid var(--line);
 	border-radius: 0;
 	background: var(--paper);
 	backdrop-filter: none;
 }
 
-:root[data-look="4"] .page-bar .bar-search {
+:root:root .page-bar .bar-search {
 	border: 1px solid var(--line);
 	border-radius: var(--r);
 	background: var(--card);
@@ -2015,7 +468,7 @@
 	color: var(--ink-3);
 }
 
-:root[data-look="4"] :is(.page-bar, header.top) :is(.theme-btn, .bell-btn) {
+:root:root :is(.page-bar, header.top) :is(.theme-btn, .bell-btn) {
 	border: 1px solid var(--line-strong);
 	border-radius: var(--r);
 	background: var(--chip);
@@ -2023,14 +476,14 @@
 	color: var(--ink);
 }
 
-:root[data-look="4"] :is(.page-bar, header.top) .bell-count {
+:root:root :is(.page-bar, header.top) .bell-count {
 	background: var(--needs-mark);
 	color: var(--needs-mark-ink);
 	box-shadow: 0 0 0 2px var(--paper);
 }
 
 /* Keys drawn as keys: each its own cap with a bottom edge. */
-:root[data-look="4"] .kbd {
+:root:root .kbd {
 	gap: 3px;
 	min-width: 0;
 	height: auto;
@@ -2039,7 +492,7 @@
 	background: none;
 }
 
-:root[data-look="4"] .kbd > kbd {
+:root:root .kbd > kbd {
 	display: inline-grid;
 	place-items: center;
 	box-sizing: border-box;
@@ -2055,7 +508,7 @@
 }
 
 /* Buttons are chips: a light fill, a hairline, a crisp edge under them; pressed, they go down onto it. */
-:root[data-look="4"] .btn {
+:root:root .btn {
 	border: 1px solid var(--line-strong);
 	border-radius: var(--r);
 	background: var(--chip);
@@ -2065,87 +518,98 @@
 	transition: transform 140ms ease, box-shadow 140ms ease, background-color 160ms ease;
 }
 
-:root[data-look="4"] :is(.btn, .look-step):hover,
-:root[data-look="4"] :is(.page-bar, header.top) :is(.theme-btn, .bell-btn):hover {
+:root:root :is(.page-bar, header.top) :is(.theme-btn, .bell-btn):hover {
 	background: color-mix(in srgb, var(--chip), var(--ink) 5%);
 }
 
-:root[data-look="4"] .page-bar .bar-search {
+:root:root .page-bar .bar-search {
 	transition: border-color 160ms ease, background-color 160ms ease;
 }
 
-:root[data-look="4"] .page-bar .bar-search:hover {
+:root:root .page-bar .bar-search:hover {
 	border-color: var(--line-strong);
 }
 
-:root[data-look="4"] #side-nav .side-main .side-item.active:hover {
+:root:root #side-nav .side-main .side-item.active:hover {
 	background: color-mix(in srgb, var(--blue-tint), var(--blue-tint-ink) 6%);
 }
 
-:root[data-look="4"] .btn:active {
+:root:root .btn:active {
 	transform: translateY(1px);
 	box-shadow: 0 0 0 var(--chip-edge);
 }
 
-:root[data-look="4"] .btn:is(.btn-quiet, .card-act) {
+:root:root .btn:is(.btn-quiet, .card-act) {
 	border-color: transparent;
 	background: transparent;
 	box-shadow: none;
 }
 
-:root[data-look="4"] .btn:is(.btn-quiet, .card-act):hover {
+:root:root .btn:is(.btn-quiet, .card-act):hover {
 	background: var(--hover);
 }
 
 /* The one action colour. */
-:root[data-look="4"] .btn-primary {
+:root:root .btn-primary {
 	border-color: var(--ink);
 	background: var(--ink);
 	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 2px 0 #000, 0 4px 10px -4px rgb(17 17 17 / 0.45);
 	color: var(--paper);
 }
 
-:root[data-look="4"] .btn-primary:hover {
+:root:root .btn-primary:hover {
 	background: color-mix(in srgb, var(--ink) 86%, var(--paper));
 }
 
-:root[data-look="4"] .btn-primary:active {
+:root:root .btn-primary:active {
 	transform: translateY(2px);
 	box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16);
 }
 
-:root[data-look="4"][data-scheme="dark"] .btn-primary {
+@media (prefers-color-scheme: dark) {
+	:root:root:not([data-theme="light"]) .btn-primary {
+		box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.2), 0 2px 0 #8a8a84;
+	}
+}
+
+:root:root[data-theme="dark"] .btn-primary {
 	box-shadow: inset 0 -1px 0 rgb(0 0 0 / 0.2), 0 2px 0 #8a8a84;
 }
 
-:root[data-look="4"][data-scheme="dark"] .btn-primary:active {
+@media (prefers-color-scheme: dark) {
+	:root:root:not([data-theme="light"]) .btn-primary:active {
+		box-shadow: none;
+	}
+}
+
+:root:root[data-theme="dark"] .btn-primary:active {
 	box-shadow: none;
 }
 
-:root[data-look="4"] :is(.page-bar, header.top) .icon-btn:active {
+:root:root :is(.page-bar, header.top) .icon-btn:active {
 	transform: translateY(1px);
 	box-shadow: none;
 }
 
 /* Fields sit in the paper: an inset, never raised. */
-:root[data-look="4"] :is(.tbl-search, .input, .textarea, input[type="text"], input[type="search"]) {
+:root:root :is(.tbl-search, .input, .textarea, input[type="text"], input[type="search"]) {
 	border-color: var(--line);
 	border-radius: 12px;
 	background: var(--card);
 	box-shadow: var(--inset);
 }
 
-:root[data-look="4"] .tbl-search {
+:root:root .tbl-search {
 	border-radius: 999px;
 }
 
-:root[data-look="4"] .tbl-search input {
+:root:root .tbl-search input {
 	box-shadow: none;
 	background: transparent;
 }
 
 /* The page's headline: heavy and tight. */
-:root[data-look="4"] .main > .page-head h1 {
+:root:root .main > .page-head h1 {
 	color: var(--ink);
 	font-size: 52px;
 	font-weight: 800;
@@ -2153,16 +617,16 @@
 	letter-spacing: -0.035em;
 }
 
-:root[data-look="4"] .main > .page-head h1 > :is(svg, .host-avatar) {
+:root:root .main > .page-head h1 > :is(svg, .host-avatar) {
 	display: none;
 }
 
-:root[data-look="4"] .main > .page-head {
+:root:root .main > .page-head {
 	margin-bottom: 20px;
 }
 
 /* The tabs: a track pressed into the paper, the chosen one a raised chip in it. */
-:root[data-look="4"] .segmented {
+:root:root .segmented {
 	padding: 4px;
 	border: 1px solid var(--line);
 	border-radius: 999px;
@@ -2170,7 +634,7 @@
 	box-shadow: var(--card-shadow);
 }
 
-:root[data-look="4"] .segmented button {
+:root:root .segmented button {
 	height: 32px;
 	padding: 0 14px;
 	border-radius: 999px;
@@ -2178,43 +642,43 @@
 	font-weight: 500;
 }
 
-:root[data-look="4"] .segmented button:is([aria-checked="true"], [aria-pressed="true"]) {
+:root:root .segmented button:is([aria-checked="true"], [aria-pressed="true"]) {
 	color: var(--paper);
 	font-weight: 600;
 }
 
-:root[data-look="4"] :is(.segmented-thumb, .segmented:not(.measured) button[aria-checked="true"]) {
+:root:root :is(.segmented-thumb, .segmented:not(.measured) button[aria-checked="true"]) {
 	border-radius: 999px;
 	background: var(--ink);
 	box-shadow: 0 1px 2px rgb(17 17 17 / 0.25);
 }
 
-:root[data-look="4"] .segmented.pills {
+:root:root .segmented.pills {
 	gap: 2px;
 }
 
-:root[data-look="4"] .segmented.pills .segmented-thumb::after,
-:root[data-look="4"] .segmented.pills:not(.measured) button[aria-checked="true"]::after {
+:root:root .segmented.pills .segmented-thumb::after,
+:root:root .segmented.pills:not(.measured) button[aria-checked="true"]::after {
 	display: none;
 }
 
-:root[data-look="4"] .segmented.pills .tab-hover {
+:root:root .segmented.pills .tab-hover {
 	top: 4px;
 	border-radius: 999px;
 }
 
-:root[data-look="4"] .segmented.pills button b {
+:root:root .segmented.pills button b {
 	color: inherit;
 	font: 500 13px var(--font-sans);
 	font-variant-numeric: tabular-nums;
 }
 
-:root[data-look="4"] .ag-toolbar .segmented.pills {
+:root:root .ag-toolbar .segmented.pills {
 	flex: 0 1 auto;
 	margin: 0;
 }
 
-:root[data-look="4"] .ag-arrange {
+:root:root .ag-arrange {
 	padding: 3px;
 	border: 1px solid var(--line);
 	border-radius: 999px;
@@ -2222,31 +686,31 @@
 	box-shadow: var(--card-shadow);
 }
 
-:root[data-look="4"] .ag-arrange .icon-btn {
+:root:root .ag-arrange .icon-btn {
 	border-radius: 999px;
 }
 
-:root[data-look="4"] .ag-arrange .icon-btn[aria-pressed="true"] {
+:root:root .ag-arrange .icon-btn[aria-pressed="true"] {
 	background: var(--ink);
 	color: var(--paper);
 }
 
 /* Working is calm ink; colour is kept for agents that need you. Commands: flags in the blue, strings in ink. */
-:root[data-look="4"] .glyph.working {
+:root:root .glyph.working {
 	color: var(--ink-2);
 }
 
-:root[data-look="4"] .code .tok-str {
+:root:root .code .tok-str {
 	color: var(--ink-2);
 }
 
 /* Meters are calm ink: colour is kept for the action and for agents that need you. */
-:root[data-look="4"] .meter-fill.ok {
+:root:root .meter-fill.ok {
 	background: var(--ink-3);
 }
 
 /* The list: one white card on a hairline. */
-:root[data-look="4"] .ag-table {
+:root:root .ag-table {
 	overflow: hidden;
 	border: 1px solid var(--line);
 	border-radius: var(--r-card);
@@ -2254,7 +718,7 @@
 	box-shadow: var(--card-shadow);
 }
 
-:root[data-look="4"] :is(.plate, .chat-card, .dialog, .menu, .pal) {
+:root:root :is(.plate, .chat-card, .dialog, .menu, .pal) {
 	border-color: var(--line);
 	border-radius: var(--r-card);
 	background: var(--card);
@@ -2262,38 +726,38 @@
 }
 
 /* The rows on the card, the groups a soft band of paper between them, no rules between the columns. */
-:root[data-look="4"] .ag-table :is(.tbl-head, .ag-row) {
+:root:root .ag-table :is(.tbl-head, .ag-row) {
 	background: var(--card);
 	box-shadow: none;
 }
 
-:root[data-look="4"] .ag-table .ag-rows {
+:root:root .ag-table .ag-rows {
 	border: 0;
 	border-radius: 0;
 	background: var(--card);
 	box-shadow: none;
 }
 
-:root[data-look="4"] .ag-table .ag-row {
+:root:root .ag-table .ag-row {
 	border-radius: 0;
 	border-color: var(--line);
 }
 
-:root[data-look="4"] .ag-table .ag-row:hover {
+:root:root .ag-table .ag-row:hover {
 	background: color-mix(in srgb, var(--card), var(--ink) 3%);
 }
 
-:root[data-look="4"] .tbl-head {
+:root:root .tbl-head {
 	color: var(--ink-3);
 	font-size: 14px;
 	font-weight: 500;
 }
 
-:root[data-look="4"] :is(.tbl-head > span + span, .ag-table .ag-row-btn > * + *) {
+:root:root :is(.tbl-head > span + span, .ag-table .ag-row-btn > * + *) {
 	border-left: 0;
 }
 
-:root[data-look="4"] .ag-table .repo-title {
+:root:root .ag-table .repo-title {
 	background: color-mix(in srgb, var(--paper) 40%, var(--card));
 	color: var(--ink-2);
 }
@@ -2544,7 +1008,7 @@
 }
 
 /* ---- The empty agents page: one heavy headline, the action, the command as a card, the machine beside ---- */
-:root[data-look="4"] .main:has(.nothing-yet) > .page-head {
+:root:root .main:has(.nothing-yet) > .page-head {
 	position: absolute;
 	width: 1px;
 	height: 1px;
@@ -2553,15 +1017,15 @@
 	white-space: nowrap;
 }
 
-:root[data-look="4"] .main:has(.nothing-yet) > .page-head h1 {
+:root:root .main:has(.nothing-yet) > .page-head h1 {
 	white-space: nowrap;
 }
 
-:root[data-look="4"] .empty-map {
+:root:root .empty-map {
 	display: none;
 }
 
-:root[data-look="4"] .empty-line.nothing-yet {
+:root:root .empty-line.nothing-yet {
 	display: grid;
 	grid-template-columns: minmax(0, 1.25fr) minmax(300px, 400px);
 	align-items: start;
@@ -2569,7 +1033,7 @@
 	padding-top: 56px;
 }
 
-:root[data-look="4"] .empty-line .empty-copy {
+:root:root .empty-line .empty-copy {
 	display: flex;
 	flex-direction: column;
 	align-items: flex-start;
@@ -2577,11 +1041,11 @@
 	max-width: none;
 }
 
-:root[data-look="4"] .empty-line .empty-copy > * {
+:root:root .empty-line .empty-copy > * {
 	grid-column: auto;
 }
 
-:root[data-look="4"] .empty-line .empty-copy h2 {
+:root:root .empty-line .empty-copy h2 {
 	max-width: 14ch;
 	margin: 0 0 20px;
 	color: var(--ink);
@@ -2591,7 +1055,7 @@
 	letter-spacing: -0.035em;
 }
 
-:root[data-look="4"] .empty-line .empty-copy .lead {
+:root:root .empty-line .empty-copy .lead {
 	max-width: 36ch;
 	margin: 0 0 28px;
 	color: var(--ink-2);
@@ -2599,13 +1063,13 @@
 	line-height: 1.6;
 }
 
-:root[data-look="4"] .empty-line .btn-large {
+:root:root .empty-line .btn-large {
 	height: 48px;
 	padding: 0 20px;
 	font-size: 17px;
 }
 
-:root[data-look="4"] .empty-line .hero-or {
+:root:root .empty-line .hero-or {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
@@ -2614,25 +1078,25 @@
 	margin-top: 40px;
 }
 
-:root[data-look="4"] .empty-line .hero-or > span {
+:root:root .empty-line .hero-or > span {
 	color: var(--ink-3);
 	font-size: 15px;
 	font-weight: 500;
 }
 
-:root[data-look="4"] .empty-line .tx-panel {
+:root:root .empty-line .tx-panel {
 	margin-top: 8px;
 }
 
 /* The command as a card: the line in the code font, its copy button a chip with its keys. */
-:root[data-look="4"] .code {
+:root:root .code {
 	border: 1px solid var(--line);
 	border-radius: 18px;
 	background: var(--card);
 	box-shadow: var(--card-shadow);
 }
 
-:root[data-look="4"] .code.code-keys {
+:root:root .code.code-keys {
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
@@ -2640,7 +1104,7 @@
 	padding: 16px 16px 14px 18px;
 }
 
-:root[data-look="4"] .code.code-keys code {
+:root:root .code.code-keys code {
 	font-size: 14px;
 	line-height: 1.6;
 }
@@ -2660,27 +1124,27 @@
 }
 
 /* ---- The chat: the conversation on paper, its cards white, the composer a raised card ---- */
-:root[data-look="4"] .chat-own {
+:root:root .chat-own {
 	border: 1px solid var(--line);
 	border-radius: 16px 16px 6px 16px;
 	background: var(--card);
 	box-shadow: var(--card-shadow);
 }
 
-:root[data-look="4"] .chat-box {
+:root:root .chat-box {
 	border: 1px solid var(--line-strong);
 	border-radius: 16px;
 	background: var(--card);
 	box-shadow: var(--card-shadow);
 }
 
-:root[data-look="4"] .chat-box .textarea {
+:root:root .chat-box .textarea {
 	box-shadow: none;
 	background: transparent;
 }
 
 /* ---- Sign-in: the machine's name, heavy, and the moments on warm ink; the steps on a white card ---- */
-:root[data-look="4"] .signin-screen {
+:root:root .signin-screen {
 	display: grid;
 	grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
 	align-items: center;
@@ -2744,67 +1208,29 @@
 	color: var(--blue-text);
 }
 
-:root[data-look="4"] .signin-screen .plate-stage {
+:root:root .signin-screen .plate-stage {
 	grid-row: 1;
 	grid-column: 2;
 	justify-self: center;
 	padding: 48px 32px;
 }
 
-:root[data-look="4"] .signin-screen .plate-rule {
+:root:root .signin-screen .plate-rule {
 	display: none;
 }
 
-:root[data-look="4"] .signin-screen h1 {
+:root:root .signin-screen h1 {
 	font-size: 40px;
 	font-weight: 800;
 	letter-spacing: -0.03em;
 	line-height: 1;
 }
 
-:root[data-look="4"] .signin-code {
+:root:root .signin-code {
 	border: 1px solid var(--line);
 	border-radius: var(--r);
 	background: var(--surface-2);
 	box-shadow: var(--inset);
-}
-
-/* ---- The switcher: a raised card of chips ---- */
-:root[data-look="4"] .look-bar {
-	border: 1px solid var(--line);
-	border-radius: 24px;
-	background: var(--card);
-	box-shadow: 0 12px 30px -14px rgb(17 17 17 / 0.35);
-}
-
-:root[data-look="4"] .look-step {
-	border: 1px solid var(--line-strong);
-	border-radius: 999px;
-	background: var(--chip);
-	box-shadow: 0 1px 0 var(--chip-edge);
-	transition: transform 140ms ease, background-color 160ms ease;
-}
-
-:root[data-look="4"] .look-step:active {
-	transform: translateY(1px);
-	box-shadow: none;
-}
-
-:root[data-look="4"] .look-row + .look-row {
-	margin-top: 4px;
-	padding-top: 4px;
-}
-
-@media (min-width: 761px) {
-	:root[data-look="4"] #side-nav {
-		padding-bottom: 112px;
-	}
-
-	:root[data-look="4"] .look-bar {
-		left: 14px;
-		bottom: 14px;
-		width: 212px;
-	}
 }
 
 /* Beside the sidebar on a narrower window: the four counts in one row, the machines under them. */
@@ -2831,24 +1257,24 @@
 		font-size: 40px;
 	}
 
-	:root[data-look="4"] .empty-line.nothing-yet {
+	:root:root .empty-line.nothing-yet {
 		grid-template-columns: minmax(0, 1fr);
 		gap: 32px;
 		padding-top: 32px;
 	}
 
-	:root[data-look="4"] .empty-line .tx-panel {
+	:root:root .empty-line .tx-panel {
 		max-width: 520px;
 	}
 }
 
 /* A phone: the counts two by two, the machines under them; one column for the empty page and the sign-in. */
 @media (max-width: 760px) {
-	:root[data-look="4"] .shell-body .page-head > .head-text > h1 {
+	:root:root .shell-body .page-head > .head-text > h1 {
 		display: flex;
 	}
 
-	:root[data-look="4"] .main > .page-head h1 {
+	:root:root .main > .page-head h1 {
 		font-size: 40px;
 	}
 
@@ -2883,21 +1309,21 @@
 		display: none;
 	}
 
-	:root[data-look="4"] .empty-line.nothing-yet {
+	:root:root .empty-line.nothing-yet {
 		grid-template-columns: minmax(0, 1fr);
 		gap: 28px;
 		padding-top: 16px;
 	}
 
-	:root[data-look="4"] .empty-line .empty-copy h2 {
+	:root:root .empty-line .empty-copy h2 {
 		font-size: 40px;
 	}
 
-	:root[data-look="4"] .empty-line .empty-copy .lead {
+	:root:root .empty-line .empty-copy .lead {
 		font-size: 17px;
 	}
 
-	:root[data-look="4"] .signin-screen {
+	:root:root .signin-screen {
 		grid-template-columns: minmax(0, 1fr);
 		align-items: start;
 	}
@@ -2907,13 +1333,10 @@
 		display: none;
 	}
 
-	:root[data-look="4"] .signin-screen .plate-stage {
+	:root:root .signin-screen .plate-stage {
 		grid-row: 1;
 		grid-column: 1;
 		padding: calc(32px + var(--safe-t, 0px)) 16px 120px;
 	}
-
-	:root[data-look="4"] .app {
-		padding-bottom: 112px;
-	}
 }
+

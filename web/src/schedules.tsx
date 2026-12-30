@@ -181,7 +181,7 @@ export function Schedules({ dine, view }: { dine: Dine; view: SchedulesView }) {
 				)}
 				{!data.loaded && <span class="skeleton" style="height: 120px" />}
 				{data.loaded && sorted.length === 0 && !data.error && (
-					<div class="panel empty-panel nothing-yet">
+					<div class="panel empty-panel">
 						<Icon.clock size={20} />
 						<p class="hint">Nothing scheduled. Try "every weekday at 9:00, start Claude Code on your repository to run the tests".</p>
 					</div>
