@@ -25,6 +25,8 @@ on:
       - scripts/docs-links.py
       - scripts/docs_links_test.py
       - scripts/build-site.sh
+      - scripts/site-fonts.sh
+      - scripts/site-fonts.test.sh
       - scripts/site-installer.sh
       - scripts/site-installer.test.sh
       - .github/workflows/pages.yml
@@ -79,6 +81,12 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # Gambetta's licence forbids keeping its files in a public repository: they come from Fontshare's own
+      # download, and a file whose sha256 differs from site/assets/fonts/SOURCES.md stops the build.
+      - name: Gambetta from Fontshare, checked against its sha256
+        run: |
+          scripts/site-fonts.test.sh
+          scripts/site-fonts.sh
       - name: Web app (shown in demo mode on the landing page)
         run: |
           (cd web && npm ci --ignore-scripts --no-audit --no-fund && npm run build)

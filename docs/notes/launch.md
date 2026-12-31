@@ -16,7 +16,7 @@ What is ready for open-sourcing dinery, and what only the owner can do, in order
 scripts/docs-site.sh serve
 ```
 
-Open <http://127.0.0.1:1313/docs/>. For the landing page: `cd site && python3 -m http.server 8000`, then <http://127.0.0.1:8000/>.
+Open <http://127.0.0.1:1313/docs/>. For the landing page: `scripts/site-fonts.sh && cd site && python3 -m http.server 8000` (the script downloads the Gambetta headline font, which git does not hold), then <http://127.0.0.1:8000/>.
 
 ## What only the owner can do, in order
 

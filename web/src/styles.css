@@ -3308,7 +3308,7 @@ button.stop-btn:active .stop-body {
 
 /* ---------- Terminal ---------- */
 
-/* The terminal and the browser, and the page around them with its header: dark in either theme. */
+/* The terminal and the browser, and the page around them: dark in either theme. */
 .term-screen,
 .page-frame.term {
 	position: fixed;
@@ -3317,6 +3317,12 @@ button.stop-btn:active .stop-body {
 	display: flex;
 	flex-direction: column;
 	background: var(--term);
+}
+
+/* The terminal's inks reach everything in the frame but its header, which sits on the page's paper (look.css) and
+   keeps the page's inks, as every other page's header does. */
+.term-screen,
+.page-frame.term > :not(.page-bar) {
 	color: var(--term-ink);
 	color-scheme: dark;
 	--canvas: var(--term);

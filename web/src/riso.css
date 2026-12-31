@@ -143,8 +143,8 @@ h2,
 	opacity: 0.86;
 }
 
-/* The terminal's dark frame: its icons print in the terminal's ink. */
-.page-frame.term {
+/* The terminal's dark frame: its icons print in the terminal's ink; its header, on the page's paper, keeps the page's. */
+.page-frame.term > :not(.page-bar) {
 	--ri-ink: var(--term-ink);
 }
 

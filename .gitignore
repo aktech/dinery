@@ -25,3 +25,6 @@ xcuserdata/
 /site/docs/static/img/dine-logo.svg
 /site/docs/static/img/dine-logo-white.svg
 /site/docs/static/img/favicon.svg
+
+# Gambetta (ITF Free Font License): fetched by scripts/site-fonts.sh, never committed
+/site/assets/fonts/Gambetta-*.woff2
