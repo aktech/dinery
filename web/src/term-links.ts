@@ -71,6 +71,9 @@ export function linkTarget(url: string, here: string): LinkTarget | null {
 	return { kind: "web", url: u.href };
 }
 
+/** Whether a click asks for a new tab, as on a link of any page: Ctrl or Command held, or the middle button. */
+export const wantsTab = (e: Pick<MouseEvent, "ctrlKey" | "metaKey" | "button">): boolean => e.ctrlKey || e.metaKey || e.button === 1;
+
 /** The address an OSC 8 sequence (`params;uri`) opens a link to, or null when it closes one. */
 export function parseOsc8(data: string): string | null {
 	const i = data.indexOf(";");
