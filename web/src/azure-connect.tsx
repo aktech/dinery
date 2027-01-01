@@ -14,6 +14,7 @@ import { inPlainWords } from "./machine-error";
 import type { AzureAppInfo, AzureRole, AzureSetupStart, AzureSubscription, CredInfo, MachineInfo } from "./types";
 import { Button, Command, Icon, toast } from "./ui";
 import { copyText, domFallback } from "./copy";
+import { openTab } from "./new-tab";
 import { callbackUri, rememberFlow } from "./connectors-view";
 import { useCredEdit } from "./cred-edit";
 import { allTags } from "./cred-tags";
@@ -173,9 +174,9 @@ export function AppSetup({ dine, machine, apps, owner, onSet }: { dine: Dine; ma
 export function SetupCode({ start, onCancel }: { start: AzureSetupStart; onCancel: () => void }) {
 	const open = () => {
 		// Opened inside the click, so no popup blocker stops it.
-		const tab = window.open(start.verification_uri, "_blank", "noopener");
+		const opened = openTab(start.verification_uri);
 		void copyText(start.user_code, { clipboard: navigator.clipboard, fallback: domFallback }).then((ok) => toast(ok ? "Copied the code: paste it at Microsoft" : "Type the code at Microsoft", ok ? undefined : "bad"));
-		if (!tab) location.assign(start.verification_uri);
+		if (!opened) location.assign(start.verification_uri);
 	};
 	const permission = start.scope.replace("https://graph.microsoft.com/", "");
 	return (

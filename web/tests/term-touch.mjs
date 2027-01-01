@@ -15,14 +15,14 @@ const check = (ok, msg) => {
 const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: "dark" });
 await ctx.grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(base).origin });
-// Every page the app opens is noted instead: its address, or a blank tab and the address it is sent to.
+// Every page the app opens is noted instead: its address, or about:blank for a preview and the address it is sent to.
 await ctx.addInitScript(() => {
 	window.__opened = [];
 	window.open = (url) => {
 		const tab = { closed: false, close() {}, location: {} };
 		let href = url;
 		Object.defineProperty(tab.location, "href", { get: () => href, set: (u) => window.__opened.push((href = u)) });
-		window.__opened.push(url);
+		if (url) window.__opened.push(url);
 		return tab;
 	};
 });
