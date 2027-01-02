@@ -340,7 +340,13 @@ impl Daemon {
                 if let Some(h) = spec.harness.preset_id() {
                     crate::models::check_harness(p, h, m)?;
                 }
-                if let Some(c) = crate::models::credential_for(p, m, &credentials, &mine)? {
+                if let Some(c) = crate::models::credential_for(
+                    p,
+                    m,
+                    spec.harness.preset_id(),
+                    &credentials,
+                    &mine,
+                )? {
                     // An agent's own child gets the defaults only; anything
                     // more takes the owner's yes (docs/design/orchestrator.md).
                     anyhow::ensure!(

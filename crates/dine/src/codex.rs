@@ -50,9 +50,14 @@ pub const REDIRECT: &str = "http://127.0.0.1:1455/auth/callback";
 /// `ISSUER`, or in debug builds a stand-in a test names in
 /// `DINE_TEST_CODEX_ISSUER`, so no test calls OpenAI.
 pub fn issuer() -> String {
-    match std::env::var("DINE_TEST_CODEX_ISSUER") {
+    stand_in("DINE_TEST_CODEX_ISSUER", ISSUER)
+}
+
+/// `real`, or in debug builds the stand-in a test names in `var`.
+fn stand_in(var: &str, real: &str) -> String {
+    match std::env::var(var) {
         Ok(v) if cfg!(debug_assertions) && !v.is_empty() => v.trim_end_matches('/').to_owned(),
-        _ => ISSUER.to_owned(),
+        _ => real.to_owned(),
     }
 }
 
@@ -357,6 +362,44 @@ pub fn credential(
         }),
         ..Default::default()
     }
+}
+
+/// `RESOURCE`, or in debug builds a stand-in a test names in
+/// `DINE_TEST_OPENAI_API`, so no test calls OpenAI.
+fn api() -> String {
+    stand_in("DINE_TEST_OPENAI_API", RESOURCE)
+}
+
+/// The most of the plan's model list dined reads.
+const MAX_PLAN_BYTES: usize = 4 * 1024 * 1024;
+
+/// The ChatGPT plan's model list as OpenAI gives it to `access_token`
+/// (`GET /v1/models`: Codex's catalog), as sent.
+pub async fn plan_models(http: &reqwest::Client, access_token: &str) -> anyhow::Result<Vec<u8>> {
+    let what = "listing the ChatGPT plan's models";
+    let r = http
+        .get(format!("{}/models", api()))
+        .bearer_auth(access_token)
+        .timeout(std::time::Duration::from_secs(5))
+        .send()
+        .await
+        .map_err(|e| http_err(what, e))?;
+    anyhow::ensure!(
+        r.status().is_success(),
+        "{what}: OpenAI answered {}",
+        r.status()
+    );
+    anyhow::ensure!(
+        r.content_length()
+            .is_none_or(|n| n as usize <= MAX_PLAN_BYTES),
+        "{what}: OpenAI sent more than 4 MB"
+    );
+    let body = r.bytes().await.map_err(|e| http_err(what, e))?;
+    anyhow::ensure!(
+        body.len() <= MAX_PLAN_BYTES,
+        "{what}: OpenAI sent more than 4 MB"
+    );
+    Ok(body.to_vec())
 }
 
 /// Revokes a connection's refresh token at OpenAI (RFC 7009, the issued

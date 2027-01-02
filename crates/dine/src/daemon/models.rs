@@ -3,7 +3,7 @@
 use super::Daemon;
 use crate::authz::Principal;
 use dine_proto::Response;
-use dine_proto::models::{ProviderInfo, ProviderSource};
+use dine_proto::models::{ModelEntry, ProviderInfo, ProviderSource};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -15,6 +15,19 @@ const REACH_TRY: Duration = Duration::from_secs(3);
 /// Why a base URL cannot be reached from this machine (none: it can), by
 /// URL, with when it was looked at.
 type Reach = Mutex<HashMap<String, (Instant, Option<String>)>>;
+
+/// The ChatGPT plan's model list by connection, with when it was fetched:
+/// the answer, or why there was none.
+type Plans = Mutex<HashMap<String, (Instant, Option<Vec<ModelEntry>>)>>;
+
+/// How long a plan's list is kept, and a failure to get one.
+const PLAN_FOR: Duration = Duration::from_secs(600);
+const PLAN_FAILED_FOR: Duration = Duration::from_secs(60);
+
+fn plan_cache() -> &'static Plans {
+    static CACHE: OnceLock<Plans> = OnceLock::new();
+    CACHE.get_or_init(Default::default)
+}
 
 fn reach_cache() -> &'static Reach {
     static CACHE: OnceLock<Reach> = OnceLock::new();
@@ -67,6 +80,9 @@ impl Daemon {
         let mine = self.mine(p).await?;
         let s = self.machine_settings();
         let mut providers = crate::models::catalogue(s.pi_models.as_deref(), &mine);
+        if let Some(plan) = self.plan_list(&mine).await {
+            crate::models::with_plan(&mut providers, &plan);
+        }
         for p in &mut providers {
             p.unavailable = self.provider_unreachable(p).await;
         }
@@ -74,6 +90,58 @@ impl Daemon {
             providers,
             default_model: s.pi_default_model,
         })
+    }
+
+    /// The ChatGPT plan's model list from the first of `mine` that is a
+    /// ChatGPT connection, refreshed first when it is about to expire.
+    /// None, the built-in list then standing, when there is no connection
+    /// or OpenAI did not give one; never the token in what is logged.
+    async fn plan_list(&self, mine: &[crate::vault::Credential]) -> Option<Vec<ModelEntry>> {
+        let c = mine.iter().find(|c| {
+            c.connection
+                .as_ref()
+                .is_some_and(|x| x.provider == "chatgpt")
+        })?;
+        if let Some((at, got)) = plan_cache().lock().unwrap().get(&c.name) {
+            let lasts = match got {
+                Some(_) => PLAN_FOR,
+                None => PLAN_FAILED_FOR,
+            };
+            if at.elapsed() < lasts {
+                return got.clone();
+            }
+        }
+        // Only the control plane holds refresh tokens.
+        let mut token = c.value.clone();
+        if self.is_control_plane() && c.oauth.is_some() {
+            self.refresh_oauth(Some(std::slice::from_ref(&c.name)))
+                .await;
+            if let Some(fresh) = self
+                .vault
+                .list()
+                .ok()
+                .and_then(|v| v.into_iter().find(|x| x.name == c.name))
+            {
+                token = fresh.value;
+            }
+        }
+        let got = match crate::codex::plan_models(&self.oauth_http, &token).await {
+            Ok(body) => crate::models::plan_models(&body)
+                .map_err(|e| anyhow::anyhow!("the ChatGPT plan's model list: {e}")),
+            Err(e) => Err(e),
+        };
+        let got = match got {
+            Ok(plan) => Some(plan),
+            Err(e) => {
+                tracing::warn!("{}: {e:#}; listing the built-in OpenAI models", c.name);
+                None
+            }
+        };
+        plan_cache()
+            .lock()
+            .unwrap()
+            .insert(c.name.clone(), (Instant::now(), got.clone()));
+        got
     }
 
     /// Why this machine cannot reach `p`. Only the owner's own providers
@@ -134,7 +202,13 @@ impl Daemon {
         let mut needed = None;
         if let Some(provider) = crate::models::find(&cat, model) {
             crate::models::check_harness(provider, harness, model)?;
-            needed = crate::models::credential_for(provider, model, &w.policy.credentials, &mine)?;
+            needed = crate::models::credential_for(
+                provider,
+                model,
+                Some(harness),
+                &w.policy.credentials,
+                &mine,
+            )?;
         }
         if let Some(c) = &needed
             && grant.as_deref() != Some(c.as_str())

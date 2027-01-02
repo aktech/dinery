@@ -4,7 +4,9 @@
 //! code it will paste and the nonce and PKCE challenge from the sign-in page
 //! (`expect`); its token endpoint then checks the verifier against the
 //! challenge as OpenAI would, and it records every exchange, refresh and
-//! revoke, as the form fields it was sent.
+//! revoke, as the form fields it was sent. It also stands in for
+//! `api.openai.com/v1/models` (`DINE_TEST_OPENAI_API`), answering the
+//! access token it hands out with the ChatGPT plan's model list.
 
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
@@ -31,7 +33,13 @@ pub struct Seen {
     pub exchanged: Vec<Form>,
     pub refreshed: Vec<Form>,
     pub revoked: Vec<Form>,
+    /// The Authorization header of every `GET /v1/models`.
+    pub listed: Vec<String>,
 }
+
+/// The ChatGPT plan's model list, as `GET /v1/models` gives it (Codex's
+/// catalog), shortened.
+pub const PLAN_MODELS: &str = r#"{"models":[{"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra","visibility":"list","priority":1,"context_window":372000,"input_modalities":["text","image"]},{"slug":"gpt-6.2-sol","display_name":"GPT-6.2-Sol","visibility":"list","priority":2}]}"#;
 
 #[derive(Default)]
 struct Expect {
@@ -43,6 +51,8 @@ struct Expect {
     expires_in: u64,
     /// Answer a code exchange without an id_token.
     no_id_token: bool,
+    /// Answer `GET /v1/models` with a 503.
+    models_down: bool,
 }
 
 pub struct OpenAi {
@@ -54,7 +64,15 @@ pub struct OpenAi {
 impl OpenAi {
     /// dined's environment pointing it at this stand-in.
     pub fn env(&self) -> Vec<(String, String)> {
-        vec![("DINE_TEST_CODEX_ISSUER".into(), self.issuer.clone())]
+        vec![
+            ("DINE_TEST_CODEX_ISSUER".into(), self.issuer.clone()),
+            ("DINE_TEST_OPENAI_API".into(), format!("{}/v1", self.issuer)),
+        ]
+    }
+
+    /// Answers `GET /v1/models` with a 503 from now on.
+    pub fn models_down(&self) {
+        self.expect.lock().unwrap().models_down = true;
     }
 
     /// Takes `code` for the sign-in whose page is `url`, as OpenAI would
@@ -142,6 +160,12 @@ pub async fn serve() -> OpenAi {
                     let (s, e, iss) = (s.clone(), e.clone(), iss.clone());
                     async move {
                         let path = req.uri().path().to_owned();
+                        let auth = req
+                            .headers()
+                            .get("authorization")
+                            .and_then(|v| v.to_str().ok())
+                            .unwrap_or_default()
+                            .to_owned();
                         let body = req.into_body().collect().await?.to_bytes();
                         let form: Form = form_urlencoded::parse(&body).into_owned().collect();
                         let json = |status: u16, v: serde_json::Value| {
@@ -200,6 +224,22 @@ pub async fn serve() -> OpenAi {
                                         serde_json::json!({"error": "unsupported_grant_type"}),
                                     ),
                                 }
+                            }
+                            "/v1/models" => {
+                                s.lock().unwrap().listed.push(auth.clone());
+                                let (status, body) = match (
+                                    e.lock().unwrap().models_down,
+                                    auth == format!("Bearer {ACCESS}"),
+                                ) {
+                                    (true, _) => (503, "{}".to_owned()),
+                                    (false, false) => (401, "{}".to_owned()),
+                                    (false, true) => (200, PLAN_MODELS.to_owned()),
+                                };
+                                Response::builder()
+                                    .status(status)
+                                    .header("content-type", "application/json")
+                                    .body(Full::new(Bytes::from(body)))
+                                    .unwrap()
                             }
                             "/api/accounts/oauth/revoke" => {
                                 s.lock().unwrap().revoked.push(form.clone());

@@ -18,6 +18,9 @@ struct Builtin {
     /// Its key's variable, then any other variable that also signs in to
     /// it (the `claude` subscription token for Anthropic).
     envs: &'static [&'static str],
+    /// A variable of `envs` that signs in only in one harness: the ChatGPT
+    /// connection, which Codex takes as its provider's key and Pi reads not.
+    only_in: &'static [(&'static str, &'static str)],
     preset: &'static str,
     harnesses: &'static [&'static str],
     /// Pi's own provider sends the key in a header dine's credential does
@@ -34,6 +37,7 @@ const BUILTIN: &[Builtin] = &[
         api: ProviderApi::Anthropic,
         base_url: "https://api.anthropic.com",
         envs: &["ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"],
+        only_in: &[],
         preset: "anthropic",
         harnesses: &["claude", "pi"],
         pi_entry: false,
@@ -43,7 +47,8 @@ const BUILTIN: &[Builtin] = &[
         name: "OpenAI",
         api: ProviderApi::OpenAi,
         base_url: "https://api.openai.com/v1",
-        envs: &["OPENAI_API_KEY"],
+        envs: &["OPENAI_API_KEY", "CODEX_CHATGPT_OAUTH_TOKEN"],
+        only_in: &[("CODEX_CHATGPT_OAUTH_TOKEN", "codex")],
         preset: "openai",
         harnesses: &["codex", "pi"],
         pi_entry: false,
@@ -54,6 +59,7 @@ const BUILTIN: &[Builtin] = &[
         api: ProviderApi::OpenAi,
         base_url: "https://api.fireworks.ai/inference/v1",
         envs: &["FIREWORKS_API_KEY"],
+        only_in: &[],
         preset: "fireworks",
         harnesses: &["pi"],
         pi_entry: true,
@@ -64,6 +70,7 @@ const BUILTIN: &[Builtin] = &[
         api: ProviderApi::OpenAi,
         base_url: "https://openrouter.ai/api/v1",
         envs: &["OPENROUTER_API_KEY"],
+        only_in: &[],
         preset: "openrouter",
         harnesses: &["pi"],
         pi_entry: true,
@@ -74,6 +81,7 @@ const BUILTIN: &[Builtin] = &[
         api: ProviderApi::Google,
         base_url: "https://generativelanguage.googleapis.com/v1beta",
         envs: &["GEMINI_API_KEY"],
+        only_in: &[],
         preset: "gemini",
         harnesses: &["pi"],
         pi_entry: false,
@@ -84,6 +92,7 @@ const BUILTIN: &[Builtin] = &[
         api: ProviderApi::OpenAi,
         base_url: "https://router.huggingface.co/v1",
         envs: &["HF_TOKEN"],
+        only_in: &[],
         preset: "huggingface",
         harnesses: &["pi"],
         pi_entry: false,
@@ -142,14 +151,28 @@ fn covers(pattern: &str, host: &str) -> bool {
     }
 }
 
-/// The stored credentials that may carry `p`'s key: its variable, with
-/// its host among theirs. A provider that needs no key has none.
-pub fn fitting<'a>(p: &ProviderInfo, creds: &'a [Credential]) -> Vec<&'a Credential> {
+/// The stored credentials that may carry `p`'s key in `harness` (any, for
+/// None): its variable, with its host among theirs. A provider that needs
+/// no key has none.
+pub fn fitting<'a>(
+    p: &ProviderInfo,
+    harness: Option<&str>,
+    creds: &'a [Credential],
+) -> Vec<&'a Credential> {
     let Some(host) = url_host(&p.base_url) else {
         return vec![];
     };
     let envs: Vec<&str> = match builtin(&p.id) {
-        Some(b) if p.env.as_deref() == Some(b.envs[0]) => b.envs.to_vec(),
+        Some(b) if p.env.as_deref() == Some(b.envs[0]) => b
+            .envs
+            .iter()
+            .copied()
+            .filter(|e| {
+                b.only_in
+                    .iter()
+                    .all(|(v, h)| v != e || harness.is_none_or(|x| x == *h))
+            })
+            .collect(),
         _ => p.env.iter().map(String::as_str).collect(),
     };
     creds
@@ -265,7 +288,10 @@ pub fn catalogue(pi_models: Option<&str>, creds: &[Credential]) -> Vec<ProviderI
         });
     }
     for p in &mut out {
-        p.credentials = fitting(p, creds).iter().map(|c| c.name.clone()).collect();
+        p.credentials = fitting(p, None, creds)
+            .iter()
+            .map(|c| c.name.clone())
+            .collect();
     }
     out
 }
@@ -305,20 +331,21 @@ pub fn launch_model<'a>(harness: Option<&str>, model: &'a str) -> &'a str {
     }
 }
 
-/// The credential to grant for `p`: one of `chosen` that fits, else the
-/// only fitting one the person holds. Refused, saying what to do, when
+/// The credential to grant for `p` in `harness` (any, for None): one of
+/// `chosen` that fits, else the only fitting one the person holds. Refused, saying what to do, when
 /// none fits or several do. None when the provider needs no key or a
 /// chosen one fits already.
 pub fn credential_for(
     p: &ProviderInfo,
     model: &str,
+    harness: Option<&str>,
     chosen: &[String],
     mine: &[Credential],
 ) -> anyhow::Result<Option<String>> {
     let Some(env) = &p.env else {
         return Ok(None);
     };
-    let fit = fitting(p, mine);
+    let fit = fitting(p, harness, mine);
     if fit.iter().any(|c| chosen.contains(&c.name)) {
         return Ok(None);
     }
@@ -532,6 +559,58 @@ pub fn listed_models(body: &[u8]) -> Result<Vec<ModelEntry>, String> {
     Ok(out)
 }
 
+/// The models Codex's `/model` shows from `answer`, the ChatGPT plan's
+/// list (`GET /v1/models` with a ChatGPT connection: Codex's catalog), in
+/// its order. Refused for an answer with no list of models.
+pub fn plan_models(answer: &[u8]) -> Result<Vec<ModelEntry>, String> {
+    let v: Value = serde_json::from_slice(answer).map_err(|e| format!("not JSON: {e}"))?;
+    let listed = v
+        .get("models")
+        .and_then(Value::as_array)
+        .ok_or("no list of models")?;
+    let mut shown: Vec<(u64, ModelEntry)> = listed
+        .iter()
+        .filter(|m| m.get("visibility").is_none_or(|v| v == "list"))
+        .filter_map(|m| {
+            let id = m.get("slug")?.as_str()?.trim();
+            let ok = !id.is_empty() && id.len() <= 200 && !id.contains(char::is_whitespace);
+            let entry = ModelEntry {
+                id: id.to_owned(),
+                name: m
+                    .get("display_name")
+                    .and_then(Value::as_str)
+                    .unwrap_or(id)
+                    .to_owned(),
+                context: m.get("context_window").and_then(Value::as_u64),
+                reasoning: m
+                    .get("supported_reasoning_levels")
+                    .and_then(Value::as_array)
+                    .is_some_and(|l| !l.is_empty()),
+                images: m
+                    .get("input_modalities")
+                    .and_then(Value::as_array)
+                    .is_some_and(|i| i.iter().any(|x| x == "image")),
+            };
+            let priority = m
+                .get("priority")
+                .and_then(Value::as_u64)
+                .unwrap_or(u64::MAX);
+            ok.then_some((priority, entry))
+        })
+        .take(2000)
+        .collect();
+    shown.sort_by_key(|(priority, _)| *priority);
+    Ok(shown.into_iter().map(|(_, m)| m).collect())
+}
+
+/// OpenAI's models with the ChatGPT plan's own, `plan`, first.
+pub fn with_plan(providers: &mut [ProviderInfo], plan: &[ModelEntry]) {
+    if let Some(openai) = providers.iter_mut().find(|p| p.id == "openai") {
+        openai.models.retain(|m| !plan.iter().any(|p| p.id == m.id));
+        openai.models.splice(0..0, plan.iter().cloned());
+    }
+}
+
 /// The sandbox's Pi models.json `now` with what `models` need added, when
 /// that changes it. A file that is not JSON is left as it is: Pi says what
 /// is wrong with it.
@@ -634,7 +713,7 @@ mod tests {
         let lab = find(&cat, "lab/m").unwrap();
         assert_eq!(lab.source, ProviderSource::PiModels);
         assert!(lab.credentials.is_empty());
-        assert!(credential_for(lab, "lab/m", &[], &creds).is_err());
+        assert!(credential_for(lab, "lab/m", None, &[], &creds).is_err());
     }
 
     #[test]
@@ -701,6 +780,69 @@ mod tests {
         assert_eq!(
             launch_model(Some("claude"), "claude-opus-5-5"),
             "claude-opus-5-5"
+        );
+    }
+
+    #[test]
+    fn the_plans_own_models_come_first_in_openais_list_as_codex_shows_them() {
+        let answer = br#"{"models":[
+            {"slug":"gpt-6.2-sol","display_name":"GPT-6.2-Sol","visibility":"list","priority":2,"context_window":272000,"input_modalities":["text","image"],"supported_reasoning_levels":[{"effort":"low"}]},
+            {"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra","visibility":"list","priority":1,"context_window":372000,"input_modalities":["text"]},
+            {"slug":"codex-auto-review","display_name":"Codex Auto Review","visibility":"hide","priority":0},
+            {"slug":"gpt-4","priority":9},
+            {"display_name":"no slug"}
+        ]}"#;
+        let mut cat = catalogue(None, &[]);
+        let before = find(&cat, "openai/x").unwrap().models.len();
+        with_plan(&mut cat, &plan_models(answer).unwrap());
+        let openai = find(&cat, "openai/x").unwrap();
+        let ids: Vec<&str> = openai.models.iter().map(|m| m.id.as_str()).collect();
+        assert_eq!(ids[..3], ["gpt-6.3-astra", "gpt-6.2-sol", "gpt-4"]);
+        assert!(!ids.contains(&"codex-auto-review"));
+        // gpt-4 was listed already: once, as the plan gives it.
+        assert_eq!(openai.models.len(), before + 2);
+        let sol = &openai.models[1];
+        assert_eq!(
+            (sol.name.as_str(), sol.context, sol.reasoning, sol.images),
+            ("GPT-6.2-Sol", Some(272000), true, true)
+        );
+        assert_eq!(openai.models[2].name, "gpt-4");
+        // Other providers are left alone.
+        assert_eq!(
+            find(&cat, "anthropic/x").unwrap().models,
+            find(&catalogue(None, &[]), "anthropic/x").unwrap().models
+        );
+        // An API key's answer, or none at all, is no plan's list.
+        assert!(plan_models(br#"{"data":[{"id":"gpt-4"}]}"#).is_err());
+        assert!(plan_models(b"<html>").is_err());
+    }
+
+    #[test]
+    fn a_chatgpt_connection_runs_openai_models_in_codex_only() {
+        let creds = [cred(
+            "chatgpt",
+            "CODEX_CHATGPT_OAUTH_TOKEN",
+            "api.openai.com",
+        )];
+        let cat = catalogue(None, &creds);
+        let m = "openai/gpt-6.3-astra";
+        let p = find(&cat, m).unwrap();
+        assert_eq!(p.credentials, ["chatgpt"]);
+        assert_eq!(
+            credential_for(p, m, Some("codex"), &[], &creds).unwrap(),
+            Some("chatgpt".into())
+        );
+        // Pi reads no ChatGPT token: there the model needs an API key.
+        let e = credential_for(p, m, Some("pi"), &[], &creds).unwrap_err();
+        assert!(e.to_string().contains("OPENAI_API_KEY"), "{e}");
+        // With an API key too, Pi takes the key without asking.
+        let both = [
+            creds[0].clone(),
+            cred("openai", "OPENAI_API_KEY", "api.openai.com"),
+        ];
+        assert_eq!(
+            credential_for(p, m, Some("pi"), &[], &both).unwrap(),
+            Some("openai".into())
         );
     }
 }

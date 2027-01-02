@@ -489,7 +489,7 @@ impl Daemon {
                     a.delegate = a.delegate.max(u8::from(!l.no_delegate));
                     let (mut c, lent) = self.def_credentials(def, l.credentials, &who, &known)?;
                     if let Some(m) = &l.model {
-                        c.extend(self.model_credential(m, &c, &who)?);
+                        c.extend(self.model_credential(m, l.spec.harness.preset_id(), &c, &who)?);
                     }
                     (Some(c), lent)
                 }
@@ -530,12 +530,15 @@ impl Daemon {
     fn model_credential(
         &self,
         model: &str,
+        harness: Option<&str>,
         chosen: &[String],
         who: &Principal,
     ) -> anyhow::Result<Option<String>> {
         let cat = crate::models::catalogue(self.machine_settings().pi_models.as_deref(), &[]);
         match crate::models::find(&cat, model) {
-            Some(p) => crate::models::credential_for(p, model, chosen, &self.vault_of(who)?),
+            Some(p) => {
+                crate::models::credential_for(p, model, harness, chosen, &self.vault_of(who)?)
+            }
             None => Ok(None),
         }
     }

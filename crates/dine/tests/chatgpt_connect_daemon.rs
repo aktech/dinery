@@ -294,3 +294,89 @@ async fn a_partial_answer_from_openai_leaves_no_live_refresh_token() {
         (openai::REFRESH, CLIENT)
     );
 }
+
+/// The OpenAI provider as `Request::Models` lists it.
+async fn openai_provider(w: &World) -> dine_proto::models::ProviderInfo {
+    match w.d.request(Request::Models).await {
+        Response::Models { providers, .. } => {
+            providers.into_iter().find(|p| p.id == "openai").unwrap()
+        }
+        other => panic!("{other:?}"),
+    }
+}
+
+/// With only a ChatGPT connection, `dine models openai` lists the plan's
+/// own models first, as OpenAI gives them to the connection's token, with
+/// the connection as their credential; choosing one for Codex is not
+/// refused for want of an API key. The token is in no log.
+#[tokio::test]
+async fn a_chatgpt_connection_lists_the_plans_own_models_for_codex() {
+    let o = openai::serve().await;
+    let w = World::start_with(o.env());
+    let url = begin(&w, None).await;
+    o.expect("code-1", &url);
+    let c = connected(finish(&w, openai::callback(&url, "code-1", Some(CLIENT))).await);
+    let p = openai_provider(&w).await;
+    assert_eq!(p.credentials, std::slice::from_ref(&c.name));
+    let ids: Vec<&str> = p.models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(ids[..2], ["gpt-6.3-astra", "gpt-6.2-sol"], "{ids:?}");
+    assert_eq!(
+        o.seen.lock().unwrap().listed,
+        [format!("Bearer {}", openai::ACCESS)]
+    );
+    let out = w.d.run(&["models", "openai"], "");
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(text.contains(&format!("credential {}", c.name)), "{text}");
+    assert!(
+        text.contains("openai/gpt-6.3-astra  GPT-6.3-Astra"),
+        "{text}"
+    );
+    // Codex started on one of them gets the connection, and the model.
+    let id = w.d.new_agent(&[
+        common::fake::WIDGET,
+        common::fake::PROMPT,
+        "--agent",
+        "codex",
+        "--model",
+        "openai/gpt-6.3-astra",
+    ]);
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let launched = loop {
+        let want = format!("launch {id} ");
+        if let Some(l) = w.launches().into_iter().find(|l| l.starts_with(&want)) {
+            break l;
+        }
+        assert!(Instant::now() < deadline, "{:?}\n{}", w.events(), w.d.log());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert!(launched.contains("--model gpt-6.3-astra"), "{launched}");
+    let (ws, _) = w.d.agent(&id).await;
+    assert!(ws.policy.credentials.contains(&c.name), "{:?}", ws.policy);
+    assert!(!w.d.log().contains(openai::ACCESS));
+}
+
+/// OpenAI not answering the plan's list costs nothing but the list: the
+/// built-in models are listed, with the connection.
+#[tokio::test]
+async fn a_plan_list_that_fails_leaves_the_built_in_models() {
+    let o = openai::serve().await;
+    o.models_down();
+    let w = World::start_with(o.env());
+    let url = begin(&w, None).await;
+    o.expect("code-1", &url);
+    let c = connected(finish(&w, openai::callback(&url, "code-1", Some(CLIENT))).await);
+    let p = openai_provider(&w).await;
+    assert_eq!(p.credentials, std::slice::from_ref(&c.name));
+    assert!(
+        p.models.iter().any(|m| m.id == "gpt-6.1-sol"),
+        "{:?}",
+        p.models
+    );
+    assert!(!p.models.iter().any(|m| m.id == "gpt-6.3-astra"));
+    assert!(!w.d.log().contains(openai::ACCESS));
+}
