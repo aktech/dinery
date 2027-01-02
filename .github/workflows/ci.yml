@@ -78,9 +78,10 @@ jobs:
             case "$f" in
               Cargo.lock|*Cargo.toml|rust-toolchain.toml|.cargo/*) deps=true ;;
             esac
-            # Every lockfile and manifest, for the dependency age check.
+            # Every lockfile and manifest, and the check itself (its
+            # exceptions), for the dependency age check.
             case "$f" in
-              *Cargo.lock|*Cargo.toml|*package.json|*package-lock.json) locks=true ;;
+              *Cargo.lock|*Cargo.toml|*package.json|*package-lock.json|scripts/lock-age.py) locks=true ;;
             esac
             case "$f" in
               docs/*|*.md) ;;

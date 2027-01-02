@@ -42,3 +42,19 @@ refused("Cargo.lock", crate.format(n="y", s="sparse+https://attacker.example/ind
 got = list(lock_age.packages("Cargo.lock", crate.format(n="z", s=lock_age.CRATES_IO) + '[[package]]\nname = "own"\nversion = "0.1.0"\n'))
 assert got == [("crates", "z", "1.0.0")], got
 print("ok: a crate from anywhere but crates.io fails; the workspace's own are skipped")
+
+from datetime import datetime, timedelta, timezone
+
+NOW = datetime(2027, 1, 2, tzinfo=timezone.utc)
+ages = {("crates", "fresh", "1.0.1"): NOW - timedelta(days=2), ("crates", "old", "2.0.0"): NOW - timedelta(days=30)}
+todo = set(ages)
+dated = lambda eco, name, version: ages[(eco, name, version)]
+got = lock_age.problems(todo, 7, NOW, dated, {})
+assert got == ["YOUNG: fresh@1.0.1 (2d)"], got
+got = lock_age.problems(todo, 7, NOW, dated, {("crates", "fresh", "1.0.1"): "2027-01-09T00:00:00Z"})
+assert got == [], got
+print("ok: a young version fails unless an exception names exactly it")
+
+got = lock_age.problems(todo, 7, NOW, dated, {("crates", "gone", "0.1.0"): "2027-01-01T23:59:00Z"})
+assert got == ["EXPIRED: the exception for gone@0.1.0 ended 2027-01-01T23:59:00Z: remove it", "YOUNG: fresh@1.0.1 (2d)"], got
+print("ok: an exception past its expiry fails the check, used or not")

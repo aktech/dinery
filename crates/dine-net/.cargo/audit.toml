@@ -1,0 +1,10 @@
+# Advisories cargo audit may skip in dine-net, each with the reason. (dine-net
+# is its own workspace, so the repository's .cargo/audit.toml does not apply.)
+[advisories]
+ignore = [
+  # chrono: unmaintained (no vulnerability). Every microsandbox release up to
+  # 0.9.0-rc.2 needs it (microsandbox-types and -protocol, for timestamps), so
+  # no release of the network stack dine-net runs avoids it. dine-net calls no
+  # chrono API. Remove when microsandbox moves to time or jiff.
+  "RUSTSEC-2026-0543",
+]

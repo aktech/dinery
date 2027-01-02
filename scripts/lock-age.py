@@ -22,6 +22,20 @@ CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 NPM = "https://registry.npmjs.org/"
 
 
+# Versions taken before they are a week old, each by the owner's decision after
+# a full supply-chain review. Each expires when the version turns a week old:
+# the check fails once one is past its expiry, so remove it then.
+EXCEPTIONS = {
+    # RUSTSEC-2026-0756: ammonia 4.2.0 to 4.2.8 panic on deeply nested CSS in a
+    # style attribute, which dine's artifact sanitizer filters; 4.2.9 is the fix.
+    ("crates", "ammonia", "4.2.9"): "2027-01-07T18:11:45Z",
+    # field-offset 0.3.2 to 0.3.7 are yanked (a use-after-free from safe code);
+    # 0.3.0 and 0.3.1 can return misaligned references into packed structs.
+    # 0.3.8 is the one sound release; gtk (Tauri's GTK 3 stack) needs 0.3.
+    ("crates", "field-offset", "0.3.8"): "2027-01-03T20:13:27Z",
+}
+
+
 class Unchecked(Exception):
     """A locked package from somewhere whose publish date this cannot check."""
 
@@ -66,6 +80,25 @@ def published(eco, name, version, cache):
     return datetime.fromisoformat(cache[key].replace("Z", "+00:00"))
 
 
+def problems(todo, days, now, published, exceptions):
+    """What fails the check: versions in `todo` published under `days` ago that
+    `exceptions` does not name, and every exception past its expiry.
+    `published(eco, name, version)` is a datetime."""
+    out = []
+    for (eco, name, version), expiry in sorted(exceptions.items()):
+        if datetime.fromisoformat(expiry.replace("Z", "+00:00")) <= now:
+            out.append(f"EXPIRED: the exception for {name}@{version} ended {expiry}: remove it")
+    for eco, name, version in sorted(todo):
+        age = (now - published(eco, name, version)).days
+        if age >= days:
+            continue
+        if (eco, name, version) in exceptions:
+            print(f"EXCEPTION: {name}@{version} ({age}d), allowed until {exceptions[(eco, name, version)]}")
+            continue
+        out.append(f"YOUNG: {name}@{version} ({age}d)")
+    return out
+
+
 def main():
     args = sys.argv[1:]
     base = None
@@ -77,7 +110,7 @@ def main():
     os.makedirs(os.path.dirname(CACHE), exist_ok=True)
     # In CI the cache is not read: a change could commit one with made-up dates.
     cache = json.load(open(CACHE)) if os.path.exists(CACHE) and not os.environ.get("CI") else {}
-    now, young = datetime.now(timezone.utc), []
+    now = datetime.now(timezone.utc)
     try:
         try:
             todo = set(packages(lock))
@@ -91,16 +124,13 @@ def main():
                     todo -= set(packages(lock, old))
                 except Unchecked:
                     pass
-        for eco, name, version in sorted(todo):
-            age = (now - published(eco, name, version, cache)).days
-            if age < days:
-                young.append(f"{name}@{version} ({age}d)")
+        failed = problems(todo, days, now, lambda *p: published(*p, cache), EXCEPTIONS)
     finally:
         json.dump(cache, open(CACHE, "w"), indent=0)
-    for y in young:
-        print("YOUNG:", y)
-    print(f"{len(young)} locked versions younger than {days} days")
-    sys.exit(1 if young else 0)
+    for f in failed:
+        print(f)
+    print(f"{len(failed)} problems (versions younger than {days} days, expired exceptions)")
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":

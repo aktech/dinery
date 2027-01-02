@@ -359,6 +359,15 @@ fn styles_keep_only_safe_text_properties_and_ids_and_classes_are_dropped() {
 }
 
 #[test]
+fn a_style_nested_past_the_css_parsers_limit_is_dropped_not_a_crash() {
+    // RUSTSEC-2026-0756: ammonia before 4.2.9 panicked here.
+    let style = format!("text-align: {}{}", "calc(".repeat(100), ")".repeat(100));
+    let h = shown(&format!("<p style=\"{style}\">kept</p>"));
+    assert!(h.contains("kept"), "{h}");
+    assert!(!h.contains("calc("), "{h}");
+}
+
+#[test]
 fn markdown_comes_back_as_written_for_the_app_to_render() {
     let s = store();
     let raw = "# Hi\n\n<script>x()</script>";

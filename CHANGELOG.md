@@ -4,6 +4,10 @@ All notable changes to dine are listed here. The format follows [Keep a Changelo
 
 ## [Unreleased]
 
+### Security
+
+- An HTML artifact with a `style` attribute nested past the CSS parser's limit no longer panics the sanitizer: its style is dropped (ammonia 4.2.9, RUSTSEC-2026-0756).
+
 ## [0.3.0] - 2026-12-24
 
 ### Added

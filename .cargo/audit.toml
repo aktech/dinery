@@ -7,4 +7,10 @@ ignore = [
   # and Web Push endpoints, which must be https on an allowlisted host, so a
   # blob: URL never reaches them. Remove when url ships a fix.
   "RUSTSEC-2026-0592",
+  # chrono: unmaintained (no vulnerability). Nothing dine uses has a release
+  # without it: netwatch 0.20 (under iroh) needs it, directly and through wmi,
+  # on Windows only, and every microsandbox release up to 0.9.0-rc.2 (under
+  # dine-net) needs it for timestamps. dine calls no chrono API. Remove when
+  # netwatch and microsandbox move to time or jiff.
+  "RUSTSEC-2026-0543",
 ]
