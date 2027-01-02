@@ -2,7 +2,7 @@
 // are deleted. The control plane hands out each agent's chat (`<agent>/chat.jsonl`, one entry per line) and the
 // harness's raw log; this turns a chat into what the reader shows, and both into Markdown like `dine transcript show`.
 
-import type { ChatEntry, Harness, Transcript, TranscriptAgent } from "./types";
+import type { AgentMessage, ChatEntry, Harness, Transcript, TranscriptAgent } from "./types";
 
 /** What the reader shows, in order: a person's words, the agent's, a note, or a run of tool calls folded together. */
 export type ChatItem =
@@ -73,6 +73,14 @@ function fence(text: string): string {
 	return `${ticks}\n${text.trimEnd()}\n${ticks}\n\n`;
 }
 
+/** How far a message got, as `dine messages` says it (`AgentMessage::state`): delivered only once the agent has it.
+ * Typed: typed in, and its prompt hook has not told that it was submitted, or Enter never went after it. */
+export function messageState(m: AgentMessage): "queued" | "typed" | "delivered" | "read" {
+	if (m.read_ms) return "read";
+	if (!m.delivered_ms) return "queued";
+	return m.proof || !(m.attempts ?? []).some((a) => a.entered) ? "typed" : "delivered";
+}
+
 /** One entry as Markdown, as `dine transcript show` writes it (transcript-md-cases.json holds both to it). */
 export function entryMarkdown(e: ChatEntry): string {
 	const t = e.text.trimEnd();
@@ -98,7 +106,7 @@ export function transcriptMarkdown(t: Transcript, chats: Map<number, ChatEntry[]
 		else out += a.no_log ? "_Its harness keeps no log dine reads yet._\n\n" : "_No conversation was captured._\n\n";
 		if (a.messages.length) {
 			out += "### Messages sent through dine\n\n";
-			for (const msg of a.messages) out += `- (${msg.read_ms ? "read" : msg.delivered_ms ? "delivered" : "not delivered"}) ${msg.text}\n`;
+			for (const msg of a.messages) out += `- (${messageState(msg) === "queued" ? "not delivered" : messageState(msg)}) ${msg.text}\n`;
 			out += "\n";
 		}
 	}

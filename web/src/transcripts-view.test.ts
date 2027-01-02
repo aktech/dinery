@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { chatItems, entryMarkdown, harnessOf, parseChat, readLog, repoText, shownTranscripts, stepsSummary, transcriptFile, transcriptMarkdown } from "./transcripts-view.ts";
+import { chatItems, entryMarkdown, harnessOf, messageState, parseChat, readLog, repoText, shownTranscripts, stepsSummary, transcriptFile, transcriptMarkdown } from "./transcripts-view.ts";
 import type { ChatEntry, Transcript } from "./types";
 import cases from "./transcript-md-cases.json" with { type: "json" };
 
@@ -65,6 +65,19 @@ test("a transcript as Markdown names its facts, prompt, chat and messages", () =
 	assert.match(md, /\*\*Prompt\*\*\n\nfix the flaky test/);
 	assert.match(md, /\*\*Assistant\*\*\n\nPushed\./);
 	assert.match(md, /- \(read\) also push it/);
+});
+
+test("a message is delivered only once its agent has it, as dine messages says", () => {
+	const m = { id: 1, text: "push it", from: "owner", queued_ms: 1 };
+	assert.equal(messageState(m), "queued");
+	// Typed in, the agent's prompt hook yet to tell that it took it.
+	assert.equal(messageState({ ...m, delivered_ms: 2, proof: true, attempts: [{ entered: true }] }), "typed");
+	assert.equal(messageState({ ...m, delivered_ms: 2, attempts: [{}] }), "typed");
+	assert.equal(messageState({ ...m, delivered_ms: 2, attempts: [{ entered: true }] }), "delivered");
+	assert.equal(messageState({ ...m, delivered_ms: 2, read_ms: 3, proof: true }), "read");
+	const t = transcript("ws3", 5);
+	t.meta.agents[0]!.messages = [{ ...m, delivered_ms: 2, proof: true, attempts: [{ entered: true }] }];
+	assert.match(transcriptMarkdown(t, new Map()), /- \(typed\) push it/);
 });
 
 test("the list filters live and deleted ones and searches prompts, reports and messages", () => {

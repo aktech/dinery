@@ -426,8 +426,8 @@ pub struct AgentMessage {
     /// instead of waiting until it is ready.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub now: bool,
-    /// From an orchestrator: typed in only while the agent is idle, never
-    /// into a permission prompt or question (docs/design/orchestrator.md).
+    /// From an orchestrator or dine: never typed into a prompt the agent is
+    /// blocked on, a permission or a question (docs/design/orchestrator.md).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub idle_only: bool,
     /// Read only once its agent's session tells that the program submitted
@@ -438,6 +438,47 @@ pub struct AgentMessage {
     /// Each time it was typed in, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub attempts: Vec<Attempt>,
+}
+
+/// How far a message got (`AgentMessage::state`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MessageState {
+    /// Not typed in yet.
+    Queued,
+    /// Typed in, and the agent has not taken it yet: its prompt hook has
+    /// not told that it was submitted, or Enter never went after it.
+    Typed,
+    /// Typed in and entered, with nothing more to hear of it until the
+    /// agent's turn starts.
+    Delivered,
+    /// The agent took it: its prompt hook told so, or its turn started.
+    Read,
+}
+
+impl std::fmt::Display for MessageState {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str(match self {
+            MessageState::Queued => "queued",
+            MessageState::Typed => "typed",
+            MessageState::Delivered => "delivered",
+            MessageState::Read => "read",
+        })
+    }
+}
+
+impl AgentMessage {
+    /// How far it got: delivered only once the agent has it. One whose
+    /// taking its agent's prompt hook tells (`proof`) has it when read.
+    pub fn state(&self) -> MessageState {
+        match (self.read_ms, self.delivered_ms) {
+            (Some(_), _) => MessageState::Read,
+            (None, None) => MessageState::Queued,
+            (None, Some(_)) if self.proof || !self.attempts.iter().any(|a| a.entered) => {
+                MessageState::Typed
+            }
+            (None, Some(_)) => MessageState::Delivered,
+        }
+    }
 }
 
 /// One typing of a message into its agent's terminal.

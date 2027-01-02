@@ -255,10 +255,9 @@ pub fn markdown(t: &Transcript, chats: &[(u32, Vec<Entry>)]) -> String {
         if !a.messages.is_empty() {
             out.push_str("### Messages sent through dine\n\n");
             for msg in &a.messages {
-                let state = match (msg.delivered_ms, msg.read_ms) {
-                    (_, Some(_)) => "read",
-                    (Some(_), None) => "delivered",
-                    (None, None) => "not delivered",
+                let state = match msg.state() {
+                    crate::MessageState::Queued => "not delivered".to_owned(),
+                    s => s.to_string(),
                 };
                 out.push_str(&format!("- ({state}) {}\n", msg.text));
             }

@@ -14,13 +14,16 @@ import { brandOf } from "./brand";
 import { Segmented } from "./segmented";
 import { rows } from "./model";
 import { useTranscripts } from "./transcripts-store";
-import { chatItems, harnessOf, parseChat, rawLogs, repoText, shownTranscripts, stepsSummary, titleOf, transcriptFile, transcriptMarkdown, type ChatItem, type Step, type TranscriptFilter } from "./transcripts-view";
+import { chatItems, harnessOf, messageState, parseChat, rawLogs, repoText, shownTranscripts, stepsSummary, titleOf, transcriptFile, transcriptMarkdown, type ChatItem, type Step, type TranscriptFilter } from "./transcripts-view";
 import { sizeText } from "./artifacts-view";
 import type { ChatEntry, Transcript, TranscriptAgent } from "./types";
 import type { View } from "./view";
 import "./run-page.css";
 import "./chat.css";
 import "./transcripts-page.css";
+
+/** What the page says of how far a message got (`messageState`). */
+const MESSAGE_STATE = { queued: "Not delivered", typed: "Typed in, not taken yet", delivered: "Delivered", read: "Read" } as const;
 
 const day = (ms: number) => new Date(ms).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -291,7 +294,7 @@ function AgentChat({ a, many, entries, loading }: { a: TranscriptAgent; many: bo
 						<ul>
 							{a.messages.map((msg) => (
 								<li key={msg.id}>
-									<span class="tr-msg-state">{msg.read_ms ? "Read" : msg.delivered_ms ? "Delivered" : "Not delivered"}</span>
+									<span class="tr-msg-state">{MESSAGE_STATE[messageState(msg)]}</span>
 									{msg.text}
 								</li>
 							))}

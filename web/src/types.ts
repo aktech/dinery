@@ -117,6 +117,10 @@ export interface AgentMessage {
 	not_before_ms?: number | null;
 	delivered_ms?: number | null;
 	read_ms?: number | null;
+	/** Read only once the agent's prompt hook tells that it was submitted. */
+	proof?: boolean;
+	/** Each typing, oldest first: `entered` once Enter went after it. */
+	attempts?: { entered?: boolean }[];
 }
 
 /** One reading of a sandbox's CPU and memory; absent fields were not measured. A summarized point (`step_ms` > 0)

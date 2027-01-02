@@ -5,7 +5,7 @@
 
 use dine::client::Client;
 use dine::paths::Paths;
-use dine_proto::{AgentId, AgentMessage, Request, Response};
+use dine_proto::{AgentId, AgentMessage, MessageState, Request, Response};
 use std::time::{Duration, Instant};
 
 async fn ask(paths: &Paths, req: Request) -> anyhow::Result<Response> {
@@ -49,17 +49,22 @@ pub async fn send(
     println!("queued as message {id} for {agent}");
     let Some(wait) = wait else { return Ok(()) };
     let deadline = Instant::now() + wait;
-    let mut said_delivered = false;
+    let (mut said_typed, mut said_delivered) = (false, false);
     while Instant::now() < deadline {
         let m = list(paths, &agent).await?;
         let Some(m) = m.iter().find(|m| m.id == id) else {
             break;
         };
-        if m.delivered_ms.is_some() && !said_delivered {
+        let state = m.state();
+        if state == MessageState::Typed && !said_typed {
+            println!("typed in; the agent has not taken it yet");
+            said_typed = true;
+        }
+        if matches!(state, MessageState::Delivered | MessageState::Read) && !said_delivered {
             println!("delivered");
             said_delivered = true;
         }
-        if m.read_ms.is_some() {
+        if state == MessageState::Read {
             println!("read");
             return Ok(());
         }
@@ -69,6 +74,8 @@ pub async fn send(
         "still {}; it stays queued on the machine (dine messages {agent})",
         if said_delivered {
             "unread"
+        } else if said_typed {
+            "not taken"
         } else {
             "waiting for the agent"
         }
@@ -82,13 +89,13 @@ pub async fn messages(paths: &Paths, agent: AgentId) -> anyhow::Result<()> {
         println!("no messages");
     }
     for m in all {
-        let state = match (m.delivered_ms, m.read_ms) {
-            (_, Some(_)) => "read",
-            (Some(_), None) => "delivered",
-            (None, None) => "queued",
-        };
         let text: String = m.text.chars().take(70).collect();
-        println!("{:>3}  {state:<9}  {:<20}  {text}", m.id, m.from);
+        println!(
+            "{:>3}  {:<9}  {:<20}  {text}",
+            m.id,
+            m.state().to_string(),
+            m.from
+        );
     }
     Ok(())
 }
