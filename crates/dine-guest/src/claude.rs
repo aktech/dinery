@@ -52,3 +52,30 @@ pub fn notification_needs_input(hook: &str) -> bool {
         )
     )
 }
+
+/// The prompt a Claude Code UserPromptSubmit hook's input says it took, as
+/// typed and pasted. 2.1.352 hands each paste it folded wrapped in its own
+/// tags (`<pasted_content id="2d9a">` and `</pasted_content id="2d9a">`,
+/// checked live), which were never typed: left in, no message folded that
+/// way would ever be proved taken, and each would be typed in again.
+pub fn submitted_prompt(hook: &str) -> Option<String> {
+    let mut rest = crate::prompt::at(hook, "/prompt")?;
+    let mut out = String::new();
+    while let Some(at) = rest.find("<pasted_content id=\"") {
+        let tag = &rest[at + "<pasted_content id=\"".len()..];
+        let Some(id) = tag.find("\">").map(|end| &tag[..end]) else {
+            break;
+        };
+        let open = format!("<pasted_content id=\"{id}\">");
+        let close = format!("</pasted_content id=\"{id}\">");
+        let body = at + open.len();
+        let Some(len) = rest[body..].find(&close) else {
+            break;
+        };
+        out.push_str(&rest[..at]);
+        out.push_str(&rest[body..body + len]);
+        rest = rest[body + len + close.len()..].to_owned();
+    }
+    out.push_str(&rest);
+    Some(out)
+}

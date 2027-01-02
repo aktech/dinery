@@ -3,6 +3,7 @@
 //! survives restarts (`daemon::messages` delivers it).
 
 use crate::model::Turns;
+use crate::presets::InputBox;
 use dine_proto::{AgentMessage, AgentStatus};
 
 /// The most undelivered messages an agent may hold.
@@ -106,20 +107,16 @@ pub fn proves(inbox: &[AgentMessage], took: &dine_proto::Took) -> bool {
     })
 }
 
-/// The first lines of what typings that never got their Enter may have
-/// left in the agent's input box: each unread message's text as typed.
+/// What typings the agent never took may have left in its input box: each
+/// unread message's text as typed, once per typing. One whose Enter was
+/// pressed too: an Enter the program lost leaves the text there.
 pub fn left_in_box(inbox: &[AgentMessage]) -> Vec<String> {
     inbox
         .iter()
         .filter(|m| m.read_ms.is_none())
         .flat_map(|m| {
-            m.attempts.iter().filter(|a| !a.entered).map(|a| {
-                let typed = crate::pause::told_of_ended(&a.told, &m.text);
-                typed
-                    .trim()
-                    .lines()
-                    .next()
-                    .unwrap_or_default()
+            m.attempts.iter().map(|a| {
+                crate::pause::told_of_ended(&a.told, &m.text)
                     .trim()
                     .to_owned()
             })
@@ -143,28 +140,42 @@ pub fn shows_typed(screen: &str, text: &str) -> bool {
     (!start.is_empty() && bottom.contains(&start)) || bottom.contains("[Pasted")
 }
 
-/// Whether an input box's text (`presets::InputBox::Holds`) is `text`
-/// pasted, and nothing else: the text itself (whitespace aside), or one
-/// paste folded as "[Pasted text #N +M lines]" with M its lines (Cursor)
-/// or one fewer (Claude Code).
-pub fn holds_only(shown: &str, text: &str) -> bool {
+/// Whether an input box holds `text` pasted, and nothing else: the text
+/// itself (whitespace aside), or one paste folded as "[Pasted text #N +M
+/// lines]" with M its lines (Cursor) or one fewer (Claude Code, which
+/// says "+1 line" for two, and "[Pasted text #N]" for one). A box
+/// scrolled out of view (`InputBox::Tail`) shows the text's end.
+pub fn holds_only(b: &InputBox, text: &str) -> bool {
     let keep = |s: &str| -> String {
         s.chars()
             .filter(|c| !c.is_whitespace() && !c.is_control())
             .collect()
     };
+    let shown = match b {
+        InputBox::Empty => return false,
+        InputBox::Tail(end) => return !keep(end).is_empty() && keep(text).ends_with(&keep(end)),
+        InputBox::Holds(shown) => shown,
+    };
     if keep(shown) == keep(text) {
         return true;
     }
     let lines = text.trim_end().lines().count();
-    let folded = shown
+    let Some(folded) = shown
         .trim()
         .strip_prefix("[Pasted text #")
-        .and_then(|r| r.strip_suffix(" lines]"))
-        .and_then(|r| r.split_once(" +"))
-        .filter(|(n, _)| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
-        .and_then(|(_, m)| m.parse::<usize>().ok());
-    folded.is_some_and(|m| m == lines || m + 1 == lines)
+        .and_then(|r| r.strip_suffix(']'))
+    else {
+        return false;
+    };
+    let (n, m) = match folded.split_once(" +") {
+        Some((n, m)) => {
+            let m = m.strip_suffix(" lines").or_else(|| m.strip_suffix(" line"));
+            (n, m.and_then(|m| m.parse::<usize>().ok()))
+        }
+        None => (folded, Some(0)),
+    };
+    let numbered = !n.is_empty() && n.chars().all(|c| c.is_ascii_digit());
+    numbered && m.is_some_and(|m| m == lines || m + 1 == lines)
 }
 
 /// Typed in and not taken yet, with tries left (`AgentMessage::proof`).
@@ -637,21 +648,69 @@ mod tests {
     #[test]
     fn the_box_must_hold_only_this_paste_before_enter() {
         let long: String = (0..45).map(|i| format!("line {i}\n")).collect();
-        assert!(holds_only("one line text", "one line text"));
-        assert!(holds_only("multi\nline\ntext", "multi\nline\ntext\n"));
+        assert!(holds_only(
+            &InputBox::Holds("one line text".into()),
+            "one line text"
+        ));
+        assert!(holds_only(
+            &InputBox::Holds("multi\nline\ntext".into()),
+            "multi\nline\ntext\n"
+        ));
         assert!(
-            holds_only("[Pasted text #1 +44 lines]", &long),
+            holds_only(&InputBox::Holds("[Pasted text #1 +44 lines]".into()), &long),
             "Claude Code"
         );
-        assert!(holds_only("[Pasted text #3 +45 lines]", &long), "Cursor");
+        assert!(
+            holds_only(&InputBox::Holds("[Pasted text #3 +45 lines]".into()), &long),
+            "Cursor"
+        );
         assert!(!holds_only(
-            "[Pasted text #1 +44 lines][Pasted text #2 +44 lines]",
+            &InputBox::Holds("[Pasted text #1 +44 lines][Pasted text #2 +44 lines]".into()),
             &long
         ));
         let late = format!("{}[Pasted text #1 +44 lines]", long.trim_end());
-        assert!(!holds_only(&late, &long), "the late paste and this one");
-        assert!(!holds_only("[Pasted text #1 +3 lines]", &long));
-        assert!(!holds_only("half a thoughtone line text", "one line text"));
+        assert!(
+            !holds_only(&InputBox::Holds(late), &long),
+            "the late paste and this one"
+        );
+        assert!(!holds_only(
+            &InputBox::Holds("[Pasted text #1 +3 lines]".into()),
+            &long
+        ));
+        assert!(!holds_only(
+            &InputBox::Holds("half a thoughtone line text".into()),
+            "one line text"
+        ));
+    }
+
+    /// Claude Code 2.1.352 folds a paste of more than three lines or 800
+    /// characters, as "[Pasted text #N +1 line]" for two lines and
+    /// "[Pasted text #N]" for one (checked live). A box scrolled out of
+    /// view shows the end of what it holds.
+    #[test]
+    fn the_box_holds_a_long_paste_as_claude_code_2_1_352_shows_it() {
+        let para = "alice checks the widget module and its tests. ".repeat(17);
+        let two = format!("{para}\n{para}");
+        assert!(holds_only(
+            &InputBox::Holds("[Pasted text #14 +1 line]".into()),
+            &two
+        ));
+        assert!(holds_only(
+            &InputBox::Holds("[Pasted text #13]".into()),
+            &para
+        ));
+        assert!(!holds_only(
+            &InputBox::Holds("[Pasted text #13]".into()),
+            &two
+        ));
+        let tail = "and its tests.\nalice checks the widget module and its tests.";
+        let end = format!("{para}\nalice checks the widget module and its tests.");
+        assert!(holds_only(&InputBox::Tail(tail.into()), &end));
+        assert!(!holds_only(
+            &InputBox::Tail("a draft of bob's".into()),
+            &end
+        ));
+        assert!(!holds_only(&InputBox::Empty, &end));
     }
 
     #[test]

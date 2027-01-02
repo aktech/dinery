@@ -91,3 +91,42 @@ fn only_a_question_to_the_user_is_needs_input() {
     ));
     assert!(!notification_needs_input("not json"));
 }
+
+/// Claude Code 2.1.352 hands its UserPromptSubmit hook a folded paste
+/// wrapped in tags of its own (checked live): the prompt as pasted is what
+/// proves a message was submitted, with what was typed around it.
+#[test]
+fn the_prompt_claude_code_took_is_what_was_pasted_without_its_tags() {
+    use dine_guest::claude::submitted_prompt;
+    let hook = |p: &str| {
+        serde_json::json!({"hook_event_name": "UserPromptSubmit", "prompt": p}).to_string()
+    };
+    let text = "Check the widget module.\nThen push it.";
+    let folded = "\n\n<pasted_content id=\"2d9a\">\nCheck the widget module.\nThen push it.\n</pasted_content id=\"2d9a\">\n";
+    assert_eq!(
+        dine_proto::prompt_hash(&submitted_prompt(&hook(folded)).unwrap()),
+        dine_proto::prompt_hash(text)
+    );
+    let around = "see: \n\n<pasted_content id=\"7f3c\">\na\nb\nc\nd\ne\n</pasted_content id=\"7f3c\">\n\n thanks";
+    assert_eq!(
+        submitted_prompt(&hook(around))
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+        ["see:", "a", "b", "c", "d", "e", "thanks"]
+    );
+    // Two pastes in one prompt, and a prompt typed as it is.
+    let two = "<pasted_content id=\"7f3c\">\none\n</pasted_content id=\"7f3c\"> and <pasted_content id=\"7f3c\">\ntwo\n</pasted_content id=\"7f3c\">";
+    assert_eq!(
+        submitted_prompt(&hook(two))
+            .unwrap()
+            .split_whitespace()
+            .collect::<Vec<_>>(),
+        ["one", "and", "two"]
+    );
+    assert_eq!(submitted_prompt(&hook("x\ny\nz")).unwrap(), "x\ny\nz");
+    // A tag left open is text as typed.
+    let open = "<pasted_content id=\"7f3c\">\nhalf";
+    assert_eq!(submitted_prompt(&hook(open)).unwrap(), open);
+    assert_eq!(submitted_prompt("not json"), None);
+}

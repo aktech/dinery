@@ -205,6 +205,9 @@ pub enum InputBox {
     Empty,
     /// Text: all it shows, a line each.
     Holds(String),
+    /// Text, more than it shows: the end, a line each, the rest scrolled
+    /// out of view above.
+    Tail(String),
 }
 
 /// Whether an agent's prompt hook sees `text` typed in. Checked live on
@@ -256,14 +259,33 @@ pub fn cursor_box(screen: &str) -> Option<InputBox> {
 /// Its dialogs (a permission prompt, "Resume this conversation?") put "❯"
 /// before a numbered option, never between two rules. With prompts queued
 /// mid-turn an empty box shows the hint "Press up to edit queued
-/// messages". `None`: no box shows.
+/// messages". A box holding more rows than it shows (2.1.352, checked
+/// live) has "↑ 15 more" in its top rule and shows the end of its text
+/// below it, with no "❯". `None`: no box shows.
 pub fn claude_box(screen: &str) -> Option<InputBox> {
     let lines: Vec<&str> = screen.lines().collect();
     let rule = |l: &str| {
         let t = l.trim();
         t.chars().count() >= 20 && t.chars().all(|c| c == '─')
     };
+    let scrolled = |l: &str| {
+        let t = l.trim();
+        let label = t.trim_matches('─').trim();
+        t.chars().count() >= 20
+            && t.starts_with("───")
+            && t.ends_with("───")
+            && label
+                .strip_prefix("↑ ")
+                .and_then(|r| r.strip_suffix(" more"))
+                .is_some_and(|n| !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()))
+    };
     let bottom = lines.iter().rposition(|l| rule(l))?;
+    if let Some(top) = lines[..bottom].iter().rposition(|l| rule(l) || scrolled(l))
+        && scrolled(lines[top])
+    {
+        let shown: Vec<&str> = lines[top + 1..bottom].iter().map(|l| l.trim()).collect();
+        return Some(InputBox::Tail(shown.join("\n")));
+    }
     let top = lines[..bottom].iter().rposition(|l| l.starts_with('❯'))?;
     if top == 0 || !rule(lines[top - 1]) || lines[top + 1..bottom].iter().any(|l| rule(l)) {
         return None;
@@ -2063,6 +2085,46 @@ mod tests {
         for command in ["/compact", "  /cost", "!echo hi"] {
             assert!(!hook_sees(command), "{command}");
         }
+    }
+
+    /// Claude Code 2.1.352 at 45 columns, as its session's screen gave
+    /// it: a paste of 790 characters on one line is not folded, and its box
+    /// holds more rows than it shows: the top rule says how many are out of
+    /// view, and no line starts with "❯".
+    #[test]
+    fn claude_codes_box_scrolled_out_of_view_is_read_as_its_end() {
+        let narrow = "─────────────────────────────────────────────";
+        let scrolled = screen(&[
+            "❯ hi",
+            "",
+            "● The card is waiting for the owner's",
+            "  approval.",
+            "",
+            "✻ Worked for 0s · done 12:46 AM",
+            "",
+            "─── ↑ 15 more ───────────────────────────────",
+            "  checks the widget module and its tests",
+            "  alice checks the widget module and its",
+            "  tests alice checks the widget m",
+            narrow,
+            "  ⏵⏵ auto mode on (shift+tab to cycle)",
+        ]);
+        assert_eq!(
+            claude_box(&scrolled),
+            Some(InputBox::Tail(
+                "checks the widget module and its tests\nalice checks the widget module and its\ntests alice checks the widget m".into()
+            ))
+        );
+        // Its empty box at that width is read as before.
+        let empty = screen(&[
+            "✻ Worked for 0s",
+            "",
+            narrow,
+            "❯",
+            narrow,
+            "  ? for shortcuts",
+        ]);
+        assert_eq!(claude_box(&empty), Some(InputBox::Empty));
     }
 
     #[test]

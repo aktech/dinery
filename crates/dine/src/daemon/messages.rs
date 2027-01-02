@@ -517,7 +517,7 @@ struct How {
     /// Its agent's prompt hook tells what it took (`Proof::Prompt`).
     proof: bool,
     input: Option<Input>,
-    /// What typings without their Enter may have left in the input box
+    /// What typings the agent never took may have left in the input box
     /// (`messages::left_in_box`).
     left: Vec<String>,
     paste: Paste,
@@ -578,15 +578,23 @@ fn repeats(inbox: &[AgentMessage], m: &AgentMessage) -> bool {
         .is_some_and(|o| dine_proto::prompt_hash(&o.text) == dine_proto::prompt_hash(&m.text))
 }
 
-/// Whether the first line an input box shows is what a typing without its
-/// Enter left (`left`, the first lines of those typings): that line, cut
-/// where the screen wraps it, or a paste Claude Code shows folded.
-fn ours(first: &str, left: &[String]) -> bool {
-    !left.is_empty()
-        && (first.starts_with("[Pasted text #")
-            || left
-                .iter()
-                .any(|l| !first.is_empty() && l.starts_with(first)))
+/// Whether what an input box holds is what a typing the agent never took
+/// left (`left`, those typings' texts): its first line, cut where the
+/// screen wraps it, starts one, or is a paste Claude Code shows folded; a
+/// box scrolled out of view shows the end of one.
+fn ours(b: &InputBox, left: &[String]) -> bool {
+    match b {
+        InputBox::Empty => false,
+        InputBox::Holds(shown) => {
+            let first = shown.lines().next().unwrap_or_default();
+            !left.is_empty()
+                && (first.starts_with("[Pasted text #")
+                    || left
+                        .iter()
+                        .any(|l| !first.is_empty() && l.starts_with(first)))
+        }
+        InputBox::Tail(_) => left.iter().any(|l| holds_only(b, l)),
+    }
 }
 
 /// A new attempt's id: 128 random bits, in hex.
@@ -716,10 +724,7 @@ impl<W: tokio::io::AsyncWrite + Unpin> Typist<W> {
                 // (Esc twice in Claude Code), then typed afresh. Anyone
                 // else's draft is left alone, as is all text in a box dine
                 // knows no keys to clear.
-                Some(InputBox::Holds(shown))
-                    if !clear.is_empty()
-                        && ours(shown.lines().next().unwrap_or_default(), &how.left) =>
-                {
+                Some(b) if !clear.is_empty() && ours(&b, &how.left) => {
                     for key in clear {
                         self.send(&[TermFrame::Data(key.to_vec())]).await?;
                         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -728,7 +733,7 @@ impl<W: tokio::io::AsyncWrite + Unpin> Typist<W> {
                         return Ok(Typed::NotReady("what an earlier typing left did not clear"));
                     }
                 }
-                Some(InputBox::Holds(_)) => {
+                Some(_) => {
                     return Ok(Typed::NotReady("its input box holds text"));
                 }
                 None => return Ok(Typed::NotReady("its screen shows no input box")),
@@ -761,7 +766,10 @@ impl<W: tokio::io::AsyncWrite + Unpin> Typist<W> {
             let deadline = tokio::time::Instant::now() + SHOWS;
             // Only this paste: one typed before that showed late, or a
             // draft begun meanwhile, would go in with it.
-            while !matches!(self.input_box(read).await?, Some(InputBox::Holds(shown)) if holds_only(&shown, &text))
+            while !self
+                .input_box(read)
+                .await?
+                .is_some_and(|b| holds_only(&b, &text))
             {
                 if tokio::time::Instant::now() >= deadline {
                     return Ok(Typed::NotEntered);

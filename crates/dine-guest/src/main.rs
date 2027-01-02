@@ -161,7 +161,7 @@ fn main() -> ExitCode {
         // /etc) it does nothing.
         ["hook", "claude-prompt"] => {
             let input = hook_input();
-            let _ = session::submitted(dine_guest::prompt::at(&input, "/prompt").as_deref());
+            let _ = session::submitted(dine_guest::claude::submitted_prompt(&input).as_deref());
             Ok(())
         }
         // Gemini CLI's BeforeAgent hook: the prompt as typed (`gemini`).

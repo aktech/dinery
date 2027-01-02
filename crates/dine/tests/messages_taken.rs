@@ -761,3 +761,77 @@ async fn a_permission_prompt_still_holds_the_owners_message() {
     let e = events(&w, &orch);
     assert_eq!(of(&e, "permission-answered")[0]["by"], "owner", "{e:#?}");
 }
+
+async fn send_now(w: &World, id: &AgentId, text: &str) -> u64 {
+    let r =
+        w.d.request(Request::SendMessage {
+            agent: id.clone(),
+            text: text.into(),
+            now: true,
+        })
+        .await;
+    match r {
+        Response::MessageQueued { id, .. } => id,
+        other => panic!("{other:?}\n{}", w.d.log()),
+    }
+}
+
+/// The report: a long message on several lines, sent at once to an agent
+/// whose turn was over, stayed in Claude Code's input box, its box scrolled
+/// ("↑ 2 more" over the wrapped text), while dine said it was delivered;
+/// what was sent later stayed queued while the agent idled. Claude Code
+/// 2.1.352 folds such a paste as "[Pasted text #N +1 line]", or, shorter
+/// than 800 characters, shows it wrapped in a box that scrolls.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_message_on_several_lines_sent_at_once_to_an_idle_agent_is_submitted() {
+    let (w, id) = up().await;
+    set(&w, &id, "reply", WAITING);
+    set(&w, &id, "box-rows", "3");
+    send(&w, &id, "Look at the widget module.").await;
+    until("its turn ended waiting", &w, &id, async || {
+        submitted(&w, &id, "Look at the widget module.") == 1
+            && w.d.agent(&id).await.1.status == AgentStatus::NeedsInput
+    })
+    .await;
+
+    let para = "Check that every function in the widget module has a clear name, a short comment and a test. ";
+    let folded = format!("{}\n{}", para.repeat(9).trim(), para.repeat(9).trim());
+    assert!(folded.len() > 1500);
+    let wrapped = format!(
+        "{}\n{}\n{}",
+        para.repeat(3).trim(),
+        para.repeat(2).trim(),
+        para.trim()
+    );
+    assert!(wrapped.len() < 800);
+    for text in [&folded, &wrapped] {
+        let n = send_now(&w, &id, text).await;
+        until(
+            "the agent submitted it, and dine saw it",
+            &w,
+            &id,
+            async || {
+                submitted(&w, &id, text) == 1
+                    && messages(&w, &id)
+                        .await
+                        .iter()
+                        .any(|m| m.id == n && m.read_ms.is_some())
+            },
+        )
+        .await;
+        until("its turn over", &w, &id, async || {
+            w.d.agent(&id).await.1.status == AgentStatus::NeedsInput
+        })
+        .await;
+    }
+    // Nothing held what comes next.
+    send(&w, &id, "Then push it.").await;
+    until("the next message went in", &w, &id, async || {
+        submitted(&w, &id, "Then push it.") == 1
+    })
+    .await;
+    let e = events(&w, &id);
+    for text in [&folded, &wrapped] {
+        assert_eq!(submitted(&w, &id, text), 1, "{e:#?}");
+    }
+}

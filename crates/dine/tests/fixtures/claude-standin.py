@@ -7,10 +7,12 @@ message delivery depends on, as the real one does it.
   ~/.claude/projects/*/ID.jsonl exists, which a first start writes).
 - Its screen: the conversation, then the input box between two rules, an
   empty box drawn as the line "❯", text as "❯" NBSP text, a paste of more
-  than three lines as "[Pasted text #N +M lines]", as 2.1.324 draws it.
+  than three lines or 800 characters folded as "[Pasted text #N +M lines]"
+  ("+1 line" for two, "[Pasted text #N]" for one), as 2.1.352 draws it.
 - Hooks from the managed settings dine writes (/etc/claude-code in the
   sandbox): UserPromptSubmit with {"prompt": ...} on stdin when a prompt
-  is submitted, PreToolUse when it works on its own, Stop when a turn ends;
+  is submitted (each folded paste in it wrapped in `<pasted_content
+  id="...">` tags, as 2.1.352 hands it), PreToolUse when it works on its own, Stop when a turn ends;
   none for a command to itself (a line starting with "/" or "!"). As
   2.1.352 does, a turn cut short runs another hook in place of Stop:
   Interrupt for Esc mid-turn, StopFailure for an API error.
@@ -44,6 +46,9 @@ What a test turns on, as files in ~/standin:
   with it).
 - `paste-shows-with-next`: a paste shows only as the next one arrives,
   just before it (once: the flag goes with it).
+- `box-rows`: the input box shows at most that many rows, its text wrapped
+  at the terminal's width; more scroll out of view above, and its top rule
+  says how many, as "─── ↑ 15 more ───" (no "❯" shows then).
 - `reply`: what each turn's last message says (its Stop hook's
   `last_assistant_message`), "Done." otherwise.
 - `permission-prompt`: the next turn stops at a permission dialog and runs
@@ -147,23 +152,36 @@ def draw():
         lines += ["Settings Warning", f"  hooks: unknown hook events {sorted(unknown)} were ignored.", "❯ 1. Continue", "  2. Fix with Claude", "  3. Exit and fix manually"]
     elif mode == "input":
         text = shown.split("\n")
-        lines += [RULE, "❯" + ("\u00a0" + text[0] if shown else "")] + ["  " + t for t in text[1:]] + [RULE]
+        rows = [("❯\u00a0" if i == 0 else "  ") + t for i, t in enumerate(text)] if shown else ["❯"]
+        most = flag("box-rows")
+        if most:
+            width = os.get_terminal_size(1).columns
+            wrapped = []
+            for r in rows:
+                wrapped += [r[:width]] + ["  " + r[k : k + width - 2] for k in range(width, len(r), width - 2)]
+            if len(wrapped) > most:
+                hidden = len(wrapped) - int(most)
+                label = f"─── ↑ {hidden} more "
+                lines += [label + "─" * (60 - len(label))] + wrapped[-int(most):] + [RULE]
+                rows = None
+        if rows is not None:
+            lines += [RULE] + rows + [RULE]
         if queue:
             lines.append(f"  {len(queue)} queued")
     out.append("\r\n".join(lines))
     os.write(1, "".join(out).encode())
 
 
-def run_hook(text):
+def run_hook(text, prompt=None):
     log("submitted", text=text)
     delay = flag("hook-delay")
     if delay:
         time.sleep(delay)
-    hooks("UserPromptSubmit", {"prompt": text})
+    hooks("UserPromptSubmit", {"prompt": prompt or text})
     log("hooked", text=text)
 
 
-def submit(text, hooked=False):
+def submit(text, hooked=False, prompt=None):
     global working_until
     # A command to the program runs without the prompt hook, as 2.1.324's
     # slash and shell commands do.
@@ -175,7 +193,7 @@ def submit(text, hooked=False):
     with open(transcript, "a") as f:
         f.write(json.dumps({"type": "user", "message": text}) + "\n")
     if not hooked:
-        run_hook(text)
+        run_hook(text, prompt)
     conversation.append("❯ " + text.split("\n")[0])
     conversation.append("● " + reply())
     working_until = time.time() + (flag("turn-secs") or 1.0)
@@ -248,14 +266,16 @@ def on_enter():
         return
     if mode != "input" or not buf:
         return
+    global hooked_buf
     text, buf, shown = buf, "", ""
+    prompt, hooked_buf = hooked_buf, ""
     if working_until is not None:
         if text.lstrip()[:1] not in ("/", "!"):
-            run_hook(text)
+            run_hook(text, prompt)
         queue.append(text)
         draw()
     else:
-        submit(text)
+        submit(text, prompt=prompt)
 
 
 pasted_turn = False
@@ -263,14 +283,20 @@ late_paste = None
 held_paste = None
 
 
+hooked_buf = ""
+
+
 def add_text(text, paste):
-    global buf, shown, pastes
+    global buf, shown, pastes, hooked_buf
     buf += text
-    if paste and text.count("\n") >= 3:
+    if paste and (text.count("\n") >= 3 or len(text) > 800):
         pastes += 1
-        shown += f"[Pasted text #{pastes} +{text.count(chr(10))} lines]"
+        n = text.count("\n")
+        shown += f"[Pasted text #{pastes}" + ("" if n == 0 else f" +{n} line" + ("s" if n > 1 else "")) + "]"
+        hooked_buf += f'\n\n<pasted_content id="2d9a">\n{text}\n</pasted_content id="2d9a">\n\n'
     else:
         shown += text
+        hooked_buf += text
     draw()
 last_esc = 0.0
 
@@ -306,6 +332,11 @@ def on_text(text, paste):
         own_turn(turn)
 
 
+def clear_hooked():
+    global hooked_buf
+    hooked_buf = ""
+
+
 def feed(data):
     """Handles terminal input; returns what is left of an unfinished paste."""
     global buf, shown
@@ -321,6 +352,7 @@ def feed(data):
             data = data[1:]
         elif data[:1] == b"\x15":
             buf = shown = ""
+            clear_hooked()
             draw()
             data = data[1:]
         elif data == b"\x1b" or (data[:1] == b"\x1b" and data[1:2] != b"["):
@@ -336,6 +368,7 @@ def feed(data):
                 draw()
             elif time.time() - last_esc < 1.0 and buf:
                 buf = shown = ""
+                clear_hooked()
                 log("cleared")
                 draw()
             last_esc = time.time()
