@@ -561,7 +561,8 @@ macro_rules! codex_catalog_ok {
 /// (`GET /v1/models`, through the proxy that swaps the placeholder for the
 /// token), saved where `CODEX_SCRIPT` hands it to Codex: Codex's built-in
 /// list is older than the plan's newest models. The header goes in on
-/// stdin, never as an argument. An answer that fails, or that Codex could
+/// stdin, never as an argument, and curl reads no `~/.curlrc` (`-q`), which
+/// the agent could write. An answer that fails, or that Codex could
 /// not read, leaves the last good list; the sandbox starts either way.
 const CODEX_MODELS_FETCH: &str = concat!(
     r#"case "$CODEX_CHATGPT_OAUTH_TOKEN" in *[!A-Za-z0-9._~+/=\$-]*|'') exit 0 ;; esac
@@ -571,7 +572,7 @@ f=""#,
 mkdir -p "$HOME/.codex"
 t="$f.tmp.$$"
 printf 'header = "Authorization: Bearer %s"\n' "$CODEX_CHATGPT_OAUTH_TOKEN" |
-  curl -fsS --connect-timeout 5 --max-time 20 -K - -o "$t" https://api.openai.com/v1/models &&
+  curl -q -fsS --connect-timeout 5 --max-time 20 -K - -o "$t" https://api.openai.com/v1/models &&
   "#,
     codex_catalog_ok!(r#""$t""#),
     r#" &&

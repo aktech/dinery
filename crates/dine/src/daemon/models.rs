@@ -2,8 +2,8 @@
 
 use super::Daemon;
 use crate::authz::Principal;
-use dine_proto::Response;
 use dine_proto::models::{ModelEntry, ProviderInfo, ProviderSource};
+use dine_proto::{Request, Response};
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -93,16 +93,30 @@ impl Daemon {
     }
 
     /// The ChatGPT plan's model list from the first of `mine` that is a
-    /// ChatGPT connection, refreshed first when it is about to expire.
-    /// None, the built-in list then standing, when there is no connection
-    /// or OpenAI did not give one; never the token in what is logged.
+    /// ChatGPT connection. None, the built-in list then standing, when
+    /// there is no connection or OpenAI did not give one.
     async fn plan_list(&self, mine: &[crate::vault::Credential]) -> Option<Vec<ModelEntry>> {
         let c = mine.iter().find(|c| {
             c.connection
                 .as_ref()
                 .is_some_and(|x| x.provider == "chatgpt")
         })?;
-        if let Some((at, got)) = plan_cache().lock().unwrap().get(&c.name) {
+        self.plan_of(&c.name).await
+    }
+
+    /// `Request::CpPlanModels`: the plan's list for a worker.
+    pub(super) async fn cp_plan_models(&self, credential: &str) -> anyhow::Result<Response> {
+        match self.plan_of(credential).await {
+            Some(models) => Ok(Response::ProviderModels { models }),
+            None => anyhow::bail!("OpenAI gave no model list for {credential}"),
+        }
+    }
+
+    /// The plan's list for connection `name`, kept a while: fetched here
+    /// on the control plane, which alone holds the token; asked of it on
+    /// a worker. Never the token in what is logged.
+    async fn plan_of(&self, name: &str) -> Option<Vec<ModelEntry>> {
+        if let Some((at, got)) = plan_cache().lock().unwrap().get(name) {
             let lasts = match got {
                 Some(_) => PLAN_FOR,
                 None => PLAN_FAILED_FOR,
@@ -111,37 +125,51 @@ impl Daemon {
                 return got.clone();
             }
         }
-        // Only the control plane holds refresh tokens.
-        let mut token = c.value.clone();
-        if self.is_control_plane() && c.oauth.is_some() {
-            self.refresh_oauth(Some(std::slice::from_ref(&c.name)))
-                .await;
-            if let Some(fresh) = self
-                .vault
-                .list()
-                .ok()
-                .and_then(|v| v.into_iter().find(|x| x.name == c.name))
+        let got = match self.is_control_plane() {
+            true => self.fetch_plan(name).await,
+            false => match self
+                .ask_cp_ok(&Request::CpPlanModels {
+                    credential: name.to_owned(),
+                })
+                .await
             {
-                token = fresh.value;
-            }
-        }
-        let got = match crate::codex::plan_models(&self.oauth_http, &token).await {
-            Ok(body) => crate::models::plan_models(&body)
-                .map_err(|e| anyhow::anyhow!("the ChatGPT plan's model list: {e}")),
-            Err(e) => Err(e),
+                Ok(Response::ProviderModels { models }) => Ok(models),
+                Ok(other) => Err(anyhow::anyhow!("unexpected answer: {other:?}")),
+                Err(e) => Err(e),
+            },
         };
         let got = match got {
             Ok(plan) => Some(plan),
             Err(e) => {
-                tracing::warn!("{}: {e:#}; listing the built-in OpenAI models", c.name);
+                tracing::warn!("{name}: {e:#}; listing the built-in OpenAI models");
                 None
             }
         };
         plan_cache()
             .lock()
             .unwrap()
-            .insert(c.name.clone(), (Instant::now(), got.clone()));
+            .insert(name.to_owned(), (Instant::now(), got.clone()));
         got
+    }
+
+    /// The plan's list from OpenAI with connection `name`'s access token,
+    /// renewed first when it is about to expire.
+    async fn fetch_plan(&self, name: &str) -> anyhow::Result<Vec<ModelEntry>> {
+        self.refresh_oauth(Some(&[name.to_owned()])).await;
+        let c = self
+            .vault
+            .list()?
+            .into_iter()
+            .find(|c| {
+                c.name == name
+                    && c.connection
+                        .as_ref()
+                        .is_some_and(|x| x.provider == "chatgpt")
+            })
+            .ok_or_else(|| anyhow::anyhow!("there is no ChatGPT connection {name}"))?;
+        let body = crate::codex::plan_models(&self.oauth_http, &c.value).await?;
+        crate::models::plan_models(&body)
+            .map_err(|e| anyhow::anyhow!("the ChatGPT plan's model list: {e}"))
     }
 
     /// Why this machine cannot reach `p`. Only the owner's own providers

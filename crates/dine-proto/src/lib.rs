@@ -2896,6 +2896,12 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         born: Option<String>,
     },
+    /// From a worker: the ChatGPT plan's model list for connection
+    /// `credential`, which the control plane fetches with the token no
+    /// worker holds (`GET /v1/models`). Replies `ProviderModels`.
+    CpPlanModels {
+        credential: String,
+    },
     /// From a worker: a sandbox there asks its owner to approve `action`
     /// with a credential the grant ledger gives it with approval
     /// (`credential`, or the only one that can). The control plane keeps

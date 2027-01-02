@@ -2285,6 +2285,12 @@ impl Daemon {
                 };
                 self.cp_approval_get(&k.to_string(), &workspace, born.as_deref(), &id)?
             }
+            Request::CpPlanModels { credential } => {
+                let Principal::Machine(_) = p else {
+                    anyhow::bail!("not allowed")
+                };
+                self.cp_plan_models(&credential).await?
+            }
             Request::CpGithubParts { proof } => {
                 let Principal::Machine(k) = p else {
                     anyhow::bail!("not allowed")

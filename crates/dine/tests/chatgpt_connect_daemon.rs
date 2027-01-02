@@ -380,3 +380,31 @@ async fn a_plan_list_that_fails_leaves_the_built_in_models() {
     assert!(!p.models.iter().any(|m| m.id == "gpt-6.3-astra"));
     assert!(!w.d.log().contains(openai::ACCESS));
 }
+
+/// On a worker, which never holds a credential's value, the plan's list
+/// comes from the control plane, which alone sends the token to OpenAI.
+/// Before, the worker sent an empty bearer token and listed only the
+/// built-in models.
+#[tokio::test]
+async fn a_worker_lists_the_plans_models_through_the_control_plane() {
+    let o = openai::serve().await;
+    let f = common::fleet::fleet_env(o.env(), |_| {}, |_| {});
+    let url = begin(&f.cp, None).await;
+    o.expect("code-1", &url);
+    connected(finish(&f.cp, openai::callback(&url, "code-1", Some(CLIENT))).await);
+    let p = openai_provider(&f.worker).await;
+    let ids: Vec<&str> = p.models.iter().map(|m| m.id.as_str()).collect();
+    assert_eq!(
+        ids[..2],
+        ["gpt-6.3-astra", "gpt-6.2-sol"],
+        "{ids:?}\n{}",
+        f.worker.d.log()
+    );
+    assert_eq!(
+        o.seen.lock().unwrap().listed,
+        [format!("Bearer {}", openai::ACCESS)]
+    );
+    for d in [&f.cp.d, &f.worker.d] {
+        assert!(!d.log().contains(openai::ACCESS));
+    }
+}
