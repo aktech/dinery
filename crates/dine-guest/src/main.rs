@@ -194,7 +194,7 @@ fn main() -> ExitCode {
         }
         // Every harness's turn-end hook: done, waiting for the person, or
         // waiting for its own background work, from what it gives on stdin.
-        ["hook", "idle"] => session::hook(dine_guest::turn_end::status(&hook_input())),
+        ["hook", "idle"] => session::turn_end(dine_guest::turn_end::status(&hook_input())),
         // Pi's, from the extension dine gives it: its turn's last message
         // is in its session file for the folder it runs in.
         ["hook", "pi-idle"] => {
@@ -202,7 +202,7 @@ fn main() -> ExitCode {
             let status = turn.and_then(|(home, cwd)| {
                 dine_guest::turn_end::pi(std::path::Path::new(&home), &cwd)
             });
-            session::hook(status.unwrap_or(AgentStatus::Idle))
+            session::turn_end(status.unwrap_or(AgentStatus::Idle))
         }
         ["hook", status] => match parse_status(status) {
             Some(s) => session::hook(s),

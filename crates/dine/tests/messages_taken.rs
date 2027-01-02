@@ -594,3 +594,170 @@ async fn a_claude_code_older_than_a_hook_event_starts_without_a_settings_warning
     let e = events(&w, &id);
     assert!(of(&e, "settings-warning").is_empty(), "{e:#?}");
 }
+
+/// What the orchestrator of the report ended its turns on: it waits for the
+/// person, but no prompt shows, and its input box is free.
+const WAITING: &str = "The card is waiting for the owner's approval.";
+
+/// An orchestrator running the stand-in Claude Code, idle.
+async fn orchestrator() -> (World, AgentId) {
+    let guest = common::guest_bin();
+    let w = World::start_with(vec![
+        ("DINE_MESSAGES_MS".into(), "100".into()),
+        ("DINE_TEST_GUEST".into(), guest.display().to_string()),
+        ("DINE_SANDBOX_MEMORY".into(), "256M".into()),
+    ]);
+    std::fs::write(w.msb.join("real-sessions"), "").unwrap();
+    let bin = w.msb.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let standin = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/claude-standin.py");
+    std::os::unix::fs::symlink(standin, bin.join("claude")).unwrap();
+    std::os::unix::fs::symlink(&guest, bin.join("dine-guest")).unwrap();
+    let id = match w
+        .d
+        .request(Request::ChatStart {
+            harness: dine_proto::Harness::Claude,
+            credential: None,
+        })
+        .await
+    {
+        Response::Created { agent, .. } => agent,
+        other => panic!("{other:?}\n{}", w.d.log()),
+    };
+    w.wait_running(&id).await;
+    until("the orchestrator idle", &w, &id, async || {
+        !of(&events(&w, &id), "started").is_empty()
+            && w.d.agent(&id).await.1.status == AgentStatus::Idle
+    })
+    .await;
+    (w, id)
+}
+
+/// The owner's message in the orchestrator's chat.
+async fn chat(w: &World, text: &str) {
+    let r = w.d.request(Request::ChatSend { text: text.into() }).await;
+    assert_eq!(r, Response::Ok, "{}", w.d.log());
+}
+
+async fn status(w: &World, id: &AgentId) -> AgentStatus {
+    w.d.agent(id).await.1.status
+}
+
+/// Submitted a text containing `part`.
+fn submitted_with(w: &World, id: &AgentId, part: &str) -> bool {
+    of(&events(w, id), "submitted")
+        .iter()
+        .any(|v| v["text"].as_str().is_some_and(|t| t.contains(part)))
+}
+
+/// The report: a turn ends on a sentence that waits for the person, which
+/// makes the orchestrator needs input. The owner's chat messages and dine's
+/// note of an approval were held for that, as if a prompt showed, and
+/// nothing reached it until someone typed into its terminal. Both go in.
+#[tokio::test(flavor = "multi_thread")]
+async fn after_a_turn_that_ends_waiting_the_orchestrator_takes_chat_messages_and_an_approval() {
+    let (w, orch) = orchestrator().await;
+    set(&w, &orch, "reply", WAITING);
+    chat(&w, "Merge the widget branch.").await;
+    until("its turn ended waiting", &w, &orch, async || {
+        submitted(&w, &orch, "Merge the widget branch.") == 1
+            && status(&w, &orch).await == AgentStatus::NeedsInput
+    })
+    .await;
+
+    chat(&w, "status?").await;
+    until("the owner's message went in", &w, &orch, async || {
+        submitted(&w, &orch, "status?") == 1
+    })
+    .await;
+    until("its turn ended waiting again", &w, &orch, async || {
+        of(&events(&w, &orch), "turn-ended").len() >= 2
+            && status(&w, &orch).await == AgentStatus::NeedsInput
+    })
+    .await;
+
+    // Its proposal, approved and done: dine's note of it goes in too.
+    let other = w.d.new_agent(&["--agent", common::SHELL, "--no-creds"]);
+    w.wait_running(&other).await;
+    let o = w.inside(&orch, &["ask", "--remove", &other.workspace.to_string()]);
+    assert!(o.status.success(), "{o:?}\n{}", w.d.log());
+    let items = match w
+        .d
+        .request(Request::ChatGet {
+            after: 0,
+            wait_ms: None,
+        })
+        .await
+    {
+        Response::Chat { items, .. } => items,
+        other => panic!("{other:?}"),
+    };
+    let asked = items
+        .iter()
+        .find(|i| i.proposal.is_some())
+        .expect("a proposal")
+        .id;
+    let r =
+        w.d.request(Request::ChatDecide {
+            id: asked,
+            approve: true,
+        })
+        .await;
+    assert!(matches!(r, Response::ChatProposal { .. }), "{r:?}");
+    let r =
+        w.d.request(Request::ChatOutcome {
+            id: asked,
+            ok: true,
+            text: "removed".into(),
+        })
+        .await;
+    assert_eq!(r, Response::Ok);
+    until("the approval went in", &w, &orch, async || {
+        submitted_with(&w, &orch, "The owner approved your proposal")
+    })
+    .await;
+    let e = events(&w, &orch);
+    assert!(of(&e, "input-dropped").is_empty(), "{e:#?}");
+}
+
+/// A prompt the orchestrator is blocked on (a permission dialog) still
+/// holds the owner's message: typed in, it would answer the prompt. It goes
+/// in once the prompt is answered and the turn is over.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_permission_prompt_still_holds_the_owners_message() {
+    let (w, orch) = orchestrator().await;
+    set(&w, &orch, "reply", WAITING);
+    set(&w, &orch, "permission-prompt", "");
+    chat(&w, "Clean the build folder.").await;
+    until("at its permission prompt", &w, &orch, async || {
+        !of(&events(&w, &orch), "permission-asked").is_empty()
+            && status(&w, &orch).await == AgentStatus::NeedsInput
+    })
+    .await;
+    chat(&w, "status?").await;
+    tokio::time::sleep(Duration::from_secs(4)).await;
+    let e = events(&w, &orch);
+    assert!(
+        of(&e, "input-dropped").is_empty() && of(&e, "permission-answered").is_empty(),
+        "typed into its prompt: {e:#?}"
+    );
+    assert!(
+        messages(&w, &orch)
+            .await
+            .iter()
+            .any(|m| m.text == "status?" && m.delivered_ms.is_none()),
+        "{:#?}",
+        messages(&w, &orch).await
+    );
+
+    set(&w, &orch, "allow", "");
+    until(
+        "the message went in after the prompt",
+        &w,
+        &orch,
+        async || submitted(&w, &orch, "status?") == 1,
+    )
+    .await;
+    let e = events(&w, &orch);
+    assert_eq!(of(&e, "permission-answered")[0]["by"], "owner", "{e:#?}");
+}

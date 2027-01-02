@@ -42,6 +42,8 @@ pub struct StatusTracker {
     hooks_only: bool,
     /// Its terminal has been quiet `QUIET` at least once.
     settled: bool,
+    /// Its hooks' last report was a turn's end that waits for the person.
+    turn_asked: bool,
 }
 
 impl StatusTracker {
@@ -61,6 +63,7 @@ impl StatusTracker {
         // Only the process exit itself may end the session.
         if !matches!(status, AgentStatus::Exited { .. }) {
             self.hook = Some(status);
+            self.turn_asked = false;
         }
     }
 
@@ -72,6 +75,7 @@ impl StatusTracker {
     pub fn on_turn_end(&mut self, status: AgentStatus, now: Instant) {
         if self.hook.is_some() {
             self.on_hook(status);
+            self.turn_asked = status == AgentStatus::NeedsInput;
         } else if status == AgentStatus::NeedsInput {
             self.waiting_since = Some(now);
         }
@@ -87,6 +91,13 @@ impl StatusTracker {
 
     pub fn on_exit(&mut self, code: i32) {
         self.exit = Some(code);
+    }
+
+    /// Whether it waits for input only because its turn ended asking the
+    /// person in its last message (`on_turn_end`), its input box free: not
+    /// at a prompt a hook reported (a permission or a question dialog).
+    pub fn asked(&self, now: Instant) -> bool {
+        self.current(now) == AgentStatus::NeedsInput && (self.hook.is_none() || self.turn_asked)
     }
 
     pub fn current(&self, now: Instant) -> AgentStatus {

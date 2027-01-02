@@ -184,6 +184,7 @@ impl WebTerm {
             activity: false,
             proofs: false,
             from: None,
+            asked: false,
         });
         send(&mut ws, hello.encode()).await;
         Ok(WebTerm {

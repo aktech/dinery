@@ -121,3 +121,31 @@ fn a_turn_end_is_a_hook_report_for_an_agent_with_hooks() {
     s.on_turn_end(Idle, t0);
     assert_eq!(s.current(t0), Idle);
 }
+
+/// A turn that ended asking the person (its last message) is told apart
+/// from a prompt the agent is blocked on: its input box is free.
+#[test]
+fn a_turn_that_ended_asking_is_told_apart_from_a_prompt() {
+    let t0 = Instant::now();
+    let mut s = StatusTracker::default();
+    s.on_hook(Working);
+    assert!(!s.asked(t0));
+    s.on_turn_end(NeedsInput, t0);
+    assert_eq!(s.current(t0), NeedsInput);
+    assert!(s.asked(t0));
+    // A new turn, then a permission prompt in it: a prompt.
+    s.on_hook(Working);
+    assert!(!s.asked(t0));
+    s.on_hook(NeedsInput);
+    assert_eq!(s.current(t0), NeedsInput);
+    assert!(!s.asked(t0));
+    // A turn that ends done is no question.
+    s.on_turn_end(Idle, t0);
+    assert!(!s.asked(t0));
+
+    // One whose output alone says it works (Codex): its turn's end too.
+    let mut c = StatusTracker::default();
+    c.on_output(t0);
+    c.on_turn_end(NeedsInput, t0 + Duration::from_secs(1));
+    assert!(c.asked(t0 + Duration::from_secs(60)));
+}

@@ -161,20 +161,23 @@ impl Daemon {
                     // A stalled agent is not stopped by dine: what its
                     // owner sends with `now` reaches it.
                     && a.unseen_since.is_none();
-                let ready = ready_for(&inbox, a.status, a.since, now);
+                let ready = ready_for(&inbox, a.status, a.at_prompt(), a.since, now);
                 let preset = a.harness.preset_id().and_then(crate::presets::find);
                 // One that loses the proof of what is typed while it works
                 // is typed into only idle.
                 let in_turn = in_turn(a.status, a.since, &a.turns)
                     && preset.is_none_or(|p| p.types_mid_turn());
+                // At a prompt (a permission or a question dialog) it is
+                // blocked on. A turn that ended asking in its last message
+                // is none: its input box is free, as an idle agent's is.
+                let asks = a.at_prompt();
                 // How long it has been idle, for a message to be typed in
-                // again: never into a question it waits on, which the
+                // again: never into a prompt it waits on, which the
                 // message was not sent to answer.
-                let idle_ms = match ready && a.status == AgentStatus::Idle {
+                let idle_ms = match ready && !asks {
                     true => a.since.map_or(u64::MAX, |s| now.saturating_sub(s)),
                     false => 0,
                 };
-                let asks = a.status == AgentStatus::NeedsInput;
                 let Some(id) = next(&inbox, now, ready, in_turn, idle_ms, asks).filter(|_| can)
                 else {
                     continue;
@@ -195,9 +198,9 @@ impl Daemon {
                 // What a pause ended of its work, told with this message.
                 let told = a.ended_by_pause.clone();
                 let text = crate::pause::told_of_ended(&told, &m.text);
-                // Waiting for its person, the agent shows a question this
-                // message may answer: no box to look for, and no prompt
-                // hook to tell that it took it.
+                // At a prompt, the agent shows a question this message may
+                // answer: no box to look for, and no prompt hook to tell
+                // that it took it.
                 let how = How {
                     proof: !asks
                         && a.proof_config >= crate::presets::PROOF_CONFIG
@@ -427,6 +430,7 @@ impl Daemon {
             activity: false,
             proofs: true,
             from: None,
+            asked: false,
         };
         let heard = async {
             stdin.write_all(&TermFrame::Hello(hello).encode()).await?;
@@ -684,6 +688,7 @@ impl<W: tokio::io::AsyncWrite + Unpin> Typist<W> {
             activity: false,
             proofs: true,
             from: None,
+            asked: false,
         };
         self.send(&[TermFrame::Hello(hello)]).await?;
         // A session that keeps proofs says so before its first status.

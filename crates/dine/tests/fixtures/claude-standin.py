@@ -44,6 +44,12 @@ What a test turns on, as files in ~/standin:
   with it).
 - `paste-shows-with-next`: a paste shows only as the next one arrives,
   just before it (once: the flag goes with it).
+- `reply`: what each turn's last message says (its Stop hook's
+  `last_assistant_message`), "Done." otherwise.
+- `permission-prompt`: the next turn stops at a permission dialog and runs
+  the Notification hook for it, as 2.1.352 does: it takes no typed text
+  (what comes is dropped), Enter answers it, and so does ~/standin/allow,
+  as its owner would (once: the flag goes with it).
 
 What it did is ~/standin/events.jsonl, one JSON object per line.
 """
@@ -135,6 +141,8 @@ def draw():
     lines = conversation[-12:]
     if mode == "dialog":
         lines += ["Resume this conversation?", "❯ 1. Resume", "  2. Start a new conversation"]
+    elif mode == "permission":
+        lines += ["Bash command", "  rm -rf build", "Do you want to proceed?", "❯ 1. Yes", "  2. No"]
     elif mode == "warning":
         lines += ["Settings Warning", f"  hooks: unknown hook events {sorted(unknown)} were ignored.", "❯ 1. Continue", "  2. Fix with Claude", "  3. Exit and fix manually"]
     elif mode == "input":
@@ -169,7 +177,34 @@ def submit(text, hooked=False):
     if not hooked:
         run_hook(text)
     conversation.append("❯ " + text.split("\n")[0])
-    conversation.append("● Done.")
+    conversation.append("● " + reply())
+    working_until = time.time() + (flag("turn-secs") or 1.0)
+    if flag("permission-prompt") is not None:
+        os.remove(os.path.join(ST, "permission-prompt"))
+        ask_permission()
+    draw()
+
+
+def reply():
+    try:
+        return open(os.path.join(ST, "reply")).read().strip() or "Done."
+    except OSError:
+        return "Done."
+
+
+def ask_permission():
+    global mode, working_until
+    mode, working_until = "permission", None
+    log("permission-asked")
+    draw()
+    hooks("Notification", {"notification_type": "permission_prompt", "message": "Claude needs your permission to use Bash"})
+
+
+def permission_answered(by):
+    global mode, working_until
+    log("permission-answered", by=by)
+    mode = "input"
+    hooks("PreToolUse", {"tool_name": "Bash"})
     working_until = time.time() + (flag("turn-secs") or 1.0)
     draw()
 
@@ -207,6 +242,9 @@ def on_enter():
         log("dialog-answered", by="keyboard")
         mode = "input"
         draw()
+        return
+    if mode == "permission":
+        permission_answered("keyboard")
         return
     if mode != "input" or not buf:
         return
@@ -347,6 +385,9 @@ try:
         if late_paste is not None and os.path.exists(os.path.join(ST, "show-paste")):
             text, late_paste = late_paste, None
             add_text(text, True)
+        if mode == "permission" and os.path.exists(os.path.join(ST, "allow")):
+            os.remove(os.path.join(ST, "allow"))
+            permission_answered("owner")
         if mode == "dialog" and os.path.exists(os.path.join(ST, "answer")):
             os.remove(os.path.join(ST, "answer"))
             log("dialog-answered", by="owner")
@@ -360,7 +401,7 @@ try:
                 conversation.append("● API Error: 500 Internal server error")
                 end_turn("StopFailure", {"error": "server_error", "last_assistant_message": "API Error: 500 Internal server error"})
             else:
-                end_turn("Stop", {})
+                end_turn("Stop", {"last_assistant_message": reply(), "background_tasks": []})
         r, _, _ = select.select([fd], [], [], 0.05)
         if r:
             chunk = os.read(fd, 65536)

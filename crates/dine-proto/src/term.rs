@@ -65,6 +65,13 @@ pub enum TermFrame {
     /// here on starts. First on its stream, and again when it was too far
     /// behind to be sent all of it.
     At(crate::Start),
+    /// To a client that asked (`AttachHello::asked`), before each status it
+    /// is told: true when the agent waits for its person only because its
+    /// turn ended asking them in its last message, its input box free;
+    /// false otherwise, a prompt it is blocked on (a permission or a
+    /// question dialog) among them. A message may go into a free input
+    /// box, never into a prompt it would answer.
+    Asked(bool),
 }
 
 const HELLO: u8 = 0;
@@ -87,6 +94,7 @@ const TOOK: u8 = 16;
 const HOOKS_ONLY: u8 = 17;
 const PROMPT_LOG: u8 = 18;
 const AT: u8 = 19;
+const ASKED: u8 = 20;
 
 /// Set in a session server's environment when dined launches it for an
 /// agent whose hooks say when it works: hooks-only (`HooksOnly`) from its
@@ -123,6 +131,7 @@ impl TermFrame {
             TermFrame::HooksOnly => (HOOKS_ONLY, Vec::new()),
             TermFrame::PromptLog(kind) => (PROMPT_LOG, kind.as_bytes().to_vec()),
             TermFrame::At(a) => (AT, serde_json::to_vec(a).expect("serializes")),
+            TermFrame::Asked(a) => (ASKED, vec![u8::from(*a)]),
         };
         debug_assert!(payload.len() <= MAX_FRAME);
         let mut out = Vec::with_capacity(5 + payload.len());
@@ -162,7 +171,7 @@ impl TermDecoder {
         let Some(&kind) = self.buf.first() else {
             return Ok(None);
         };
-        if !matches!(kind, HELLO..=AT) {
+        if !matches!(kind, HELLO..=ASKED) {
             return Err(TermError::UnknownType(kind));
         }
         let Some(len) = peek_len(&self.buf[1..])? else {
@@ -220,6 +229,7 @@ impl TermDecoder {
                 String::from_utf8(p.to_vec()).map_err(|_| TermError::Malformed("prompt log"))?,
             ),
             AT => TermFrame::At(serde_json::from_slice(p).map_err(FrameError::from)?),
+            ASKED => TermFrame::Asked(p == [1]),
             _ => unreachable!("checked above"),
         };
         self.buf.drain(..5 + len);

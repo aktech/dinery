@@ -161,6 +161,7 @@ impl Node {
                 activity: false,
                 proofs: false,
                 from,
+                asked: false,
             })
             .encode(),
         )

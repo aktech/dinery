@@ -242,6 +242,11 @@ pub struct Agent {
     /// Its prompt hook reported a prompt (`presets::Hook::OnceSeen`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub prompt_hook_seen: bool,
+    /// Its session's last word on a wait (`TermFrame::Asked`): its turn
+    /// ended asking its person, its input box free, not at a prompt. A
+    /// session from before tells none: its every wait is a prompt.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asked: bool,
     /// The config its program was last started with has the proofs of
     /// `presets::PROOF_CONFIG`: one started before has none of their hooks
     /// loaded (an upgrade never starts a program again).
@@ -360,6 +365,14 @@ impl Agent {
         self.note_launch(self.launched);
         self.status = AgentStatus::Starting;
         self.since = Some(at);
+        self.asked = false;
+    }
+
+    /// Whether it waits at a prompt (a permission or a question dialog),
+    /// which a message typed in could answer: waiting for input, and not
+    /// only because its turn ended asking (`asked`).
+    pub fn at_prompt(&self) -> bool {
+        self.status == AgentStatus::NeedsInput && !self.asked
     }
 
     /// The model, instructions and effort it launches and resumes with.

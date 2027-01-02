@@ -441,6 +441,8 @@ impl Daemon {
             activity: true,
             proofs: true,
             from: None,
+            // Whether a wait is a prompt or a turn that ended asking.
+            asked: true,
         };
         stdin.write_all(&TermFrame::Hello(hello).encode()).await?;
         let mut dec = TermDecoder::default();
@@ -477,6 +479,10 @@ impl Daemon {
                     }
                     TermFrame::Took(t) => {
                         self.on_took(agent, &t);
+                        continue;
+                    }
+                    TermFrame::Asked(asked) => {
+                        self.set_asked(agent, asked);
                         continue;
                     }
                     // A session that keeps proofs takes `HooksOnly`: an
@@ -532,6 +538,7 @@ impl Daemon {
                 activity: false,
                 proofs: false,
                 from: None,
+                asked: false,
             };
             stdin.write_all(&TermFrame::Hello(hello).encode()).await?;
             let (mut dec, mut buf, mut status) = (TermDecoder::default(), [0u8; 4096], None);
@@ -575,6 +582,24 @@ impl Daemon {
         self.activity.lock().unwrap().insert(agent.clone(), line);
         self.touch(&agent.workspace);
         self.changed();
+    }
+
+    /// Its session says whether its wait is a turn that ended asking its
+    /// person (`model::Agent::asked`).
+    fn set_asked(&self, agent: &AgentId, asked: bool) {
+        let Some(w) = self.get(&agent.workspace) else {
+            return;
+        };
+        if w.agents
+            .iter()
+            .any(|a| a.index == agent.index && a.asked != asked)
+        {
+            self.update(&agent.workspace, |w| {
+                if let Some(a) = w.agents.iter_mut().find(|a| a.index == agent.index) {
+                    a.asked = asked;
+                }
+            });
+        }
     }
 
     pub(super) fn set_agent_status(self: &Arc<Self>, agent: &AgentId, status: AgentStatus) {

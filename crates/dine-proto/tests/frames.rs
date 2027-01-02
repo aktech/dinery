@@ -55,6 +55,8 @@ fn terminal_frames_roundtrip_in_one_stream() {
         },
         TermFrame::Status(AgentStatus::NeedsInput),
         TermFrame::TurnEnd(AgentStatus::NeedsInput),
+        TermFrame::Asked(true),
+        TermFrame::Asked(false),
         TermFrame::Data(vec![]),
         TermFrame::Activity("Compiling worker ✓".into()),
         TermFrame::Kill,

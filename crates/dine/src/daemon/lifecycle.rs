@@ -524,6 +524,7 @@ impl Daemon {
             inbox,
             ended_by_pause: Vec::new(),
             prompt_hook_seen: false,
+            asked: false,
             proof_config: 0,
             turns: Default::default(),
         };
@@ -1828,6 +1829,7 @@ impl Daemon {
             inbox: Vec::new(),
             ended_by_pause: Vec::new(),
             prompt_hook_seen: false,
+            asked: false,
             proof_config: 0,
             turns: Default::default(),
         };

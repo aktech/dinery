@@ -100,6 +100,7 @@ fn probe(id: &str) -> Option<dine_proto::health::Probe> {
         activity: false,
         proofs: false,
         from: None,
+        asked: false,
     };
     sock.write_all(&TermFrame::Hello(hello).encode()).ok()?;
     sock.write_all(&TermFrame::Probe.encode()).ok()?;

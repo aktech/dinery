@@ -75,6 +75,7 @@ impl Client {
             activity: false,
             proofs: false,
             from: None,
+            asked: false,
         };
         Client::hello(run_dir, id, hello)
     }
@@ -88,6 +89,7 @@ impl Client {
             activity: true,
             proofs: false,
             from: None,
+            asked: false,
         };
         Client::hello(run_dir, id, hello)
     }
@@ -199,6 +201,7 @@ fn a_typist_of_size_zero_leaves_the_terminal_size_alone() {
         activity: false,
         proofs: false,
         from: None,
+        asked: false,
     };
     let mut typist = Client::hello(&dir, "s2z", hello);
     typist.send(TermFrame::Data(b"\r".to_vec()));
@@ -753,6 +756,77 @@ fn a_stop_hook_whose_last_message_asks_the_person_is_needs_input() {
     child.wait().unwrap();
 }
 
+/// Claude Code's Stop hook on a turn whose last message only reports a
+/// wait ("The card is waiting for the owner's approval."): needs input, and
+/// a watcher that asks hears it is a turn that ended asking, its input box
+/// free. A permission prompt after it is a prompt. A watcher that does not
+/// ask (a dined from before) gets no such frame.
+#[test]
+fn a_turn_that_ended_asking_is_told_apart_from_a_permission_prompt() {
+    let dir = tempdir();
+    let asks = r#"{"hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"The card is waiting for the owner's approval.","background_tasks":[]}"#;
+    let prompt = r#"{"hook_event_name":"Notification","notification_type":"permission_prompt","message":"Claude needs your permission to use Bash"}"#;
+    let (asks_f, prompt_f) = (dir.join("stop.json"), dir.join("notification.json"));
+    std::fs::write(&asks_f, asks).unwrap();
+    std::fs::write(&prompt_f, prompt).unwrap();
+    let script = format!(
+        "{BIN} hook working; read x; {BIN} hook idle <{}; read y; {BIN} hook working; {BIN} hook claude-notification <{}; read z",
+        asks_f.display(),
+        prompt_f.display()
+    );
+    let mut child = start(&dir, "s12", &["sh", "-c", &script]);
+    let watcher = |asked| {
+        Client::hello(
+            &dir,
+            "s12",
+            AttachHello {
+                interactive: false,
+                cols: 0,
+                rows: 0,
+                activity: false,
+                proofs: true,
+                from: None,
+                asked,
+            },
+        )
+    };
+    let (mut w, mut old) = (watcher(true), watcher(false));
+    w.until(|_, f| f.contains(&TermFrame::Status(AgentStatus::Working)));
+    let mut a = Client::attach(&dir, "s12", true);
+    a.send(TermFrame::Data(b"\r".to_vec()));
+    let asked = |f: &[TermFrame]| {
+        f.iter().rev().find_map(|f| match f {
+            TermFrame::Asked(a) => Some(*a),
+            _ => None,
+        })
+    };
+    w.until(|_, f| {
+        f.contains(&TermFrame::Status(AgentStatus::NeedsInput)) && asked(f) == Some(true)
+    });
+    // A watcher attaching now hears it too, before its first status.
+    let (_, f) = watcher(true).until(|_, f| f.iter().any(|f| matches!(f, TermFrame::Status(_))));
+    assert!(f.contains(&TermFrame::Asked(true)), "{f:?}");
+
+    a.send(TermFrame::Data(b"\r".to_vec()));
+    let (_, f) = w.until(|_, f| f.contains(&TermFrame::Status(AgentStatus::NeedsInput)));
+    std::thread::sleep(Duration::from_millis(300));
+    let (_, more) = w.until(|_, _| true);
+    let f = [f, more].concat();
+    assert_eq!(asked(&f), Some(false), "the permission prompt: {f:?}");
+    let (_, f) = old.until(|_, f| {
+        f.iter()
+            .filter(|f| **f == TermFrame::Status(AgentStatus::NeedsInput))
+            .count()
+            == 2
+    });
+    assert!(
+        !f.iter().any(|f| matches!(f, TermFrame::Asked(_))),
+        "told a watcher that did not ask: {f:?}"
+    );
+    child.kill().unwrap();
+    child.wait().unwrap();
+}
+
 /// Codex reports no status of its own: its output says working, a quiet
 /// terminal idle. Its notify program says how the turn ended, so a turn
 /// that ends asking the person is needs input, not idle.
@@ -831,6 +905,7 @@ fn sized(run_dir: &Path, id: &str, cols: u16, rows: u16) -> Client {
         activity: false,
         proofs: false,
         from: None,
+        asked: false,
     };
     Client::hello(run_dir, id, hello)
 }
@@ -941,6 +1016,7 @@ fn returning(run_dir: &Path, id: &str, from: At) -> Client {
         activity: false,
         proofs: false,
         from: Some(from),
+        asked: false,
     };
     Client::hello(run_dir, id, hello)
 }
@@ -1132,6 +1208,7 @@ fn with_proofs(run_dir: &Path, id: &str, interactive: bool) -> Client {
         activity: false,
         proofs: true,
         from: None,
+        asked: false,
     };
     Client::hello(run_dir, id, hello)
 }

@@ -54,6 +54,9 @@ struct Client {
     proofs: bool,
     /// A viewer that is told where its output starts (`TermFrame::At`).
     placed: bool,
+    /// A watcher that is told whether a wait is a turn that ended asking
+    /// (`TermFrame::Asked`).
+    asked: bool,
     /// A viewer that is too far behind is sent no output from this place
     /// on, until it has taken all it was sent (`Shared::catch_up`).
     missed: Option<u64>,
@@ -199,6 +202,8 @@ struct Shared {
     run: u64,
     tracker: StatusTracker,
     sent: AgentStatus,
+    /// What `TermFrame::Asked` last told.
+    sent_asked: bool,
     exit: Option<i32>,
     /// The program's process group, until it has been reaped (its id may
     /// then belong to another process).
@@ -284,6 +289,13 @@ impl Shared {
     }
 
     fn publish_status(&mut self, now: Instant) {
+        // Before the status it is about: a status told first is a prompt's
+        // until then, which holds a message a moment longer, never less.
+        let asked = self.tracker.asked(now);
+        if asked != self.sent_asked {
+            self.sent_asked = asked;
+            self.broadcast(&TermFrame::Asked(asked).encode(), |c| c.asked);
+        }
         let cur = self.tracker.current(now);
         if cur != self.sent {
             self.sent = cur;
@@ -392,6 +404,7 @@ pub fn run(id: &str, argv: &[String]) -> io::Result<i32> {
             .map_or(0, |d| d.as_millis() as u64),
         tracker,
         sent: AgentStatus::Starting,
+        sent_asked: false,
         exit: None,
         group,
         clients: Vec::new(),
@@ -567,6 +580,9 @@ fn serve(mut conn: UnixStream, shared: &Arc<Mutex<Shared>>, master: &File, id: &
                 );
             }
         }
+        if hello.asked {
+            first.push(TermFrame::Asked(s.sent_asked).encode());
+        }
         first.push(TermFrame::Status(s.sent).encode());
         if let Some(code) = s.exit {
             first.push(TermFrame::Exit(code).encode());
@@ -583,6 +599,7 @@ fn serve(mut conn: UnixStream, shared: &Arc<Mutex<Shared>>, master: &File, id: &
             activity,
             proofs: hello.proofs && !hello.interactive,
             placed: hello.from.is_some(),
+            asked: hello.asked && !hello.interactive,
             missed: None,
         });
     }
@@ -663,6 +680,7 @@ fn serve(mut conn: UnixStream, shared: &Arc<Mutex<Shared>>, master: &File, id: &
                 Ok(Some(TermFrame::TurnEnd(st))) => {
                     let mut s = shared.lock().unwrap();
                     s.tracker.on_turn_end(st, Instant::now());
+                    s.progress = Instant::now();
                     s.publish_status(Instant::now());
                 }
                 Ok(Some(_)) => {}
@@ -722,6 +740,7 @@ pub fn end(id: &str) -> io::Result<()> {
         activity: false,
         proofs: false,
         from: None,
+        asked: false,
     };
     sock.write_all(&TermFrame::Hello(hello).encode())?;
     sock.write_all(&TermFrame::End.encode())?;
@@ -753,6 +772,7 @@ pub fn kill(id: &str) -> io::Result<()> {
         activity: false,
         proofs: false,
         from: None,
+        asked: false,
     };
     sock.write_all(&TermFrame::Hello(hello).encode())?;
     sock.write_all(&TermFrame::Kill.encode())?;
@@ -796,6 +816,7 @@ pub fn screen(id: &str) -> io::Result<String> {
         activity: false,
         proofs: false,
         from: None,
+        asked: false,
     };
     sock.write_all(&TermFrame::Hello(hello).encode())?;
     sock.write_all(&TermFrame::ScreenRequest.encode())?;
@@ -819,6 +840,14 @@ pub fn screen(id: &str) -> io::Result<String> {
 /// `dine-guest hook <status>`: report a status for the session in `$DINE_SESSION`.
 pub fn hook(status: AgentStatus) -> io::Result<()> {
     tell(&[TermFrame::Status(status)])
+}
+
+/// A turn-end hook (`hook idle`): how the turn ended, as a hook's report,
+/// then as the turn's end, which tells a wait for the person apart from a
+/// prompt (`TermFrame::Asked`). A server from before takes the second as
+/// the first again.
+pub fn turn_end(status: AgentStatus) -> io::Result<()> {
+    tell(&[TermFrame::Status(status), TermFrame::TurnEnd(status)])
 }
 
 /// A prompt-submit hook: the agent works, and submitted `prompt` (as its
@@ -857,6 +886,7 @@ fn tell(frames: &[TermFrame]) -> io::Result<()> {
         activity: false,
         proofs: false,
         from: None,
+        asked: false,
     };
     sock.write_all(&TermFrame::Hello(hello).encode())?;
     for f in frames {

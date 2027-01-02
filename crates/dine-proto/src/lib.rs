@@ -4283,6 +4283,11 @@ pub struct AttachHello {
     /// session still has all that came after, else at its scrollback's start.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<At>,
+    /// Wants `term::TermFrame::Asked` before each status: whether a
+    /// `NeedsInput` is a turn that ended asking in its last message, not a
+    /// prompt. A session from before it ignores the field and sends none.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub asked: bool,
 }
 
 /// A place in a session's output: after its first `bytes`, counted by the

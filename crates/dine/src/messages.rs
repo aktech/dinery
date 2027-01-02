@@ -34,10 +34,12 @@ pub fn ready(status: AgentStatus, since: Option<u64>, now_ms: u64) -> bool {
 
 /// `ready`, except that a message only for an idle agent
 /// (`AgentMessage::idle_only`), when it is the next to go in, waits while
-/// the agent waits for input.
+/// the agent is at a prompt (`prompt`: a permission or a question dialog
+/// it is blocked on, `model::Agent::at_prompt`), which it could answer.
 pub fn ready_for(
     inbox: &[AgentMessage],
     status: AgentStatus,
+    prompt: bool,
     since: Option<u64>,
     now_ms: u64,
 ) -> bool {
@@ -46,7 +48,7 @@ pub fn ready_for(
         .iter()
         .find(|m| m.now && m.delivered_ms.is_none())
         .or_else(|| inbox.iter().find(|m| m.delivered_ms.is_none()));
-    let held = status == AgentStatus::NeedsInput && first.is_some_and(|m| m.idle_only);
+    let held = prompt && first.is_some_and(|m| m.idle_only);
     !held && ready(status, since, now_ms)
 }
 
@@ -177,8 +179,9 @@ fn not_taken(m: &AgentMessage) -> bool {
 /// program still starting. Else, when the agent is `ready`, the oldest
 /// undelivered whose time has come, once no delivered one waits to be
 /// read: one not taken with tries left holds it for good, any other for
-/// `UNREAD_HOLD_MS`. While the agent waits on a question (`asks`), what
-/// goes in next may be its answer: one not taken holds nothing back then,
+/// `UNREAD_HOLD_MS`. While the agent is at a prompt (`asks`, a question
+/// dialog or a permission it is blocked on), what goes in next may be its
+/// answer: one not taken holds nothing back then,
 /// as its proof may wait on that answer (Claude Code queues a prompt typed
 /// mid-turn, and its turn can stop at a question).
 pub fn next(
@@ -416,27 +419,64 @@ mod tests {
     }
 
     /// An orchestrator's message could answer a permission prompt or a
-    /// question; it waits until the agent is idle, and what follows waits
+    /// question dialog; it waits while one shows, and what follows waits
     /// behind it.
     #[test]
-    fn an_idle_only_message_is_not_typed_into_an_agent_waiting_for_input() {
+    fn an_idle_only_message_is_not_typed_into_a_prompt() {
+        let prompt = true;
         let mut v = inbox(2);
         v[0].idle_only = true;
-        assert!(!ready_for(&v, AgentStatus::NeedsInput, Some(0), 5_000));
-        assert!(ready_for(&v, AgentStatus::Idle, Some(0), 5_000));
+        assert!(!ready_for(
+            &v,
+            AgentStatus::NeedsInput,
+            prompt,
+            Some(0),
+            5_000
+        ));
+        assert!(ready_for(&v, AgentStatus::Idle, false, Some(0), 5_000));
         // Once it went in, the owner's next message may answer.
         v[0].delivered_ms = Some(2_000);
-        assert!(ready_for(&v, AgentStatus::NeedsInput, Some(0), 5_000));
+        assert!(ready_for(
+            &v,
+            AgentStatus::NeedsInput,
+            prompt,
+            Some(0),
+            5_000
+        ));
         // The owner's answer sent at once goes in first, held behind nothing.
         let mut v = inbox(1);
         v[0].idle_only = true;
         push(&mut v, "1", "owner", 1_000, None, true).unwrap();
-        assert!(ready_for(&v, AgentStatus::NeedsInput, Some(0), 5_000));
+        assert!(ready_for(
+            &v,
+            AgentStatus::NeedsInput,
+            prompt,
+            Some(0),
+            5_000
+        ));
         assert_eq!(next(&v, 5_000, true, false, 0, false), Some(2));
         // Without one waiting, waiting for input is ready as before.
         assert!(ready_for(
             &inbox(1),
             AgentStatus::NeedsInput,
+            prompt,
+            Some(0),
+            5_000
+        ));
+    }
+
+    /// A turn that ended on "The card is waiting for the owner's
+    /// approval." waits for the person, but no prompt shows: the input box
+    /// is free, and an orchestrator's message or dine's note goes in.
+    /// Held, nothing would reach it until someone typed into its terminal.
+    #[test]
+    fn an_idle_only_message_goes_in_after_a_turn_that_ended_asking() {
+        let mut v = inbox(1);
+        v[0].idle_only = true;
+        assert!(ready_for(
+            &v,
+            AgentStatus::NeedsInput,
+            false,
             Some(0),
             5_000
         ));
