@@ -201,7 +201,7 @@ struct CredentialSecret {
 impl Db {
     pub fn open(path: &Path, key: Key) -> Result<Db> {
         // SQLite gives the WAL and shared-memory files the database's mode.
-        let file = std::fs::OpenOptions::new()
+        std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .mode(0o600)
@@ -211,12 +211,18 @@ impl Db {
         // Into WAL (kept in the file) by one opener at a time: SQLite fails
         // the switch at once, past the busy timeout, while another
         // connection makes it ("database is locked": dined, starting while
-        // a CLI opened the same new database, exited). SQLite's own locks
-        // are fcntl locks, which this one does not touch.
-        rustix::fs::flock(&file, rustix::fs::FlockOperation::LockExclusive)
+        // a CLI opened the same new database, exited). The lock is on the
+        // database's directory, never the database: on macOS an flock
+        // and SQLite's own fcntl locks on one file block each other.
+        let dir = match path.parent() {
+            Some(d) if !d.as_os_str().is_empty() => d,
+            _ => Path::new("."),
+        };
+        let dir = std::fs::File::open(dir)?;
+        rustix::fs::flock(&dir, rustix::fs::FlockOperation::LockExclusive)
             .map_err(std::io::Error::from)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
-        drop(file);
+        drop(dir);
         conn.pragma_update(None, "synchronous", "FULL")?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         // Deleted rows (old secrets among them) are zeroed, not left in free pages.
@@ -1273,5 +1279,37 @@ mod open_tests {
             }
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Opening never waits on a whole-file lock of the database itself.
+    /// On macOS flock and fcntl locks share one lock table, so an flock
+    /// on the database, held while SQLite takes its own fcntl locks on
+    /// it, blocked SQLite until "database is locked": dined started from
+    /// a fresh home exited. An flock someone else holds on the database
+    /// shows the same wait on Linux.
+    #[test]
+    fn an_flock_on_the_database_file_does_not_stop_it_opening() {
+        let dir = std::env::temp_dir().join(format!("dine-db-flock-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.db");
+        let held = std::fs::File::create(&path).unwrap();
+        rustix::fs::flock(&held, rustix::fs::FlockOperation::LockExclusive).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let p = path.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(
+                Db::open(&p, Key([7; 32]))
+                    .map(drop)
+                    .map_err(|e| e.to_string()),
+            );
+        });
+        let opened = rx.recv_timeout(std::time::Duration::from_secs(20));
+        drop(held);
+        let _ = std::fs::remove_dir_all(&dir);
+        match opened {
+            Ok(r) => r.unwrap(),
+            Err(_) => panic!("Db::open still waiting after 20 s on an flock of the database"),
+        }
     }
 }
