@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findLinks, linkAt, linkTarget, parseOsc8 } from "./term-links.ts";
+import { findLinks, linkAt, linkTarget, parseOsc8, wantsTab } from "./term-links.ts";
 
 const urls = (text: string) => findLinks(text).map((l) => l.url);
 
@@ -82,4 +82,12 @@ test("an address that only looks like a document's stays what it was", () => {
 	assert.deepEqual(linkTarget("http://127.0.0.1:3000/artifacts/report", here), { kind: "preview", port: 3000 });
 	assert.deepEqual(linkTarget("http://127.0.0.1:3000/artifacts/0123456789abcdef/a.png", here), { kind: "preview", port: 3000 });
 	assert.deepEqual(linkTarget("http://8.8.8.8/artifacts/0123456789abcdef", here), { kind: "web", url: "http://8.8.8.8/artifacts/0123456789abcdef" });
+});
+
+test("Ctrl, Command or the middle button asks for a new tab; a plain click does not", () => {
+	const click = { ctrlKey: false, metaKey: false, button: 0 };
+	assert.equal(wantsTab(click), false);
+	assert.equal(wantsTab({ ...click, ctrlKey: true }), true);
+	assert.equal(wantsTab({ ...click, metaKey: true }), true);
+	assert.equal(wantsTab({ ...click, button: 1 }), true);
 });

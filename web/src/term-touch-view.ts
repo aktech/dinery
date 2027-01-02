@@ -6,7 +6,7 @@
 //   a swipe still scrolls (touch-scroll.ts), and a tap elsewhere ends the selection.
 
 import type { IDisposable, Terminal } from "@xterm/xterm";
-import { parseOsc8 } from "./term-links.ts";
+import { parseOsc8, wantsTab } from "./term-links.ts";
 import { linksOnRow, linkAtCell, oscLinkAt, span, touchPress, wordAtCell, type Cell, type LineSource, type OscLink } from "./term-touch.ts";
 
 /** Where the selection sits on screen, in client pixels, for the toolbar. */
@@ -81,7 +81,7 @@ function trackOscLinks(xterm: Terminal): { at(cell: Cell): string | null } & IDi
 	};
 }
 
-export function attachTermTouch(el: HTMLElement, xterm: Terminal, { open, onBox }: { open: (url: string) => void; onBox: (box: SelBox | null) => void }): TermTouch {
+export function attachTermTouch(el: HTMLElement, xterm: Terminal, { open, onBox }: { open: (url: string, tab: boolean) => void; onBox: (box: SelBox | null) => void }): TermTouch {
 	const src = lines(xterm);
 	const osc = trackOscLinks(xterm);
 	// A click with a mouse: web addresses get xterm's underline on hover; OSC 8 links go through linkHandler.
@@ -90,12 +90,12 @@ export function attachTermTouch(el: HTMLElement, xterm: Terminal, { open, onBox 
 			const found = linksOnRow(src, n - 1).map((k) => ({
 				range: { start: { x: k.start.x + 1, y: k.start.y + 1 }, end: { x: k.end.x + 1, y: k.end.y + 1 } },
 				text: k.url,
-				activate: (_e: MouseEvent, url: string) => open(url),
+				activate: (e: MouseEvent, url: string) => open(url, wantsTab(e)),
 			}));
 			done(found.length ? found : undefined);
 		},
 	});
-	xterm.options.linkHandler = { activate: (_e, url) => open(url) };
+	xterm.options.linkHandler = { activate: (e, url) => open(url, wantsTab(e)) };
 
 	const geom = () => {
 		const r = (xterm.element?.querySelector(".xterm-screen") ?? el).getBoundingClientRect();
@@ -209,7 +209,7 @@ export function attachTermTouch(el: HTMLElement, xterm: Terminal, { open, onBox 
 			if (e.cancelable) e.preventDefault();
 			clear();
 		} else if (url && e.cancelable) e.preventDefault();
-		if (url) open(url);
+		if (url) open(url, false);
 	};
 	// The long press is the terminal's: no browser menu over it.
 	const onMenu = (e: Event) => {
