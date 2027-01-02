@@ -27,6 +27,7 @@ import { isJumpKey, mayTakeFocus } from "./terminal-focus";
 import { attachTouchScroll } from "./touch-scroll";
 import { attachTermTouch, type SelBox, type TermTouch } from "./term-touch-view";
 import { linkTarget } from "./term-links";
+import { openTab } from "./new-tab";
 import { goTo } from "./link";
 import { desktop } from "./shell";
 import { claiming, SharedSize, type Grid } from "./shared-size";
@@ -338,7 +339,7 @@ export function TerminalView({ dine, row, onBack, onSettings, onBrowser, onChang
 		if (to.kind === "artifact") return goTo({ name: "artifact", id: to.id });
 		if (to.kind === "preview") return openPortPage(dine, row, to.port, (why) => toast(why, "bad"));
 		if (desktop) return void desktop.openExternal(to.url).catch(() => toast(`Could not open ${to.url}`, "bad"));
-		if (!window.open(to.url, "_blank", "noopener,noreferrer")) toast("The browser blocked the new tab. Allow pop-ups for this app.", "bad");
+		if (!openTab(to.url)) toast("The browser blocked the new tab. Allow pop-ups for this app.", "bad");
 	};
 	const copyVisible = () => {
 		const x = xtermRef.current;
