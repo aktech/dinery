@@ -457,7 +457,13 @@ fn a_chatgpt_connection_signs_codex_in_and_reaches_only_api_openai_com() {
             &["Authorization"][..]
         )
     );
-    assert!(c.login.is_none(), "Codex reads it as its provider's key");
+    // Codex reads it as its provider's key: its boot step fetches the
+    // plan's model list and signs nothing in.
+    let boot = c.login.unwrap();
+    assert!(
+        !boot.contains("codex login") && !boot.contains("auth.json"),
+        "{boot}"
+    );
     assert_eq!(
         dine::presets::sign_ins(dine::presets::find("codex").unwrap()),
         ["chatgpt", "openai"]

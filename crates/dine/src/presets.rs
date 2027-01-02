@@ -507,7 +507,7 @@ pub struct CredentialPreset {
     /// into any header could be quoted back by the host.
     pub headers: &'static [&'static str],
     /// Run as the agent on boot when the sandbox holds it, to sign the CLI
-    /// in with the placeholder.
+    /// in with the placeholder, or to fetch what the CLI needs with it.
     pub login: Option<&'static str>,
 }
 
@@ -537,6 +537,49 @@ pub const AGY_DUMMY_REFRESH: &str = "dine-holds-the-refresh-token-";
 /// placeholder in `$ANTIGRAVITY_OAUTH_TOKEN`, mode 0600. Only the
 /// placeholder and a random dummy go in: no account data reaches the shell.
 /// A token file dine did not write (a sign-in made by hand) is kept.
+/// Where a sandbox keeps its ChatGPT plan's model list for Codex.
+macro_rules! codex_catalog {
+    () => {
+        "$HOME/.codex/openai-models.json"
+    };
+}
+
+/// `sh` that succeeds only for a model list Codex reads
+/// (`model_catalog_json`): a JSON object with a list of models, each with
+/// its slug. Codex exits on any other file, so it is given none.
+macro_rules! codex_catalog_ok {
+    ($file:literal) => {
+        concat!(
+            r#"jq -e '.models | type == "array" and length > 0 and all(.[]; (.slug | type) == "string")' "#,
+            $file,
+            " >/dev/null 2>&1"
+        )
+    };
+}
+
+/// The ChatGPT plan's model list, as OpenAI gives it to the connection
+/// (`GET /v1/models`, through the proxy that swaps the placeholder for the
+/// token), saved where `CODEX_SCRIPT` hands it to Codex: Codex's built-in
+/// list is older than the plan's newest models. The header goes in on
+/// stdin, never as an argument. An answer that fails, or that Codex could
+/// not read, leaves the last good list; the sandbox starts either way.
+const CODEX_MODELS_FETCH: &str = concat!(
+    r#"case "$CODEX_CHATGPT_OAUTH_TOKEN" in *[!A-Za-z0-9._~+/=\$-]*|'') exit 0 ;; esac
+f=""#,
+    codex_catalog!(),
+    r#""
+mkdir -p "$HOME/.codex"
+t="$f.tmp.$$"
+printf 'header = "Authorization: Bearer %s"\n' "$CODEX_CHATGPT_OAUTH_TOKEN" |
+  curl -fsS --connect-timeout 5 --max-time 20 -K - -o "$t" https://api.openai.com/v1/models &&
+  "#,
+    codex_catalog_ok!(r#""$t""#),
+    r#" &&
+  mv -f "$t" "$f"
+rm -f "$t"
+exit 0"#
+);
+
 const AGY_TOKEN_FILE: &str = r#"set -e
 case "$ANTIGRAVITY_OAUTH_TOKEN" in *[!A-Za-z0-9._~+/=\$-]*|'') echo "unexpected placeholder" >&2; exit 1 ;; esac
 d="$HOME/.gemini/antigravity-cli"
@@ -584,13 +627,13 @@ pub const CREDENTIALS: &[CredentialPreset] = &[
     // ChatGPT token sharing): dined holds the refresh token and renews the
     // access token, which goes only to api.openai.com. Codex reads the
     // placeholder as its model provider's key (`CODEX_SCRIPT`): no sign-in
-    // file.
+    // file. Each boot fetches the plan's model list for it.
     CredentialPreset {
         name: "chatgpt",
         env: "CODEX_CHATGPT_OAUTH_TOKEN",
         hosts: &["api.openai.com"],
         headers: &["Authorization"],
-        login: None,
+        login: Some(CODEX_MODELS_FETCH),
     },
     // A Gemini API key; Gemini CLI 0.68.0 sends it as x-goog-api-key.
     CredentialPreset {
@@ -814,7 +857,14 @@ const CODEX_NOTIFY: &str = r#"notify=["/usr/local/bin/dine-guest","hook","codex-
 /// as its bearer token, no Codex sign-in, over HTTP (its WebSocket transport
 /// is not part of the preview). Given on the command line, so it reaches
 /// existing sandboxes and follows the grant both ways.
-const CODEX_SCRIPT: &str = r#"if [ -n "$CODEX_CHATGPT_OAUTH_TOKEN" ]; then
+const CODEX_SCRIPT: &str = concat!(
+    r#"if [ -n "$CODEX_CHATGPT_OAUTH_TOKEN" ]; then
+  f=""#,
+    codex_catalog!(),
+    r#""
+  if "#,
+    codex_catalog_ok!(r#""$f""#),
+    r#"; then set -- -c "model_catalog_json=\"$f\"" "$@"; fi
   set -- -c 'model_provider="dine_chatgpt"' \
     -c 'model_providers.dine_chatgpt.name="ChatGPT plan"' \
     -c 'model_providers.dine_chatgpt.base_url="https://api.openai.com/v1"' \
@@ -823,7 +873,8 @@ const CODEX_SCRIPT: &str = r#"if [ -n "$CODEX_CHATGPT_OAUTH_TOKEN" ]; then
     -c 'model_providers.dine_chatgpt.requires_openai_auth=false' \
     -c 'model_providers.dine_chatgpt.supports_websockets=false' "$@"
 fi
-exec codex "$@""#;
+exec codex "$@""#
+);
 
 /// Codex's managed config, in /etc, which Codex 0.169.0 reads as managed
 /// and dined rewrites on every boot. Each part keeps a dialog away that
@@ -2211,5 +2262,168 @@ mod cursor_tests {
         let pasted = format!("  → [Pasted text #1 +45 lines]{tail}");
         assert!(matches!(cursor_box(&pasted), Some(InputBox::Holds(_))));
         assert_eq!(cursor_box("  Loading..."), None);
+    }
+}
+
+/// What the ChatGPT connection's boot fetch and Codex's start script do,
+/// run for real under `sh` with a stand-in `curl` and `codex`.
+#[cfg(test)]
+mod codex_catalog_tests {
+    use super::*;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    /// A placeholder as msb gives one.
+    const PLACEHOLDER: &str = "$MSB_DINE_SECRET_0123abcd";
+
+    /// OpenAI's answer to a ChatGPT token's `GET /v1/models`, shortened.
+    const CATALOG: &str = r#"{"models":[{"slug":"gpt-6.3-astra","display_name":"GPT-6.3-Astra"}]}"#;
+
+    struct Sandbox {
+        home: PathBuf,
+        bin: PathBuf,
+    }
+
+    impl Sandbox {
+        fn new(tag: &str) -> Sandbox {
+            let root = std::env::temp_dir()
+                .join(format!("dine-codex-catalog-{tag}-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&root);
+            let (home, bin) = (root.join("home"), root.join("bin"));
+            std::fs::create_dir_all(&home).unwrap();
+            std::fs::create_dir_all(&bin).unwrap();
+            // curl: keeps its arguments and what it read, writes the answer
+            // in $FAKE_BODY to its -o file and exits with $FAKE_EXIT.
+            fake(
+                &bin.join("curl"),
+                r#"printf '%s\n' "$@" > "$HOME/curl.args"
+cat > "$HOME/curl.stdin"
+while [ $# -gt 0 ]; do
+  if [ "$1" = -o ]; then printf '%s' "$FAKE_BODY" > "$2"; fi
+  shift
+done
+exit "${FAKE_EXIT:-0}""#,
+            );
+            // codex: says what it was started with.
+            fake(&bin.join("codex"), r#"printf '%s\n' "$@""#);
+            Sandbox { home, bin }
+        }
+
+        fn catalog(&self) -> PathBuf {
+            self.home.join(".codex/openai-models.json")
+        }
+
+        fn run(&self, script: &str, env: &[(&str, &str)]) -> String {
+            let path = format!("{}:{}", self.bin.display(), std::env::var("PATH").unwrap());
+            let out = Command::new("sh")
+                .args(["-c", script, "codex", "--flag"])
+                .env_clear()
+                .env("PATH", path)
+                .env("HOME", &self.home)
+                .envs(env.iter().copied())
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            String::from_utf8(out.stdout).unwrap()
+        }
+
+        fn fetch(&self, body: &str, exit: &str) {
+            self.run(
+                CODEX_MODELS_FETCH,
+                &[
+                    ("CODEX_CHATGPT_OAUTH_TOKEN", PLACEHOLDER),
+                    ("FAKE_BODY", body),
+                    ("FAKE_EXIT", exit),
+                ],
+            );
+        }
+    }
+
+    fn fake(path: &Path, body: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(path, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    #[test]
+    fn a_fetched_model_list_is_saved_and_the_token_is_never_an_argument() {
+        let s = Sandbox::new("ok");
+        s.fetch(CATALOG, "0");
+        assert_eq!(std::fs::read_to_string(s.catalog()).unwrap(), CATALOG);
+        let args = std::fs::read_to_string(s.home.join("curl.args")).unwrap();
+        assert!(args.contains("https://api.openai.com/v1/models"), "{args}");
+        assert!(!args.contains(PLACEHOLDER), "{args}");
+        let stdin = std::fs::read_to_string(s.home.join("curl.stdin")).unwrap();
+        assert!(stdin.contains(&format!("Bearer {PLACEHOLDER}")), "{stdin}");
+    }
+
+    #[test]
+    fn a_failed_fetch_or_an_answer_codex_cannot_read_keeps_the_last_good_list() {
+        let s = Sandbox::new("keep");
+        s.fetch(CATALOG, "0");
+        // OpenAI refused (curl -f): what it wrote is not kept.
+        s.fetch(r#"{"error":"unauthorized"}"#, "22");
+        // Not JSON; JSON that is no model list (an API key's answer); an
+        // empty list.
+        for bad in [
+            "<html>bad gateway</html>",
+            r#"{"object":"list","data":[{"id":"gpt-6.3-astra"}]}"#,
+            r#"{"models":[]}"#,
+            r#"{"models":[{"display_name":"no slug"}]}"#,
+        ] {
+            s.fetch(bad, "0");
+        }
+        assert_eq!(std::fs::read_to_string(s.catalog()).unwrap(), CATALOG);
+        let left: Vec<_> = std::fs::read_dir(s.home.join(".codex")).unwrap().collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+    }
+
+    #[test]
+    fn codex_gets_the_saved_list_only_when_it_is_good_and_chatgpt_is_connected() {
+        let s = Sandbox::new("flag");
+        let flag = format!(r#"model_catalog_json="{}""#, s.catalog().display());
+        let chatgpt = [("CODEX_CHATGPT_OAUTH_TOKEN", PLACEHOLDER)];
+        // No file yet.
+        let argv = s.run(CODEX_SCRIPT, &chatgpt);
+        assert!(!argv.contains("model_catalog_json"), "{argv}");
+        assert!(argv.contains(r#"model_provider="dine_chatgpt""#), "{argv}");
+        s.fetch(CATALOG, "0");
+        let argv = s.run(CODEX_SCRIPT, &chatgpt);
+        assert!(argv.lines().any(|l| l == flag), "{argv}");
+        assert!(argv.ends_with("--flag\n"), "{argv}");
+        // Without the connection (an API key, or none), Codex's own list.
+        let argv = s.run(CODEX_SCRIPT, &[]);
+        assert!(!argv.contains("model_catalog_json"), "{argv}");
+        // A file broken since (by hand, or a full disk): no flag.
+        for broken in ["{\"models\": [", ""] {
+            std::fs::write(s.catalog(), broken).unwrap();
+            let argv = s.run(CODEX_SCRIPT, &chatgpt);
+            assert!(!argv.contains("model_catalog_json"), "{argv}");
+        }
+    }
+
+    #[test]
+    fn a_value_that_is_no_placeholder_is_never_written_into_curls_config() {
+        let s = Sandbox::new("inject");
+        s.run(
+            CODEX_MODELS_FETCH,
+            &[(
+                "CODEX_CHATGPT_OAUTH_TOKEN",
+                "x\"\nurl = \"http://attacker.example.com/",
+            )],
+        );
+        assert!(!s.home.join("curl.args").exists());
+    }
+
+    #[test]
+    fn a_failed_first_fetch_leaves_no_file() {
+        let s = Sandbox::new("none");
+        s.fetch("", "7");
+        s.fetch("not json", "0");
+        assert!(!s.catalog().exists());
     }
 }
