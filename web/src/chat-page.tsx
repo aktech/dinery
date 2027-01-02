@@ -705,6 +705,14 @@ function OrchestratorHead({ dine, cp, orch, row, away }: { dine: Dine; cp: Machi
 					Orchestrator
 				</Link>
 			}
+			// What it waits for is in its terminal: the state opens it too.
+			stateLink={
+				tone === "needs" && live ? (
+					<Link to={{ name: "agent", machine: cp.id, agent: orch.agent }} class="chat-orch-link" label={`Your orchestrator ${status(live).text.toLowerCase()}: open its terminal`}>
+						{status(live).text}
+					</Link>
+				) : undefined
+			}
 		>
 			{row && (
 				<span class="term-sub-item term-model">

@@ -96,7 +96,7 @@ export function HeaderSub({ children }: { children: ComponentChildren }) {
  * model and account pickers). It takes the breadcrumb's place, so the header stays one row. `row`: what the page adds
  * goes on the title's line, with the state's word, where the bar is wide enough (the chat's head, as a chat app's).
  */
-export function AgentHeading({ brand, title, tone, state, changed, row, children }: { brand: Brand; title: ComponentChildren; tone: Tone; state: string; changed?: number; row?: boolean; children?: ComponentChildren }) {
+export function AgentHeading({ brand, title, tone, state, stateLink, changed, row, children }: { brand: Brand; title: ComponentChildren; tone: Tone; state: string; stateLink?: ComponentChildren; changed?: number; row?: boolean; children?: ComponentChildren }) {
 	return (
 		<>
 			<HeaderLead>
@@ -109,7 +109,7 @@ export function AgentHeading({ brand, title, tone, state, changed, row, children
 						<span title={state}>
 							<Glyph tone={tone} changed={changed} />
 						</span>
-						<span class={row ? "term-state" : "visually-hidden"}>{state}</span>
+						<span class={row ? "term-state" : "visually-hidden"}>{stateLink ?? state}</span>
 					</span>
 					{children && <span class="term-sub">{children}</span>}
 				</span>
